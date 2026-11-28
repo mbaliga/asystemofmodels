@@ -11,6 +11,7 @@ Not covered here (Kotlin-only, typed by hand in gen_vectors.py): the W04 `fsm` a
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -137,8 +138,13 @@ def openssl_template_check(v, tmp):
         want += ["CA:TRUE, pathlen:0", "Certificate Sign", "Subject Key Identifier", "Not After : Dec 31 23:59:59 9999 GMT", "Issuer: CN = asom-node ", "Subject: CN = asom-node "]
     else:
         want += ["CA:FALSE", "Digital Signature", "TLS Web Server Authentication, TLS Web Client Authentication", "Authority Key Identifier", "Subject: CN = asom-session "]
+    # OpenSSL 3.0 prints a distinguished name as "CN = x", later releases as "CN=x": compare with the spaces around '=' removed
+    def flat(x):
+        return re.sub(r"\s*=\s*", "=", x)
+
+    text_flat = flat(text)
     for w in want:
-        if w not in text:
+        if flat(w) not in text_flat:
             return False, "openssl text lacks %r" % w
     if role == "node":
         pp = os.path.join(tmp, "n.pem")
