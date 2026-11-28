@@ -215,12 +215,23 @@ object TlsOracle {
         }
         for (kit in listOf(w.a, w.b)) {
             val failedRows = events.filterIsInstance<Ev.AppendFailed>().filter { it.node == kit.name }.map { it.row }
-            val logged = appended.filter { it.node == kit.name }.map { it.row }
-            val onDisk = kit.rows()
+            fun loggedNow() = w.log.snapshot().filterIsInstance<Ev.Appended>().filter { it.node == kit.name }.map { it.row }
+            // the file and the event log are two reads at two moments: a row written between them (a listener thread that is still winding down after a
+            // failed dial, slow on a Windows runner) shows on one and not the other; compare again until they agree, for a bounded time
+            val settleDeadline = System.nanoTime() + 10_000L * 1_000_000L
+            var logged = loggedNow()
+            var onDisk = kit.rows()
+            if (kit.crash == null) {
+                while (logged.map { String(it.toRowBytes(), Charsets.UTF_8) } != onDisk.map { String(it.toRowBytes(), Charsets.UTF_8) } && System.nanoTime() < settleDeadline) {
+                    Thread.sleep(20)
+                    logged = loggedNow()
+                    onDisk = kit.rows()
+                }
+            }
             val loggedBytes = logged.map { String(it.toRowBytes(), Charsets.UTF_8) }
             val diskBytes = onDisk.map { String(it.toRowBytes(), Charsets.UTF_8) }
             if (kit.crash == null) {
-                if (loggedBytes != diskBytes) fail("L-L6: the JSONL file of ${kit.name} holds ${diskBytes.size} rows, the sink appended ${loggedBytes.size}, or they differ or are out of order")
+                if (loggedBytes != diskBytes) fail("L-L6: the JSONL file of ${kit.name} holds ${diskBytes.size} rows, the sink appended ${loggedBytes.size}, or they differ or are out of order; file: ${diskBytes.map { it.take(240) }}; logged: ${loggedBytes.map { it.take(240) }}")
             } else {
                 var at = 0
                 for (r in loggedBytes) {
