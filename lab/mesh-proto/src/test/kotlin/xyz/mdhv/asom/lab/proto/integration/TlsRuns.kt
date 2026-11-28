@@ -52,7 +52,9 @@ object TlsRuns {
             w.connect()
         } catch (e: LedgerUnavailableException) {
             w.lastAccepted?.session?.let { orphan -> Wait.until("the listener's session to end after the failed dial") { orphan.closed } }
-            settle(w)
+            // the listener's thread may still be between writing a row to the file and logging it (a slow runner): a longer quiet window, and the event
+            // count in the probe, so that the oracle never reads a row on disk whose event is not logged yet
+            settle(w, quiet = 50)
             return RunResult(w, null, grants, null)
         }
         val sa = link.sessionA ?: return RunResult(w, link, grants, null)
@@ -133,9 +135,9 @@ object TlsRuns {
     }
 
     /** Waits until neither ledger grows and both streams are done (rows are written asynchronously with respect to the peer's close). */
-    fun settle(w: TlsWorld, vararg extra: Pair<String, Session>) {
+    fun settle(w: TlsWorld, vararg extra: Pair<String, Session>, quiet: Int = 8) {
         awaitCloseRows(w, extra.toList())
-        Wait.stable("the ledgers of both nodes") { w.a.rows().size to w.b.rows().size }
+        Wait.stable("the ledgers of both nodes", quiet = quiet) { Triple(w.a.rows().size, w.b.rows().size, w.log.snapshot().size) }
     }
 
     /**
