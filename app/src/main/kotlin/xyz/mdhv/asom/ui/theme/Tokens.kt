@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
  * Token-contract seam (invariant §1.7): every screen consumes colors/shapes
  * exclusively through this object, never inline. As of the Hyle adoption the
  * VALUES are now sourced from the vendored Hyle design tokens (see
- * `dev/aarso/hyle/README.md`) via [HyleSeam] — the field names below are kept
+ * `com/asystemofcells/hyle/README.md`) via [HyleSeam] — the field names below are kept
  * stable so screens are untouched.
  *
  * Invariant §1.6 (owner is red-green colorblind — hard constraint):

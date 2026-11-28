@@ -1,6 +1,6 @@
 package xyz.mdhv.asom.ui.theme
 
-import dev.aarso.hyle.tokens.HyleTokens
+import com.asystemofcells.hyle.tokens.HyleTokens
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
