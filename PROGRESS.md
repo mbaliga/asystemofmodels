@@ -2838,3 +2838,7 @@ python3 ubuntu-touch/tools/check_law.py -> law: OK
 python3 ubuntu-touch/tools/isolation.py -> isolation check 4: OK; bash ubuntu-touch/tools/isolation.sh -> ISOLATION: all checks passed
 ```
 Not run: `./gradlew -p ubuntu-touch/jvm utTest --offline` fails at `:server:compileKotlin` (okhttp 4.12.0 and ktor 3.1.3 not in the offline cache; unrelated to QML). `qmltestrunner` and Lomiri are not available, so `tst_Tokens.qml` (now comparing tokens with HyleTokens) and the layout of the changed sizes are unverified until CI's QML job.
+
+### 2026-12-02 — Hosted-CI flake fix: L-L13 close-row check waits for the session thread
+
+`bc574a7` hosted CI: all jobs green except `W0 lab on Windows (JDK 17)` (`ProtoIntegrationGateTest.l13AndL14…` seed 3, "the SESSION close row was not attempted after FC-2") and `MC1 MC2 macplatform on macOS` (Gradle distribution download timeout, infrastructure). The L13 check read the event log once; the `close:ledger-failure` row is appended on the session's own thread and can land after that snapshot on a slow runner. `L13Tls.check` now re-reads `w.log.snapshot()` for up to 10 s before failing (same pattern as the TlsOracle L-L6 fix `a367ad5`). Local: `./gradlew -p lab :mesh-proto:test --tests '*ProtoIntegrationGateTest*'` → exit 0. No assertion was weakened.

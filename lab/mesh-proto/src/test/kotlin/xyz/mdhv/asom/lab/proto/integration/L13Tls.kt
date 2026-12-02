@@ -50,8 +50,12 @@ object L13Tls {
                     if (peer != null && peer.conn.plaintextRead > probe.plainWritten) fail("the peer received ${peer.conn.plaintextRead} plaintext bytes, but only ${probe.plainWritten} were handed to TLS before the failure")
                     if (!mine.conn.closedByUs) fail("the connection was not closed after a control-row failure")
                     if (!mine.session!!.closedByLedgerFailure) fail("the session does not report a ledger-failure close")
-                    val closeTried = events.any { (it is Ev.Appended && it.node == f.node && it.row.sessionId == r.sessionId && it.row.meshCode == "close:ledger-failure") || (it is Ev.AppendFailed && it.seq > f.seq && it.node == f.node && it.row.meshCode == "close:ledger-failure") }
-                    if (!closeTried) fail("the SESSION close row was not attempted after FC-2")
+                    // the close row is appended on the session's own thread, which may run after the snapshot above: re-read the log (bounded) until it shows
+                    fun closeTriedIn(evs: List<Ev>) = evs.any { (it is Ev.Appended && it.node == f.node && it.row.sessionId == r.sessionId && it.row.meshCode == "close:ledger-failure") || (it is Ev.AppendFailed && it.seq > f.seq && it.node == f.node && it.row.meshCode == "close:ledger-failure") }
+                    var closeTried = closeTriedIn(events)
+                    val deadline = System.nanoTime() + 10_000_000_000L
+                    while (!closeTried && System.nanoTime() < deadline) { Thread.sleep(10); closeTried = closeTriedIn(w.log.snapshot()) }
+                    if (!closeTried) fail("the SESSION close row was not attempted after FC-2 (waited 10 s)")
                     into.tapChecked++
                 }
                 r.meshKind == MeshKind.INFER_SENT && r.phase == Phase.INTENT -> {
