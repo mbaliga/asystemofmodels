@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
@@ -56,9 +55,9 @@ fun LedgerScreen() {
         .collectAsState(initial = emptyList())
     var payload by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = AsomTokens.Space.S4, vertical = AsomTokens.Space.S2),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("${rows.size} recent routes", color = AsomTokens.OnSurfaceDim)
@@ -76,13 +75,13 @@ fun LedgerScreen() {
         if (rows.isEmpty()) {
             Text(
                 "No routes yet. Start the daemon and send a request.",
-                Modifier.padding(16.dp),
+                Modifier.padding(AsomTokens.Space.S4),
                 color = AsomTokens.OnSurfaceDim,
             )
         } else {
             LazyColumn(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = AsomTokens.Space.S4),
+                verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2),
             ) {
                 items(rows, key = { it.id }) { row -> LedgerRow(row) }
             }
@@ -118,7 +117,7 @@ private fun ExportPreviewDialog(payload: String, onDismiss: () -> Unit, onShare:
             // Line-wise and lazy: the payload is the whole ledger, which one
             // Text composable would have to lay out in a single pass.
             val lines = remember(payload) { payload.lines() }
-            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            LazyColumn(Modifier.heightIn(max = AsomTokens.Layout.DialogListMaxHeight)) {
                 item {
                     Text(
                         "This is the exact payload that will be shared. " +
@@ -160,11 +159,11 @@ private fun LedgerRow(row: RouteLogEntity) {
     val cloud = row.egress == "cloud"
 
     Card {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S1)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     // §1.6 shape+label redundancy for the egress state.
-                    text = (if (cloud) "▲ cloud" else "■ ${row.egress}"),
+                    text = (if (cloud) "${AsomTokens.StateGlyph.CLOUD} cloud" else "${AsomTokens.StateGlyph.LOCAL} ${row.egress}"),
                     color = if (cloud) AsomTokens.Violet else AsomTokens.Cyan,
                     style = MaterialTheme.typography.labelLarge,
                 )

@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,14 +34,14 @@ fun ModelsScreen() {
     val states by remember { manager.observeAll() }.collectAsState(initial = emptyList())
     val byId = states.associateBy { it.modelId }
 
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S4), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3)) {
         // Walks every model directory — never on the composition thread.
         val totalBytes by produceState(0L, states) {
             value = withContext(Dispatchers.IO) { manager.totalBytesOnDisk() }
         }
         Text("Total storage: ${formatBytes(totalBytes)}", color = AsomTokens.OnSurfaceDim)
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3)) {
             val downloadableModels = ServiceLocator.catalogue.models.filter { it.files.isNotEmpty() }
             items(downloadableModels, key = { it.id }) { model ->
                 ModelCard(model, byId[model.id], manager)
@@ -58,15 +57,15 @@ private fun ModelCard(model: ModelEntry, state: ModelDownloadEntity?, manager: x
     val pinned = state?.pinned == true
 
     Card {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(model.id, style = MaterialTheme.typography.titleMedium)
                 // §1.6: shape + label + hue, never color alone.
                 val (glyph, label, color) = when (status) {
                     DownloadStatus.DOWNLOADED -> Triple(AsomTokens.StateGlyph.ACTIVE, "downloaded", AsomTokens.Cyan)
-                    DownloadStatus.DOWNLOADING -> Triple("◐", "downloading", AsomTokens.Violet)
-                    DownloadStatus.VERIFYING -> Triple("◑", "verifying", AsomTokens.Violet)
-                    DownloadStatus.FAILED -> Triple("✕", "failed", AsomTokens.Violet)
+                    DownloadStatus.DOWNLOADING -> Triple(AsomTokens.StateGlyph.PENDING, "downloading", AsomTokens.Violet)
+                    DownloadStatus.VERIFYING -> Triple(AsomTokens.StateGlyph.VERIFYING, "verifying", AsomTokens.Violet)
+                    DownloadStatus.FAILED -> Triple(AsomTokens.StateGlyph.FAILED, "failed", AsomTokens.Violet)
                     DownloadStatus.NOT_DOWNLOADED -> Triple(AsomTokens.StateGlyph.INACTIVE, "not downloaded", AsomTokens.OnSurfaceDim)
                 }
                 Text("$glyph $label", color = color)
@@ -85,7 +84,7 @@ private fun ModelCard(model: ModelEntry, state: ModelDownloadEntity?, manager: x
                 Text("error: ${state.error}", color = AsomTokens.Violet, style = MaterialTheme.typography.bodySmall)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                 when (status) {
                     DownloadStatus.NOT_DOWNLOADED, DownloadStatus.FAILED -> Button(onClick = { manager.download(model.id) }) {
                         Text("Download")

@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,8 +79,8 @@ private fun ConsentScreen(onDone: () -> Unit) {
     LaunchedEffect(Unit) { reload() }
 
     Column(
-        Modifier.fillMaxWidth().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(AsomTokens.Space.S6),
+        verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S4),
     ) {
         Text("AI hotspot — pairing request", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -92,7 +91,7 @@ private fun ConsentScreen(onDone: () -> Unit) {
 
         pending?.forEach { request ->
             Card {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S4), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                     Text(request.label, style = MaterialTheme.typography.titleMedium)
                     Text(request.packageName, style = MaterialTheme.typography.bodySmall)
                     Text(
@@ -100,7 +99,7 @@ private fun ConsentScreen(onDone: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = AsomTokens.OnSurfaceDim,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                         Button(onClick = {
                             ServiceLocator.scope.launch {
                                 registry.approve(request.packageName, request.certHash)

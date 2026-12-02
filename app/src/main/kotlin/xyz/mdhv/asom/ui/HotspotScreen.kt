@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import xyz.mdhv.asom.ServiceLocator
 import xyz.mdhv.asom.contract.PairingStatusCode
@@ -36,15 +35,15 @@ fun HotspotScreen() {
     if (pairings.isEmpty()) {
         Text(
             "No paired apps yet. Apps join via the AI-hotspot pairing flow.",
-            Modifier.padding(16.dp),
+            Modifier.padding(AsomTokens.Space.S4),
             color = AsomTokens.OnSurfaceDim,
         )
         return
     }
 
     LazyColumn(
-        Modifier.fillMaxWidth().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().padding(AsomTokens.Space.S4),
+        verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3),
     ) {
         items(pairings, key = { it.packageName + it.certHash }) { pairing ->
             PairingCard(pairing)
@@ -57,14 +56,14 @@ private fun PairingCard(pairing: PairingEntity) {
     val registry = ServiceLocator.pairingRegistry
 
     Card {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S1)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(pairing.label, style = MaterialTheme.typography.titleMedium)
                 // §1.6: shape + label + hue.
                 when (pairing.status) {
                     PairingStatusCode.PAIRED -> Text("${AsomTokens.StateGlyph.ACTIVE} paired", color = AsomTokens.Cyan)
-                    PairingStatusCode.PENDING -> Text("◐ pending", color = AsomTokens.Violet)
-                    PairingStatusCode.REVOKED -> Text("✕ revoked", color = AsomTokens.Violet)
+                    PairingStatusCode.PENDING -> Text("${AsomTokens.StateGlyph.PENDING} pending", color = AsomTokens.Violet)
+                    PairingStatusCode.REVOKED -> Text("${AsomTokens.StateGlyph.FAILED} revoked", color = AsomTokens.Violet)
                     else -> Text("${AsomTokens.StateGlyph.INACTIVE} unknown", color = AsomTokens.OnSurfaceDim)
                 }
             }
@@ -74,7 +73,7 @@ private fun PairingCard(pairing: PairingEntity) {
                 style = MaterialTheme.typography.bodySmall,
                 color = AsomTokens.OnSurfaceDim,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                 if (pairing.status == PairingStatusCode.PAIRED) {
                     OutlinedButton(onClick = {
                         ServiceLocator.scope.launch {

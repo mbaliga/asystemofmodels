@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import xyz.mdhv.asom.ServiceLocator
 import xyz.mdhv.asom.Settings
@@ -45,8 +44,8 @@ fun StatusScreen() {
     val notificationsEnabled = remember(running) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
 
     Column(
-        Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(AsomTokens.Space.S4).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3),
     ) {
         // §1.6: state = color + shape + label (never color alone).
         Text(
@@ -67,23 +66,23 @@ fun StatusScreen() {
             Text(activityText, color = AsomTokens.OnSurfaceDim)
         }
         // §1.6: every warning carries a glyph and a label, never hue alone.
-        startError?.let { Text("✕ $it", color = AsomTokens.Violet) }
+        startError?.let { Text("${AsomTokens.StateGlyph.FAILED} $it", color = AsomTokens.Violet) }
         if (!notificationsEnabled) {
             Text(
-                "⚠ notifications are off — the daemon runs with no visible indicator",
+                "${AsomTokens.StateGlyph.WARNING} notifications are off — the daemon runs with no visible indicator",
                 color = AsomTokens.Violet,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         if (ledgerDegraded) {
             Text(
-                "⚠ a ledger row could not be written — the ledger is incomplete",
+                "${AsomTokens.StateGlyph.WARNING} a ledger row could not be written — the ledger is incomplete",
                 color = AsomTokens.Violet,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
             Button(onClick = { AsomService.start(context) }, enabled = !running) {
                 Text("Start")
             }
@@ -117,7 +116,7 @@ fun StatusScreen() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 // §1.6: state carries a glyph and a label, never hue alone.
-                Text(if (verbose) "⦿ Verbose ledger mode — recording" else "Verbose ledger mode")
+                Text(if (verbose) "${AsomTokens.StateGlyph.RECORDING} Verbose ledger mode — recording" else "Verbose ledger mode")
                 Text(
                     "Default OFF. Stores request bodies and non-streamed response " +
                         "bodies on this device only, capped at ${BodySink.MAX_BODY_CHARS / 1024} KB " +

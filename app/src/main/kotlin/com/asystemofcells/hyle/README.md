@@ -13,7 +13,7 @@ the Hyle Design System, brought in so asom's UI theme seam
 
 - Repo: `mbaliga/Hyle-Design-System`
 - Publishable coordinate: `com.asystemofcells:hyle:0.2.0`
-- Vendored from commit: `0fade5b3dbb1ac445d3d06c9b9af22b7903aab5e`
+- Vendored from commit: `0fade5b3dbb1ac445d3d06c9b9af22b7903aab5e` (re-checked 2026-12: `HyleTokens.kt` is byte-identical to Hyle HEAD `f2d9d47`)
 
 ## Why vendored (and not a Gradle dependency)
 

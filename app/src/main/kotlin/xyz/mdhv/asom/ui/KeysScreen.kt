@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,8 +50,8 @@ fun KeysScreen() {
     }
 
     LazyColumn(
-        Modifier.fillMaxWidth().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(AsomTokens.Space.S4),
+        verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3),
     ) {
         if (unreadable) {
             item { VaultUnreadableCard(onReset = { vaultIo({ refresh++ }) { ServiceLocator.vault.reset() } }) }
@@ -75,9 +74,9 @@ fun KeysScreen() {
 @Composable
 private fun VaultUnreadableCard(onReset: () -> Unit) {
     Card {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
             // §1.6: glyph + label, never hue alone.
-            Text("✕ vault unreadable", color = AsomTokens.Violet, style = MaterialTheme.typography.titleMedium)
+            Text("${AsomTokens.StateGlyph.FAILED} vault unreadable", color = AsomTokens.Violet, style = MaterialTheme.typography.titleMedium)
             Text(
                 "The device Keystore can no longer decrypt the stored keys. Clear the " +
                     "vault and re-enter each key — asom never transfers keys for you.",
@@ -95,7 +94,7 @@ private fun ProviderKeyCard(provider: ProviderEntry, hasKey: Boolean, onChanged:
     var draft by remember(provider.id) { mutableStateOf("") }
 
     Card {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(provider.displayName, style = MaterialTheme.typography.titleMedium)
                 // §1.6: shape + label + hue, never color alone.
@@ -105,7 +104,7 @@ private fun ProviderKeyCard(provider: ProviderEntry, hasKey: Boolean, onChanged:
                 )
             }
             if (provider.trainsOnData) {
-                Text("⚠ trains on your data", color = AsomTokens.Violet, style = MaterialTheme.typography.bodySmall)
+                Text("${AsomTokens.StateGlyph.WARNING} trains on your data", color = AsomTokens.Violet, style = MaterialTheme.typography.bodySmall)
             }
             OutlinedTextField(
                 value = draft,
@@ -115,7 +114,7 @@ private fun ProviderKeyCard(provider: ProviderEntry, hasKey: Boolean, onChanged:
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                 Button(
                     onClick = {
                         val value = draft

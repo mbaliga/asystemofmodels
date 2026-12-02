@@ -2787,3 +2787,31 @@ Known open items (none is device evidence, none is hidden): lab VERSION is still
 Head `a367ad5084b4f3b73f34ff7daa92a8603e1eb3f1`: **53 non-cleanup check runs, all `completed/success`** (`gh api repos/mbaliga/asystemofmodels/commits/a367ad5/check-runs`), including `Assemble debug APK` and the root `jvmTest` jobs on the tree that contains commit `a1d67d1` (a separate session's rename of the vendored Hyle token package in `:app` from `dev.aarso.hyle` to `com.asystemofcells.hyle`; that session had not compiled it). That is `CI (hosted VM) evidence` that the rename builds on the hosted runner; this program did not make or review it, and the debug APK is UNSIGNED and not device evidence.
 
 What had to change (all in this program's own tests and pins, no shipped code): the three isolation base SHAs were re-pinned to `a1d67d1` in a later commit with ERRATA rows (the pins guard the shipped tree, which that rename legitimately changed); `xcheck_trust.py` compared OpenSSL text as `CN = x` and the runner image's newer OpenSSL prints `CN=x` (now compared with the spaces around `=` removed); the lab's real-TLS gate test read a ledger file and the event log at two moments (L-L6 now re-reads both until they agree, bounded, and prints both if they never do; mesh-proto prints failure messages in CI). Transient infrastructure failures (Maven Central 403 and 429 during plugin resolution) were re-run, not changed. One earlier Windows JDK 17 failure of the gate class summary (`30733e3`) was never explained and did not recur.
+
+## Android UI: Hyle tokens everywhere, plus a literal guard (2026-12-02)
+
+Owner directive "make sure the Hyle Design System is used everywhere in the UI". Not committed; working tree only. NO DEVICE EVIDENCE. `:app` was NOT compiled (no Android SDK, no kotlinc here); the Compose edits are mechanical and read-checked only, so CI `Assemble debug APK` and `:app:testDebugUnitTest` are the real gate.
+
+What changed (`app/src/main/kotlin/xyz/mdhv/asom/ui/**`, `app/src/test/**`, vendored README note):
+- `theme/HyleSeam.kt` (Compose-free): added Space/Radius/Border/Control/FontSize/Duration objects bound to `HyleTokens.Dimension.*` / `Duration.*`, more colour roles (`action.onPrimary`, `border.strong/hairline`, control-surface ramp, `background.inverse`...), and `TypeExtras` (weights, line-height ratios, tracking) mirrored from Hyle `tokens/typography.json` because the generated Kotlin does not carry them.
+- `theme/Tokens.kt`: `AsomTokens.Space/Radius/Border/Control/FontSize/Motion/Layout/StateGlyph`, Hyle-based `Typography` (all 15 slots) and `Shapes`, a `ColorScheme` filling every role (error = violet, never red).
+- Six pages: 36 `N.dp` literals and 13 inline state glyphs replaced by seam references. No text, screen or navigation change. Hyle `HyleTokens.kt` is unchanged and identical to Hyle HEAD `f2d9d47`.
+- Values that moved: 10dp (x3) -> `spacing.3` 12; 6dp (x2) -> `spacing.2` 8; 2dp -> `spacing.1` 4; 360dp dialog list cap -> 6 x `spacing.16` = 384 (no Hyle token for it). 16/12/8/4/24 unchanged.
+- Fonts: platform default kept. Hyle's Kotlin/QML outputs and Android library bundle no font files (fonts/ is a separate asset tree), so none vendored; sizes/weights/tracking/line-height come from Hyle. Hyle JSON `font.size.micro` is 9.5 but generated Kotlin says 10; the Kotlin value is used.
+
+Guard: `app/src/test/kotlin/xyz/mdhv/asom/ui/theme/HyleLiteralGuardTest.kt` (reads source text only). Run in a throwaway pure-JVM Gradle harness outside the repo (compiles HyleSeam + Hyle files + the two seam tests, runs them over a copy of the real ui sources; Kotlin 2.1.21, `--offline`):
+```
+HyleLiteralGuardTest > scannerIgnoresCommentsAndSeamUse() PASSED
+HyleLiteralGuardTest > pagesContainNoLiteralThatBypassesTheHyleSeam() PASSED
+HyleLiteralGuardTest > pagesFindTheirSources() PASSED
+HyleLiteralGuardTest > scannerFlagsEachBypassKind() PASSED
+HyleLiteralGuardTest > themeCarriesNoHexLiteral() PASSED
+HyleSeamTest > noSeamColorIsAForbiddenRedOrGreenHue() PASSED
+HyleSeamTest > cyanIsHyleColdCyan() PASSED
+HyleSeamTest > violetIsHyleAccentViolet() PASSED
+HyleSeamTest > theRadiumGreenProvenanceHueIsNeverBound() PASSED
+BUILD SUCCESSFUL
+```
+Mutation (added `padding(14.dp)` and `val bad = Color(0xFFFF0000)` to StatusScreen.kt, then restored byte-for-byte): `pagesContainNoLiteralThatBypassesTheHyleSeam` FAILED with `StatusScreen.kt:95: Color( literal: ...` and `StatusScreen.kt:95: hex literal: ...` ("9 tests completed, 1 failed"); green again after restore.
+
+Not run: `:app:assembleDebug`, `:app:testDebugUnitTest` (no SDK), any on-device look at the new type scale/shape/colour roles (NEEDS-DEVICE-VALIDATION). Known gaps: weights/tracking/line-height are mirrored constants in the seam (not in generated Kotlin); `tracking.title` unused; Motion tokens defined but no screen animates; Border/Control tokens defined, no page draws a custom border.
