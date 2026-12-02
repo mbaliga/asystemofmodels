@@ -26,8 +26,24 @@ TestCase {
         compare(Tokens.cyan.toString().toLowerCase(), "#35e0ff")
     }
 
+    function test_everyTokenComesFromHyle() {
+        compare(Tokens.violet, HyleTokens.colorPaletteAccentViolet)
+        compare(Tokens.cyan, HyleTokens.colorProvenanceCloud)
+        compare(Tokens.background, HyleTokens.colorBackgroundField)
+        compare(Tokens.surface, HyleTokens.colorBackgroundSurface)
+        compare(Tokens.outline, HyleTokens.colorBorderStrong)
+        compare(Tokens.text, HyleTokens.colorTextPrimary)
+        compare(Tokens.textMuted, HyleTokens.colorTextSecondary)
+        // sizes are Hyle's logical pixels scaled by gu / Hyle's one grid unit; at the default gu the scale is 1
+        compare(Tokens.scale, Tokens.gu / HyleTokens.spacing2)
+        compare(Tokens.space, HyleTokens.spacing2 * Tokens.scale)
+        compare(Tokens.fontBody, HyleTokens.fontSizeMd * Tokens.scale)
+        compare(Tokens.fontSmall, HyleTokens.fontSizeXs * Tokens.scale)
+        compare(Tokens.durationCalm, HyleTokens.durationCalm)
+    }
+
     function test_noTokenIsRedOrGreen() {
-        var names = ["violet", "cyan", "background", "surface", "outline", "text", "textMuted"]
+        var names = ["violet", "cyan", "background", "surface", "outline", "focus", "text", "textMuted"]
         for (var i = 0; i < names.length; i++) {
             var x = hue(Tokens[names[i]])
             var saturated = x.s > 0.25

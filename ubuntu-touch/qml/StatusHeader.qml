@@ -13,13 +13,13 @@ Rectangle {
     property string lending: "off"
 
     color: Tokens.surface
-    height: row.implicitHeight + Tokens.gu
+    height: row.implicitHeight + Tokens.space
     implicitHeight: height
 
     Row {
         id: row
-        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.gu }
-        spacing: Tokens.gu
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Tokens.space }
+        spacing: Tokens.space
 
         Glyph {
             objectName: "nodeShape"

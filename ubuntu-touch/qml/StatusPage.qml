@@ -39,8 +39,8 @@ Item {
     }
 
     Column {
-        anchors { fill: parent; margins: Tokens.gu }
-        spacing: Tokens.gu
+        anchors { fill: parent; margins: Tokens.space }
+        spacing: Tokens.space
 
         Label {
             objectName: "failureText"

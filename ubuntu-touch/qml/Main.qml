@@ -7,8 +7,8 @@ MainView {
     id: root
 
     applicationName: "xyz.mdhv.asom.ut"
-    width: units.gu(50)
-    height: units.gu(80)
+    width: Tokens.windowWidth
+    height: Tokens.windowHeight
     backgroundColor: Tokens.background
 
     property int current: 0

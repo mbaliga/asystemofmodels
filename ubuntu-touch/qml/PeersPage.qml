@@ -14,8 +14,8 @@ Item {
     Component.onDestruction: page.model.send(Frames.peers(false))
 
     Column {
-        anchors { fill: parent; margins: Tokens.gu }
-        spacing: Tokens.gu
+        anchors { fill: parent; margins: Tokens.space }
+        spacing: Tokens.space
 
         Label {
             objectName: "peersEmpty"
@@ -30,7 +30,7 @@ Item {
         Repeater {
             model: page.model.peers
             delegate: Row {
-                spacing: Tokens.gu
+                spacing: Tokens.space
                 Glyph {
                     anchors.verticalCenter: parent.verticalCenter
                     shape: Tokens.shapePeer

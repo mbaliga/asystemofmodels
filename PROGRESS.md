@@ -2815,3 +2815,26 @@ BUILD SUCCESSFUL
 Mutation (added `padding(14.dp)` and `val bad = Color(0xFFFF0000)` to StatusScreen.kt, then restored byte-for-byte): `pagesContainNoLiteralThatBypassesTheHyleSeam` FAILED with `StatusScreen.kt:95: Color( literal: ...` and `StatusScreen.kt:95: hex literal: ...` ("9 tests completed, 1 failed"); green again after restore.
 
 Not run: `:app:assembleDebug`, `:app:testDebugUnitTest` (no SDK), any on-device look at the new type scale/shape/colour roles (NEEDS-DEVICE-VALIDATION). Known gaps: weights/tracking/line-height are mirrored constants in the seam (not in generated Kotlin); `tracking.title` unused; Motion tokens defined but no screen animates; Border/Control tokens defined, no page draws a custom border.
+
+## Hyle Design System at the Ubuntu Touch token seam (track ubuntu-touch, 2026-12-02)
+
+No device evidence. Base `c915bdb`; Hyle `f2d9d474823500ae77378858d1786e1fa13b3df7`. `ubuntu-touch/qml/tokens/HyleTokens.qml` vendored byte for byte (sha256 e33682b07e486f2f1d9a5997da10a7ccda570e7b2f32fc3224664f5709fe1788); `Tokens.qml` binds everything by reference (sole exception: the desktop window size, 6 x 10 multiples of Hyle spacing.16, declared in the guard); pages use seam tokens only; `tools/check_tokens.py` extended (+ `--selftest`). Details: `ubuntu-touch/ERRATA.md` ERR-HYLE-UT-1..4.
+
+```
+python3 ubuntu-touch/tools/check_tokens.py
+hyle: vendored HyleTokens.qml sha256 e33682b07e486f2f... equals the recorded one (Hyle commit f2d9d47)
+hyle: the vendored file holds 54 colours, 8 of them red or green (allowed to exist, forbidden to bind)
+tokens: 8 colour tokens bound by reference to HyleTokens (background, cyan, focus, outline, surface, text, textMuted, violet); semantic pair resolves exactly
+tokens: no BOUND colour token is a Hyle red/green/signal token or has a red or green hue at saturation > 0.25
+tokens: 5 meanings, 5 distinct shapes
+tokens: 12 QML/JS files scanned for colour, size, font and duration literals outside the token files
+check_tokens: OK
+python3 ubuntu-touch/tools/check_tokens.py --selftest -> 14 mutations each reported; "check_tokens selftest: OK"
+mutation on the real tree (qml/PairPage.qml spacing: Tokens.space -> spacing: 10):
+VIOLATION: qml/PairPage.qml:15: numeric literal 10 in 'spacing: 10' bypasses the token seam
+check_tokens: FAILED   (exit 1); restored -> check_tokens: OK
+python3 ubuntu-touch/tools/check_qml_text.py --selftest -> OK (29 negative, 11 positive controls); normal -> OK (18 objects in 14 files)
+python3 ubuntu-touch/tools/check_law.py -> law: OK
+python3 ubuntu-touch/tools/isolation.py -> isolation check 4: OK; bash ubuntu-touch/tools/isolation.sh -> ISOLATION: all checks passed
+```
+Not run: `./gradlew -p ubuntu-touch/jvm utTest --offline` fails at `:server:compileKotlin` (okhttp 4.12.0 and ktor 3.1.3 not in the offline cache; unrelated to QML). `qmltestrunner` and Lomiri are not available, so `tst_Tokens.qml` (now comparing tokens with HyleTokens) and the layout of the changed sizes are unverified until CI's QML job.

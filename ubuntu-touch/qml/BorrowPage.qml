@@ -13,8 +13,8 @@ Item {
                                                                       : Provenance.describe(null, Tokens)
 
     Column {
-        anchors { fill: parent; margins: Tokens.gu }
-        spacing: Tokens.gu
+        anchors { fill: parent; margins: Tokens.space }
+        spacing: Tokens.space
 
         TextField {
             id: modelField
@@ -30,7 +30,7 @@ Item {
             placeholderText: "your prompt"
         }
         Row {
-            spacing: Tokens.gu
+            spacing: Tokens.space
             Button {
                 objectName: "sendButton"
                 text: "Send"
@@ -66,7 +66,7 @@ Item {
         Row {
             objectName: "provenanceRow"
             visible: page.model.answer.record !== null
-            spacing: Tokens.gu
+            spacing: Tokens.space
             Glyph {
                 objectName: "provenanceShape"
                 anchors.verticalCenter: parent.verticalCenter

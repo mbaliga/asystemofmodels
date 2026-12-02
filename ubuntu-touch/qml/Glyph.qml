@@ -9,8 +9,8 @@ Canvas {
     property string shape: Tokens.shapeNone
     property color color: Tokens.text
 
-    implicitWidth: Tokens.gu * 2
-    implicitHeight: Tokens.gu * 2
+    implicitWidth: Tokens.glyphSize
+    implicitHeight: Tokens.glyphSize
     width: implicitWidth
     height: implicitHeight
     antialiasing: true
@@ -24,7 +24,7 @@ Canvas {
         c.reset()
         c.fillStyle = glyph.color
         c.strokeStyle = glyph.color
-        c.lineWidth = Math.max(1, width / 8)
+        c.lineWidth = Math.max(Tokens.borderThin, width * Tokens.glyphStroke)
         var w = width, h = height, m = c.lineWidth
         c.beginPath()
         if (shape === "diamond") {

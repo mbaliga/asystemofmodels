@@ -12,8 +12,8 @@ Item {
     Component.onCompleted: page.model.send(Frames.ledger(0, 50))
 
     Column {
-        anchors { fill: parent; margins: Tokens.gu }
-        spacing: Tokens.gu
+        anchors { fill: parent; margins: Tokens.space }
+        spacing: Tokens.space
 
         Button {
             objectName: "ledgerRefresh"
@@ -36,7 +36,7 @@ Item {
             delegate: Label {
                 objectName: "ledgerRow"
                 textFormat: Text.PlainText
-                width: page.width - 2 * Tokens.gu
+                width: page.width - Tokens.spaceMd
                 wrapMode: Text.WordWrap
                 color: Tokens.text
                 font.pixelSize: Tokens.fontSmall
