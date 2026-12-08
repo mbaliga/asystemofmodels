@@ -1,3 +1,4 @@
 module tokens
 singleton HyleTokens 1.0 HyleTokens.qml
 singleton Tokens 1.0 Tokens.qml
+HyleLabel 1.0 HyleLabel.qml

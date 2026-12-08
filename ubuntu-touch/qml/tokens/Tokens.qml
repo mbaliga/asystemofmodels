@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick 2.12
+import "../../assets/fonts"
 
 // The token-contract seam (Invariants 6 and 7). Every colour and size the UI uses is defined here and nowhere else: a page that
 // needs a colour or a size names a token, so the design system can replace the vendored HyleTokens.qml without touching a page.
@@ -59,7 +60,13 @@ QtObject {
     readonly property real windowWidth: HyleTokens.spacing16 * 6 * scale
     readonly property real windowHeight: HyleTokens.spacing16 * 10 * scale
 
-    // type scale (Hyle fontSize tokens); the platform default font is used, see HYLE_PROVENANCE.md
+    // typography: the vendored Hyle Grotesk Classic (assets/fonts, loaded once by HyleFonts.qml). Pages never set a family or a weight
+    // themselves; they use HyleLabel (this directory), which asks for fontFamilyFor(weight). Weight names: light, regular, medium, bold.
+    readonly property string fontFamily: HyleFonts.family
+    readonly property bool fontsReady: HyleFonts.ready
+    function fontFamilyFor(weightName) { return HyleFonts.familyFor(weightName) }
+
+    // type scale (Hyle fontSize tokens)
     readonly property real fontSmall: HyleTokens.fontSizeXs * scale
     readonly property real fontBody: HyleTokens.fontSizeMd * scale
     readonly property real fontTitle: HyleTokens.fontSizeXl * scale

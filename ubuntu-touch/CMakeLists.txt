@@ -28,6 +28,10 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/asom.apparmor DESTINATION .)
 install(FILES asom.desktop.in DESTINATION . RENAME asom.desktop)
 install(FILES assets/asom.svg DESTINATION assets)
 install(DIRECTORY qml/ DESTINATION qml)
+# The vendored Hyle Grotesk Classic (assets/fonts/hyle: four TTFs and LICENSE-NOTE.txt, hashes in HYLE_VENDOR.json) and the QML that
+# loads them (assets/fonts/HyleFonts.qml, qmldir). qml/tokens/Tokens.qml imports "../../assets/fonts", so the click keeps the same
+# relative layout as the source tree: <click>/assets/fonts/hyle/*.ttf.
+install(DIRECTORY assets/fonts DESTINATION assets)
 install(FILES runtime/jvm.options DESTINATION lib/asom)
 
 # The bundled JVM runtime and node jar come from CI artefacts staged under runtime/stage (jlink.sh) and jvm/ut-host/build/libs.

@@ -15,9 +15,12 @@ MainView {
     readonly property var pages: [
         { title: "Status", source: "StatusPage.qml" },
         { title: "Borrow", source: "BorrowPage.qml" },
+        { title: "Models", source: "ModelsPage.qml" },
         { title: "Peers", source: "PeersPage.qml" },
         { title: "Pair", source: "PairPage.qml" },
-        { title: "Ledger", source: "LedgerPage.qml" }
+        { title: "Ledger", source: "LedgerPage.qml" },
+        { title: "Bench", source: "BenchPage.qml" },
+        { title: "About", source: "AboutPage.qml" }
     ]
 
     Component.onCompleted: {

@@ -10,4 +10,18 @@
 
 `Tokens.qml` is the seam the pages use; it binds by reference to `HyleTokens` and scales Hyle's logical pixels to Lomiri grid units in one place. Hyle's file also holds red and green values (feedback danger and success, provenance native, material smog); they may exist here but `Tokens.qml` must never bind them (invariant 6).
 
-Typography: Hyle's QML output carries sizes only (no family, weight or tracking), and no font file is bundled with it, so the pages use the platform default font with Hyle's sizes. No font was vendored.
+## Vendored font: Hyle Grotesk Classic
+
+Hyle's QML output carries sizes only (no family, weight or tracking), so the family comes from the font files. They are copied byte for byte (never edited, never fetched at build time) from the same Hyle commit `f2d9d474823500ae77378858d1786e1fa13b3df7`, into `ubuntu-touch/assets/fonts/hyle/`; `HYLE_VENDOR.json` (schema `asom.hyle-vendor/1`) lists every vendored file with its source path and sha256, and `tools/check_fonts.py` verifies them.
+
+| file | source path in Hyle | sha256 |
+|---|---|---|
+| `HyleGroteskClassic-Regular.ttf` | `fonts/HyleGroteskClassic/fonts/ttf/` | `c66d10a76acbd0f50eee5be949ca777899dca616d95328d9e5d6cce42376f9b3` |
+| `HyleGroteskClassic-Medium.ttf` | same | `9e63eb144d84627bf2802a46622b46bf400a5140eb99b2a4b5e57d3bcd0b5416` |
+| `HyleGroteskClassic-Bold.ttf` | same | `04bbf3c8520be3fdb9ea5b49744d149fed14912ee0ffc76c4440b76e7e936957` |
+| `HyleGroteskClassic-Light.ttf` | same | `371c55a104fe4de1399b2cc9866fd4cbba0db46442380809985ef72a7de10c3c` |
+| `LICENSE-NOTE.txt` | `fonts/HyleGroteskClassic/` | `f95a480c7a2b3bba897e6885937c649719bc437e383def6ccdda1356edb99020` |
+
+Licence: the note says the font is licensed under the SIL Open Font License, Version 1.1 (built on Space Grotesk with Archivo letterforms substituted; a derivative work). The note travels beside the fonts and is shown on the About page. Hyle's `fonts/HyleDeco/OFL.txt` is a placeholder and is NOT vendored (owner decision OD-6).
+
+The four weights are loaded in one place, `assets/fonts/HyleFonts.qml` (FontLoader items), and reach pages only through the seam: `Tokens.fontFamily`, `Tokens.fontFamilyFor(weight)` and the `HyleLabel` component in this directory. The loader file sits under `assets/fonts`, not `qml/`, because `tools/check_qml_text.py` allow-lists QML types and does not list `FontLoader` (ERRATA ERR-UT-FONT-2). Pages that existed before this change still use the platform font; the three new pages (Models, Bench, About) use Hyle Grotesk Classic.
