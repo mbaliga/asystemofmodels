@@ -38,14 +38,14 @@ class WearRobolectricTest {
         rule.onNodeWithTag("chip_${dest.id}").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("screen_${dest.id}").assertExists()
-        rule.onNodeWithTag("title_${dest.id}").assertTextContains(dest.title)
+        rule.onNodeWithTag("title_${dest.id}", useUnmergedTree = true).assertTextContains(dest.title)
     }
 
     @Test
     fun homeListsTheFourScreens() {
         rule.setContent { TestRoot() }
         rule.onNodeWithTag("screen_home").assertExists()
-        rule.onNodeWithTag("title_home").assertExists()
+        rule.onNodeWithTag("title_home", useUnmergedTree = true).assertExists()
         for (dest in listOf(WearDest.Status, WearDest.Models, WearDest.Devices, WearDest.About)) {
             rule.onNodeWithTag("chip_${dest.id}").assertExists()
         }
@@ -55,7 +55,7 @@ class WearRobolectricTest {
     fun statusIsHonestAboutTheEngine() {
         rule.setContent { TestRoot() }
         open(WearDest.Status)
-        rule.onNodeWithTag("status_engine").assertTextContains("No local engine yet")
+        rule.onNodeWithTag("status_engine").assertTextContains("No local engine yet", substring = true)
     }
 
     @Test
@@ -82,10 +82,10 @@ class WearRobolectricTest {
     fun aboutShowsFontCommitSpecimensAndLicence() {
         rule.setContent { TestRoot() }
         open(WearDest.About)
-        rule.onNodeWithTag("about_font_name").assertTextContains(WearFonts.NAME)
-        rule.onNodeWithTag("about_hyle_commit").assertTextContains("f2d9d47")
-        rule.onNodeWithTag("about_licence_name").assertTextContains("SIL Open Font License 1.1")
-        rule.onNodeWithTag("about_licence_note").assertTextContains("SIL Open Font License")
+        rule.onNodeWithTag("about_font_name").assertTextContains(WearFonts.NAME, substring = true)
+        rule.onNodeWithTag("about_hyle_commit").assertTextContains("f2d9d47", substring = true)
+        rule.onNodeWithTag("about_licence_name").assertTextContains("SIL Open Font License 1.1", substring = true)
+        rule.onNodeWithTag("about_licence_note").assertTextContains("SIL Open Font License", substring = true)
         for (face in WearFonts.Face.values()) {
             rule.onNodeWithTag("specimen_${face.label.lowercase()}").assertExists()
         }

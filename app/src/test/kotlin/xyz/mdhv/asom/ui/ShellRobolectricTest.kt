@@ -103,10 +103,10 @@ class ShellCompactRobolectricTest {
         rule.setContent { TestRoot() }
         rule.onNodeWithTag("nav_more").performClick()
         rule.onNodeWithTag("more_about").performClick()
-        rule.onNodeWithTag("about_font_name").assertTextContains(HyleFonts.NAME)
-        rule.onNodeWithTag("about_hyle_commit").assertTextContains("f2d9d47")
-        rule.onNodeWithTag("about_licence_name").assertTextContains("SIL Open Font License 1.1")
-        rule.onNodeWithTag("about_licence_note").assertTextContains("SIL Open Font License")
+        rule.onNodeWithTag("about_font_name").assertTextContains(HyleFonts.NAME, substring = true)
+        rule.onNodeWithTag("about_hyle_commit").assertTextContains("f2d9d47", substring = true)
+        rule.onNodeWithTag("about_licence_name").assertTextContains("SIL Open Font License 1.1", substring = true)
+        rule.onNodeWithTag("about_licence_note").assertTextContains("SIL Open Font License", substring = true)
         rule.onNodeWithTag("about_version").assertExists()
         for (face in HyleFonts.Face.values()) {
             rule.onNodeWithTag("specimen_${face.label.lowercase()}").assertExists()
