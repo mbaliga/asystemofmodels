@@ -21,6 +21,7 @@ Status: acting defaults adopted by the session so work can proceed (owner standi
 | OD-15 | Licence of the TinyStories CI models (stories260K, stories15M) is not verified. | CI-only, never one-click; if unacceptable, CI uses SmolLM2-360M-Instruct (Apache-2.0) at higher CI cost. | no |
 | OD-16 | Font family: Hyle Grotesk Classic, Hyle Grotesk Plus, or Archivo + JetBrains Mono (named in typography.json but not shipped by Hyle). PORTING_PLAN Q9. | Hyle Grotesk Classic (OFL-only, the Archivo-derived face) for UI; the platform monospace for mono. | no |
 | OD-17 | CATALOGUE_URL is OWNER-FILL. | One-click uses the compiled-in fixtures/catalogue.starter.v1.json (real, HEAD-checked values); the remote catalogue may only add mirrors and models later. | no |
+| OD-18 | The semantic pair violet #8E7BFF / cyan #35E0FF measures CIEDE2000 19.22 under deuteranopia simulation (Machado 2009, severity 1.0), below the design threshold of 20 (protan 23.65, tritan 26.63, normal 37.25; contrast on field.void 6.43:1 and 13.26:1). Keep the pair, change a colour upstream in Hyle, or set the threshold? | Keep the owner-fixed pair (Invariant 6 names it) with mandatory shape and label redundancy; the CI check reports the shortfall as a warning, not a failure, until the owner rules. | no |
 
 ## S1 build packages
 

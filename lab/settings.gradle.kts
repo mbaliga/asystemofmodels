@@ -1,6 +1,7 @@
 // lab/settings.gradle.kts: a SEPARATE build. It never evaluates ../settings.gradle.kts.
 pluginManagement {
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") // Google-hosted Maven Central mirror, first: hosted CI hit HTTP 429 from repo.maven.apache.org
         gradlePluginPortal()
         mavenCentral()
     }
@@ -8,7 +9,10 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { mavenCentral() }
+    repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") // Google-hosted Maven Central mirror, first: hosted CI hit HTTP 429 from repo.maven.apache.org
+        mavenCentral()
+    }
     versionCatalogs {
         create("libs") { from(files("../gradle/libs.versions.toml")) }
     }

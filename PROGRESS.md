@@ -2846,3 +2846,26 @@ Not run: `./gradlew -p ubuntu-touch/jvm utTest --offline` fails at `:server:comp
 ### 2026-12-08 — Hosted-CI timeout fix: SeqRaceTest concurrent writers on Windows
 
 `7ac8d44` hosted CI, `W0 lab on Windows (JDK 21)`: `SeqRaceTest.concurrentWritersOfTheFileStoreNeitherFailNorLeaveTemporaryFiles` threw `TimeoutException` at `future.get(60 s)`. 8 threads x 150 `FileSeqStore.persist` calls (fsync + atomic replace) exceeded 60 s on the hosted Windows disk. No assertion failed; the bound only guards against a hang, so it is now 300 s. Assertions unchanged. Local: `./gradlew -p lab :manifest:test --tests '*SeqRaceTest*'` → exit 0.
+
+### 2026-12-08 — S1 (owner directive 2026-12-08): a Hyle app on every platform — built, CI pending
+
+Design: three independent architecture designs, judged (`docs/design/program/ARCHITECTURE.md`, `DECISIONS.md`, `S1_PACKAGES.json`). Five packages built in parallel worktrees, each reviewed adversarially; four had defects, all fixed before merge:
+
+- **s1-hyle-guard**: `vendor/hyle/` (verbatim Hyle `f2d9d47` tokens and Hyle Grotesk Classic), `tools/hyle/check_hyle.py` (cross-lane guard over every `HYLE_VENDOR.json`), `tools/hyle/cvd_check.py`, `tools/evidence/matrix.py`, `docs/VERIFICATION_MATRIX.md`, `docs/DEVICE_CHECKLIST_S1.md`, `.github/workflows/hyle-vendor.yml`.
+- **s1-android-wear**: Hyle fonts in `app/` and a new standalone Wear OS module `wear/`, emulator jobs in `.github/workflows/android-app.yml`.
+- **s1-apple**: SwiftUI XcodeGen project `apple/App/` (AsomMobile for iPhone and iPad, AsomWatch), simulator jobs in `.github/workflows/apple-app.yml`.
+- **s1-desktop**: Compose for Desktop UI `desktop/app-ui/` for macOS (arm64 and Intel), Windows (x64 and arm64) and Linux, `.github/workflows/desktop-app.yml`.
+- **s1-ubuntu-touch**: vendored fonts, Models/Bench/About pages, `.github/workflows/ubuntu-touch-app.yml`.
+
+Integration changes: `check_hyle.py` accepts fragment-relative dests (Ubuntu Touch's fragment ships inside the click; selftest case added, 14/14); `legacy_unlisted.txt` emptied now that every lane has a fragment; the colour-vision shortfall (deutan ΔE00 19.22 < 20 for the owner-fixed pair) is a CI warning and owner decision OD-18, not a silent pass; every Gradle build resolves through the Google-hosted Maven Central mirror first (hosted CI kept hitting HTTP 429 from repo.maven.apache.org).
+
+Run here (Linux, JDK, no Android SDK, no Xcode, no Qt):
+```
+python3 -I tools/hyle/check_hyle.py --selftest        -> selftest: 14/14 passed
+python3 -I tools/hyle/check_hyle.py                   -> check_hyle: OK (6 fragment(s))
+python3 -I tools/hyle/check_hyle.py --against <Hyle f2d9d47> -> check_hyle: OK (6 fragment(s), compared against upstream)
+./gradlew jvmTest                                     -> exit 0
+./gradlew -p desktop :app-ui:test                     -> exit 0 (14 tests, 0 skipped, 0 failed)
+ubuntu-touch/tools: check_tokens OK, check_qml_text OK, check_fonts OK, law OK
+```
+Not run here: every Android, Wear OS, iOS, iPadOS, watchOS, Windows and macOS compile, emulator and simulator job (hosted CI only), and every device item. S1 is not complete until those CI jobs are green; device rows stay NEEDS-DEVICE-VALIDATION (`docs/DEVICE_CHECKLIST_S1.md`).

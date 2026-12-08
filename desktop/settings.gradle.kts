@@ -2,6 +2,7 @@
 // (PLATFORM_PLAN P3; LAB_SPEC 2.2 mechanism; REVIEW_ROUND3 R3-CONFORMANCE-3: no composite fallback, ever).
 pluginManagement {
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") // Google-hosted Maven Central mirror, first: hosted CI hit HTTP 429 from repo.maven.apache.org
         gradlePluginPortal()
         mavenCentral()
     }
@@ -10,6 +11,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") // Google-hosted Maven Central mirror, first: hosted CI hit HTTP 429 from repo.maven.apache.org
         mavenCentral()
         // androidx.collection / androidx.annotation (pulled by Compose Desktop) are not on Maven Central. ERRATA ERR-S1-DK-1.
         google { content { includeGroupByRegex("androidx\\..*") } }

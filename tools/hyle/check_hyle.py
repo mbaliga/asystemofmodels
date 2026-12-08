@@ -117,6 +117,10 @@ def check(root, against=None, require=None):
                 fails.append("%s: files[%d] has no dest" % (frag, i))
                 continue
             norm = os.path.normpath(dest).replace(os.sep, "/")
+            # a dest is repo-relative, or relative to the fragment's own directory (a fragment that ships inside a
+            # package, e.g. ubuntu-touch's click root); the second form resolves under the fragment by construction
+            if fdir and not norm.startswith(fdir + "/") and not norm.startswith("..") and not os.path.isabs(norm):
+                norm = fdir + "/" + norm
             under = (fdir == "" and not norm.startswith("../") and not os.path.isabs(norm)) or \
                     norm.startswith(fdir + "/")
             if norm.startswith("..") or not under:
@@ -261,6 +265,9 @@ def selftest():
             "dest": "vendor/hyle/Argb.kt", "source": "Hyle.kt",
             "sha256": hashlib.sha256(b"typealias Argb = Long\n").hexdigest(), "mode": "extracted"}))
 
+    def fragment_relative(root):
+        _rewrite_fragment(root, lambda d: [e.__setitem__("dest", e["dest"].split("/", 2)[2]) for e in d["files"]])
+
     def unlisted(root):
         _write(root, "app/HyleTokens.kt", b"// copy\n")
 
@@ -294,6 +301,7 @@ def selftest():
     case("missing LICENSE-NOTE fails", missing_note, True, "LICENSE-NOTE")
     case("extracted entry not named Argb.kt fails", bad_extracted, True, "extracted")
     case("extracted Argb.kt passes", good_extracted, False)
+    case("fragment-relative dests pass", fragment_relative, False)
 
     def upstream_drift(root):
         pass

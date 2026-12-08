@@ -1,5 +1,3 @@
 # Hyle copies that predate the vendor guard and are not yet listed in a fragment.
 # The integrator EMPTIES this file once app/HYLE_VENDOR.json and
 # ubuntu-touch/HYLE_VENDOR.json (the Android and Ubuntu Touch packages) have merged.
-app/src/main/kotlin/com/asystemofcells/hyle/tokens/HyleTokens.kt
-ubuntu-touch/qml/tokens/HyleTokens.qml
