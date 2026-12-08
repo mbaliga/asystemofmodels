@@ -98,7 +98,7 @@ def parse_checklist(path):
 
 def filled(item):
     status = item.get("status", "")
-    if not status or NDV in status.upper():
+    if status.strip().strip("`").upper() != "VERIFIED":
         return False
     for k in ("device model", "os build", "app build sha"):
         if item.get(k, "").strip().strip("`").lower() in PLACEHOLDERS:
@@ -124,6 +124,9 @@ def build(evidence, checklists):
             entries = checklists.get(step, {}).get(plat, [])
             if any(filled(e) for e in entries):
                 cells[(plat, step)] = "verified (D, %s)" % ref
+            elif any(e.get("status", "").strip().strip("`").upper() == "FAILED" for e in entries):
+                warnings.append("%s %s: device check FAILED - not verified" % (plat, step))
+                cells[(plat, step)] = "D FAILED (%s)" % ref
             else:
                 warnings.append("%s %s: level D evidence refused - no filled %s checklist entry "
                                 "(device model, OS build, app sha)" % (plat, step, step))
@@ -220,6 +223,9 @@ def selftest():
         report("D line with an unfilled entry is refused", "verified" not in text.split("| ios |")[1].split("\n")[0])
         text, warns = run([_line()], CHECK_TMPL % ("VERIFIED", "iPhone 15", "iOS 18.1 (22B83)", "abc1234"))
         report("D line with a filled entry reads verified", "verified (D" in text and not warns)
+        text, warns = run([_line()], CHECK_TMPL % ("FAILED", "iPhone 15", "iOS 18.1 (22B83)", "abc1234"))
+        report("D line with a filled FAILED entry does not read verified",
+               "verified" not in text.split("| ios |")[1].split("\n")[0] and "D FAILED" in text)
         text, warns = run([_line()], CHECK_TMPL % ("VERIFIED", "iPhone 15", "iOS 18.1", ""))
         report("filled entry missing app sha is refused", "verified" not in text.split("| ios |")[1].split("\n")[0])
         text, _ = run([_line(level="E1"), _line(level="E3"), _line(level="E2")], None)

@@ -52,9 +52,10 @@ def walk(root):
 
 def is_guarded(rel):
     base = rel.rsplit("/", 1)[-1]
-    if base in GUARDED_NAMES:
+    lb = base.lower()
+    if lb in [n.lower() for n in GUARDED_NAMES]:
         return True
-    return any(fnmatch.fnmatch(base, g) for g in GUARDED_GLOBS)
+    return any(fnmatch.fnmatch(lb, g.lower()) for g in GUARDED_GLOBS)
 
 
 def read_legacy(root):
@@ -263,6 +264,9 @@ def selftest():
     def unlisted(root):
         _write(root, "app/HyleTokens.kt", b"// copy\n")
 
+    def unlisted_lower(root):
+        _write(root, "app/src/main/res/font/hyle_grotesk_classic_regular.ttf", b"\x00fake")
+
     def legacy_allowed(root):
         _write(root, "app/HyleTokens.kt", b"// copy\n")
         _write(root, LEGACY_FILE, b"# legacy\napp/HyleTokens.kt\n")
@@ -284,6 +288,7 @@ def selftest():
     case("one-byte token mutation fails", mutate_byte("vendor/hyle/tokens/color.json"),
          True, "sha256 mismatch")
     case("unlisted HyleTokens.kt fails", unlisted, True, "unlisted Hyle copy")
+    case("unlisted lowercase hyle_*.ttf fails", unlisted_lower, True, "unlisted Hyle copy")
     case("legacy allow-list accepts the unlisted copy", legacy_allowed, False)
     case("commit mismatch across fragments fails", commit_mismatch, True, "hyleCommit differs")
     case("missing LICENSE-NOTE fails", missing_note, True, "LICENSE-NOTE")
