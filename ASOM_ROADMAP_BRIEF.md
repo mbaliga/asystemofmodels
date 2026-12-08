@@ -212,3 +212,26 @@ is `docs/design/mesh/OWNER_DIRECTIVES_2026-09-30.md`.
 8. **Delegation:** "finish everything you can without my intervention; take the most sensible approach; set
    different agents to work on different platforms." Verification honesty (§12 of the build brief) is not
    relaxed: anything not compiled or run is labelled so; device-only items stay `NEEDS-DEVICE-VALIDATION`.
+
+**2026-12-08 — every platform, the catalogue, the mesh and the benchmark app, in order.** Owner's words:
+"1. Complete the Hyle-based app for every platform including iOS and iPadOS. That means watches as well if and
+when we have models we can run on watches (which I know we do). 2. catalogue of one-click models has to exist and
+be verified working on every device. 3. Make pairing a reality. An ASOM mesh needs to be created that includes
+cloud models so that they all work in tandem, there is a load balancing feature that delegates tasks to different
+devices, and pairing with the ASOM benchmark app to know the device's capabilities. 4. ASOM benchmark app that lets
+you run real AI tasks/tests on each device so that it can feed up to the ASOM mesh to provide true-to-life results.
+Do all these in order. Make sure everything is complete."
+
+9. **Scope and order.** Four steps, strictly in order: (S1) a Hyle Design System app on Android, Wear OS, iOS,
+   iPadOS, watchOS, macOS (Apple silicon and Intel), Windows, Linux and Ubuntu Touch; (S2) a one-click model
+   catalogue with an on-device engine that runs the downloaded models on each of those devices; (S3) real
+   device pairing and the ASOM mesh, with cloud providers as members, load balancing that delegates tasks across
+   devices, and capability input from the benchmark app; (S4) the ASOM benchmark app running real AI tasks on each
+   device and feeding the mesh. Full record: `docs/design/mesh/OWNER_DIRECTIVES_2026-12-08.md`.
+10. **Gates this directive lifts (acting decision AD-8, submitted for ratification).** The directive is the owner's
+   explicit instruction to start v2 (the engine) and mesh-1 and to change the Android app before v1 device
+   validation; items 5 and 7 are amended to that extent. What still binds: the invariants as amended (§13 and
+   amendment 3), the v1 HTTP contract (additive only; this directive is the owner sign-off for the additions S2
+   to S4 need, each listed in §8), pure-JVM `:core:*`/`:server`, no KMP, no GMS/Firebase, no package renames, no
+   telemetry, and verification honesty: "verified working on every device" is met only by a run on that device;
+   until then each device item stays `NEEDS-DEVICE-VALIDATION`, and CI or emulator runs are labelled as such.
