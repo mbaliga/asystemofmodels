@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 
 /** Where a model runs. Colour is never the only carrier: each kind has its own shape AND a text label. */
 enum class ProvenanceKind(val label: String) {
@@ -31,7 +30,7 @@ fun ProvenanceBadge(kind: ProvenanceKind, modifier: Modifier = Modifier) {
         ProvenanceKind.CLOUD -> HyleSeam.provenanceCyan
     }
     Row(modifier = modifier.testTag("badge-${kind.name}"), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(12.dp)) {
+        Canvas(Modifier.size(HyleSeam.glyph)) {
             when (kind) {
                 ProvenanceKind.LOCAL -> drawCircle(color = color)
                 ProvenanceKind.PEER -> {

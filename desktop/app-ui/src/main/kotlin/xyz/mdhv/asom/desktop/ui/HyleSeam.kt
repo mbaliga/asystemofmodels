@@ -43,6 +43,8 @@ object HyleSeam {
     val space3: Dp = HyleTokens.Dimension.spacing3.dp
     val space4: Dp = HyleTokens.Dimension.spacing4.dp
     val space6: Dp = HyleTokens.Dimension.spacing6.dp
+    /** Provenance badge glyph edge. */
+    val glyph: Dp = HyleTokens.Dimension.spacing3.dp
     val radiusMd: Dp = HyleTokens.Dimension.radiusMd.dp
     val borderThin: Dp = HyleTokens.Dimension.sizeBorderThin.dp
 

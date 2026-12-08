@@ -15,6 +15,12 @@ class HyleLiteralGuardTest {
         assertEquals(emptyList<String>(), bad)
     }
 
+    @Test fun noDpOrSpLiteralOutsideTheSeam() {
+        val lit = Regex("""\b\d+(\.\d+)?\.(dp|sp)\b""")
+        val bad = own.filter { it.name != "HyleSeam.kt" && lit.containsMatchIn(it.readText()) }.map { it.name }
+        assertEquals(emptyList<String>(), bad)
+    }
+
     @Test fun violetAndCloudAreBoundOnlyInTheSeamAndUsedOnlyByTheBadge() {
         val tokenNames = Regex("""colorPaletteAccentViolet|colorPaletteProvenanceCloud""")
         val tokenUsers = own.filter { tokenNames.containsMatchIn(it.readText()) }.map { it.name }
