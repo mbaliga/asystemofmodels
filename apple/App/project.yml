@@ -80,6 +80,10 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         WKApplication: true
+        # S1: a watch-only app (no companion bundle id). The simulator refuses an independent app without either
+        # WKWatchOnly or WKCompanionAppBundleIdentifier (MIInstallerErrorDomain InvalidCompanionAppBundleIdentifier, CI
+        # run 2026-12-08). The iPhone companion relation (OD-12, WatchConnectivity) replaces this key in S3.
+        WKWatchOnly: true
         WKRunsIndependentlyOfCompanionApp: true
         UIAppFonts:
           - HyleGroteskClassic-Regular.ttf

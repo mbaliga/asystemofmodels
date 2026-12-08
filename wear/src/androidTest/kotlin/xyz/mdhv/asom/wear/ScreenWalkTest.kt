@@ -60,7 +60,7 @@ class ScreenWalkTest {
             rule.onNodeWithTag("chip_${dest.id}").performClick()
             rule.waitForIdle()
             rule.onNodeWithTag("screen_${dest.id}").assertExists()
-            rule.onNodeWithTag("title_${dest.id}").assertExists()
+            rule.onNodeWithTag("title_${dest.id}", useUnmergedTree = true).assertExists()
             screenshot(dest.id)
             // Back to the menu through the activity's back dispatcher (swipe-dismiss equivalent).
             InstrumentationRegistry.getInstrumentation().runOnMainSync { rule.activity.onBackPressedDispatcher.onBackPressed() }

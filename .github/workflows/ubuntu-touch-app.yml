@@ -183,6 +183,7 @@ jobs:
 
       - name: The click is arm64 and holds the vendored fonts, byte for byte
         working-directory: ubuntu-touch
+        shell: bash  # the container default is sh, which has no pipefail and no process substitution
         run: |
           set -euo pipefail
           click=$(ls build/aarch64-linux-gnu/app/xyz.mdhv.asom.ut_*_arm64.click)
