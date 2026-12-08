@@ -94,7 +94,7 @@ fun StatusScreen() {
         InfoRow("Endpoint", "http://${Asom.BIND_HOST}:${Asom.DEFAULT_PORT}")
         InfoRow("Version", Asom.VERSION)
         InfoRow("Catalogue version", ServiceLocator.catalogue.version.toString())
-        InfoRow("Local engine", "absent (v1 — local-only returns 501)")
+        InfoRow("Local engine", "No local engine yet (local-only returns 501)")
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {

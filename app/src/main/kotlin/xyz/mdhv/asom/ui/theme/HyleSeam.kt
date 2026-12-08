@@ -131,6 +131,8 @@ internal object HyleSeam {
      * from tokens/typography.json at Hyle f2d9d47. Re-check on every Hyle re-sync.
      */
     object TypeExtras {
+        const val WeightLight: Int = 300
+        const val WeightBold: Int = 700
         const val WeightRegular: Int = 400
         const val WeightMedium: Int = 500
         const val WeightSemibold: Int = 600
@@ -146,4 +148,11 @@ internal object HyleSeam {
      * is capped at a whole multiple of Hyle's largest spacing step (`spacing.16`).
      */
     const val DialogListMaxHeight: Int = Space.S16 * 6
+
+    /**
+     * Screen width (dp) from which the shell uses a NavigationRail instead of bottom
+     * navigation: Material's medium/expanded window-size-class boundary. Hyle has no
+     * breakpoint token.
+     */
+    const val ExpandedMinWidthDp: Int = 600
 }

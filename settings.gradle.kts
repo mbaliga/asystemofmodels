@@ -40,6 +40,7 @@ if (hasAndroidSdk) {
     include(":storage")
     include(":ledger")
     include(":app")
+    include(":wear")
     include(":client")
     include(":client-cloud")
     include(":sample-client")

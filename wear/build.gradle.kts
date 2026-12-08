@@ -1,0 +1,81 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "xyz.mdhv.asom.wear"
+    compileSdk = 35
+
+    defaultConfig {
+        // Wear convention: a standalone watch APK shares the phone app's application id
+        // (it is a separate APK, not a rename of the package namespace).
+        applicationId = "xyz.mdhv.asom"
+        minSdk = 30
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        // Build identity shown on the About screen; local builds say "dev".
+        buildConfigField("String", "BUILD_SHA", "\"${System.getenv("GITHUB_SHA")?.take(12) ?: "dev"}\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    implementation(project(":core:contract"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    // Wear Compose, Material 2 flavour. wear compose-material3 (1.5+) is stable but pulls
+    // Compose 1.8, beyond the pinned BOM 2025.01.00 / AGP 8.7.3 toolchain, so 1.4.1 is used.
+    implementation(libs.wear.compose.material)
+    implementation(libs.wear.compose.foundation)
+    implementation(libs.wear.compose.navigation)
+
+    testImplementation(libs.kotlin.test)
+    // Robolectric + Compose UI tests are JUnit4; the vintage engine runs them under the
+    // JUnit Platform that the kotlin.test (JUnit5) tests use.
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+}

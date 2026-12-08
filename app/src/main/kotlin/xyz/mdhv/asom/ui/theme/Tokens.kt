@@ -6,6 +6,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +115,8 @@ object AsomTokens {
 
     /** Layout extents with no Hyle token of their own (see [HyleSeam.DialogListMaxHeight]). */
     object Layout {
+        /** Screen width in dp at which the shell uses a NavigationRail. */
+        const val EXPANDED_MIN_WIDTH_DP: Int = HyleSeam.ExpandedMinWidthDp
         val DialogListMaxHeight: Dp = HyleSeam.DialogListMaxHeight.dp
     }
 
@@ -169,6 +174,30 @@ internal val AsomTypography: Typography = Typography(
     labelSmall = hyleStyle(AsomTokens.FontSize.Label, HyleSeam.TypeExtras.WeightMedium, trackingEm = HyleSeam.TypeExtras.TrackingLabel),
 )
 
+private fun TextStyle.withFamily(family: FontFamily?): TextStyle =
+    if (family == null) this else copy(fontFamily = family)
+
+/** [AsomTypography] with the bundled Hyle Grotesk Classic family applied to every style. */
+internal fun asomTypography(family: FontFamily?): Typography = with(AsomTypography) {
+    Typography(
+        displayLarge = displayLarge.withFamily(family),
+        displayMedium = displayMedium.withFamily(family),
+        displaySmall = displaySmall.withFamily(family),
+        headlineLarge = headlineLarge.withFamily(family),
+        headlineMedium = headlineMedium.withFamily(family),
+        headlineSmall = headlineSmall.withFamily(family),
+        titleLarge = titleLarge.withFamily(family),
+        titleMedium = titleMedium.withFamily(family),
+        titleSmall = titleSmall.withFamily(family),
+        bodyLarge = bodyLarge.withFamily(family),
+        bodyMedium = bodyMedium.withFamily(family),
+        bodySmall = bodySmall.withFamily(family),
+        labelLarge = labelLarge.withFamily(family),
+        labelMedium = labelMedium.withFamily(family),
+        labelSmall = labelSmall.withFamily(family),
+    )
+}
+
 /** Hyle `radius.*` mapped onto Material's five shape slots (Hyle's largest step is `radius.xl`). */
 internal val AsomShapes: Shapes = Shapes(
     extraSmall = RoundedCornerShape(AsomTokens.Radius.Sm),
@@ -180,6 +209,8 @@ internal val AsomShapes: Shapes = Shapes(
 
 @Composable
 fun AsomTheme(content: @Composable () -> Unit) {
+    val assets = LocalContext.current.assets
+    val typography = remember(assets) { asomTypography(HyleFonts.family(assets)) }
     MaterialTheme(
         // Every role Material reads is filled from Hyle. `error` is VIOLET, never red
         // (§1.6); every error site also carries a glyph + label.
@@ -221,7 +252,7 @@ fun AsomTheme(content: @Composable () -> Unit) {
             surfaceContainerHigh = AsomTokens.SurfaceHigh,
             surfaceContainerHighest = AsomTokens.SurfaceHighest,
         ),
-        typography = AsomTypography,
+        typography = typography,
         shapes = AsomShapes,
         content = content,
     )
