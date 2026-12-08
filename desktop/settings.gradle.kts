@@ -9,7 +9,11 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { mavenCentral() }
+    repositories {
+        mavenCentral()
+        // androidx.collection / androidx.annotation (pulled by Compose Desktop) are not on Maven Central. ERRATA ERR-S1-DK-1.
+        google { content { includeGroupByRegex("androidx\\..*") } }
+    }
     versionCatalogs {
         create("libs") { from(files("../gradle/libs.versions.toml")) }
     }
@@ -41,3 +45,6 @@ include(":node")
 include(":packaging:windows:winplatform")
 // MACOS TRACK adds exactly one line directly below this comment:     include(":packaging:macos:macplatform")
 include(":packaging:macos:macplatform")
+
+// S1 DESKTOP UI: Compose for Desktop app (kotlin("jvm") + compose compiler plugin only; see desktop/ERRATA.md ERR-S1-DK-1).
+include(":app-ui")
