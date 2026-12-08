@@ -316,7 +316,8 @@ class SeqRaceTest {
                         }
                     }
                 }
-                val failures = futures.mapNotNull { it.get(60, TimeUnit.SECONDS) }
+                // 1200 fsync + atomic-replace writes under contention can take minutes on a hosted Windows disk; the bound is for a hang, not speed
+                val failures = futures.mapNotNull { it.get(300, TimeUnit.SECONDS) }
                 assertTrue(failures.isEmpty(), "persist failed under contention: ${failures.firstOrNull()}")
             } finally {
                 pool.shutdownNow()
