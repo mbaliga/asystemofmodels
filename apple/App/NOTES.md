@@ -23,10 +23,9 @@ XcodeGen, every `xcodebuild`, every simulator, every Swift compile, the install 
   Compiler error record: none yet (no compile has happened).
 - The three test targets are set to Swift 5 language mode as a precaution (XCTest/XCUIApplication isolation under
   Swift 6 could not be checked). This is not a Hyle-driven fallback.
-- **XcodeGen pin is PENDING.** `ci/xcodegen.lock` has `sha256=PENDING`; github.com was unreachable (HTTP 403) so
-  the "newest release at least 14 days old" rule and the zip hash could not be checked. `install_xcodegen.sh` fails
-  closed and prints the computed hash; the first run of the `ios`, `watch` and `ios-device` jobs will therefore
-  fail at that step until an owner/integrator confirms the version and commits the hash.
+- **XcodeGen pin.** `ci/xcodegen.lock` pins 2.48.0 with the real zip sha256 (`620c9f0d...ff892`), computed 2026-12-08
+  from two downloads. 2.49.0 was rejected as only 13 days old. Publish dates came from the asset's HTTP
+  Last-Modified header, not the GitHub release page (API was HTTP 403 here); `install_xcodegen.sh` re-verifies the hash in CI.
 - **Action pins** (`actions/checkout` v4.3.1, `actions/upload-artifact` v4.6.2) were copied from `apple-ios.yml`, not
   re-resolved.
 - **Fonts on watchOS.** Registered through `UIAppFonts` and, as a fallback, `CTFontManagerRegisterFontsForURL` at

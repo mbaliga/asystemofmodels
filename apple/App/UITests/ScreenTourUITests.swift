@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Launches the app, visits every screen by its title, asserts one line of real content per
 /// screen and the three badge labels, and attaches one screenshot per screen (kept always).
@@ -17,6 +18,11 @@ final class ScreenTourUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        #endif
         app = XCUIApplication()
         app.launch()
     }
@@ -31,6 +37,20 @@ final class ScreenTourUITests: XCTestCase {
 
     /// Navigates by visible title: tab bar button, sidebar row, or the More list.
     private func open(_ title: String) {
+        // iPad: the sidebar may be collapsed; wait for a row, else reveal it via the toggle button.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let row = app.cells.staticTexts[title].firstMatch
+            if !row.waitForExistence(timeout: 3) || !row.isHittable {
+                let toggle = app.navigationBars.buttons.matching(
+                    NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
+                if toggle.exists { toggle.tap() }
+            }
+            let cell = app.cells.containing(.staticText, identifier: title).firstMatch
+            if cell.waitForExistence(timeout: 5) {
+                cell.tap()
+                return
+            }
+        }
         let direct = [app.tabBars.buttons, app.buttons, app.cells.staticTexts, app.staticTexts]
         if let element = firstExisting(direct, title) {
             element.tap()

@@ -42,9 +42,10 @@ struct MoreList: View {
 
 struct RegularRoot: View {
     @State private var selection: AppScreen? = .status
+    @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(AppScreen.allCases, selection: $selection) { screen in
                 Label(screen.title, systemImage: screen.symbolName)
                     .tag(screen)
@@ -55,5 +56,6 @@ struct RegularRoot: View {
                 (selection ?? .status).view
             }
         }
+        .navigationSplitViewStyle(.balanced)
     }
 }
