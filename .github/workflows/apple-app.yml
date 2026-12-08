@@ -1,0 +1,278 @@
+# Apple app, step 1 (iOS, iPadOS, watchOS): apple/App, one XcodeGen project, targets AsomMobile and AsomWatch.
+#
+# EVIDENCE LABELS: every result here is UNSIGNED, hosted-CI evidence. Simulator results are SIMULATOR evidence
+# (ladder level E3), unsigned device-slice builds are E1, the guard is E0. None of it is device evidence:
+# every Apple device row stays NEEDS-DEVICE-VALIDATION until the owner supplies an Apple Team ID (OD-2).
+#
+# This file was written in a container with no Xcode, no Swift and no GitHub Actions: it was only parsed as YAML.
+# Every job is UNVERIFIED until a hosted run has been seen. Do not read a green badge here as more than the
+# log lines the jobs print.
+#
+# Action pins are copied from the existing apple-ios.yml (checkout v4.3.1, upload-artifact v4.6.2); the authoring
+# container could not reach GitHub to re-resolve the tags.
+
+name: apple-app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/App/**"
+      - ".github/workflows/apple-app.yml"
+  pull_request:
+    paths:
+      - "apple/App/**"
+      - ".github/workflows/apple-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-app-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # E0. No Apple toolchain needed: vendor hashes, colour rules, no-networking rule, helper self-tests.
+  guard:
+    name: guard (vendor hashes, colour and networking rules)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Self-test of the guard and the helpers (negative controls)
+        run: |
+          python3 -I apple/App/ci/check_apple_hyle.py --selftest
+          python3 -I apple/App/ci/pick_sim.py --selftest
+          python3 -I apple/App/ci/evidence.py --selftest
+      - name: Guard on the real tree
+        run: python3 -I apple/App/ci/check_apple_hyle.py
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform apple --level E0 \
+            --job guard --artifact evidence-apple-guard --runner ubuntu-24.04
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-guard
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR: unit tests and XCUITest tour on the newest iPhone and the newest iPad simulator.
+  ios:
+    name: ios (iPhone and iPad simulators, SIMULATOR)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: Pick simulators
+        run: |
+          xcrun simctl list devices available
+          echo "IPHONE=$(python3 -I apple/App/ci/pick_sim.py iphone)" >> "$GITHUB_ENV"
+          echo "IPAD=$(python3 -I apple/App/ci/pick_sim.py ipad)" >> "$GITHUB_ENV"
+      - name: Test on the iPhone simulator
+        run: |
+          mkdir -p out
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+            -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
+          grep -F '** TEST SUCCEEDED **' out/iphone.log
+      - name: Test on the iPad simulator
+        run: |
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
+            -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
+          grep -F '** TEST SUCCEEDED **' out/ipad.log
+      - name: Export screenshots from the result bundles
+        if: always()
+        run: |
+          for d in iphone ipad; do
+            if [ -d "out/$d.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "out/$d.xcresult" --output-path "out/screenshots-$d" \
+                || echo "WARNING: screenshot export failed for $d (the .xcresult bundle is still uploaded)"
+            fi
+          done
+      - name: Evidence lines (only reached when both test runs printed TEST SUCCEEDED)
+        run: |
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform ios --level E3 \
+            --job ios --artifact apple-ios-iphone-UNSIGNED-not-for-release
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform ipados --level E3 \
+            --job ios --artifact apple-ios-ipad-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-ios-iphone-UNSIGNED-not-for-release
+          path: |
+            out/iphone.xcresult
+            out/iphone.log
+            out/screenshots-iphone
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-ios-ipad-UNSIGNED-not-for-release
+          path: |
+            out/ipad.xcresult
+            out/ipad.log
+            out/screenshots-ipad
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-ios
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR: watch unit tests, then install, launch and screenshot on the newest Apple Watch simulator.
+  watch:
+    name: watch (Apple Watch simulator, SIMULATOR)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: Pick the watch simulator
+        run: |
+          xcrun simctl list devices available
+          echo "WATCH=$(python3 -I apple/App/ci/pick_sim.py watch)" >> "$GITHUB_ENV"
+      - name: Unit tests on the watch simulator
+        run: |
+          mkdir -p out
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination "id=$WATCH" -derivedDataPath build/dd-watch-test \
+            -resultBundlePath out/watch-tests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-tests.log
+          grep -F '** TEST SUCCEEDED **' out/watch-tests.log
+      - name: Build for the watch simulator
+        run: |
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination "id=$WATCH" -derivedDataPath build/dd-watch \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-build.log
+          grep -F '** BUILD SUCCEEDED **' out/watch-build.log
+      - name: Boot, install, launch, screenshot, assert the process is alive
+        run: |
+          app="$(find build/dd-watch/Build/Products -maxdepth 2 -name 'AsomWatch.app' -type d | head -1)"
+          test -n "$app"
+          echo "app bundle: $app"
+          xcrun simctl boot "$WATCH" || true
+          xcrun simctl bootstatus "$WATCH" -b
+          xcrun simctl install "$WATCH" "$app"
+          launch_out="$(xcrun simctl launch "$WATCH" xyz.mdhv.asom.watch)"
+          echo "simctl launch: $launch_out"
+          pid="$(echo "$launch_out" | awk -F': ' '{print $2}' | tr -d ' ')"
+          test -n "$pid"
+          sleep 10
+          xcrun simctl io "$WATCH" screenshot out/watch-launch.png
+          ls -l out/watch-launch.png
+          ps -p "$pid" -o pid=,comm=
+      - name: Device slices compile, unsigned (generic watchOS)
+        run: |
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination 'generic/platform=watchOS' -derivedDataPath build/dd-watch-device \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-device-build.log
+          grep -F '** BUILD SUCCEEDED **' out/watch-device-build.log
+          bin="$(find build/dd-watch-device/Build/Products -maxdepth 3 -path '*AsomWatch.app/AsomWatch' -type f | head -1)"
+          test -n "$bin"
+          echo "ARCHS built (lipo -info $bin):"
+          lipo -info "$bin" | tee out/watch-device-archs.txt
+      - name: Evidence lines
+        run: |
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform watchos --level E3 \
+            --job watch --artifact apple-watch-sim-UNSIGNED-not-for-release
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform watchos --level E1 \
+            --job watch --artifact apple-watch-sim-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-watch-sim-UNSIGNED-not-for-release
+          path: |
+            out/watch-tests.xcresult
+            out/*.log
+            out/watch-launch.png
+            out/watch-device-archs.txt
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-watch
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E1: the iPhone and iPad device slices compile, unsigned. Not a run.
+  ios-device:
+    name: ios-device (generic iOS build, unsigned)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: Build for generic iOS, unsigned
+        run: |
+          mkdir -p out
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd-ios-device \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ios-device-build.log
+          grep -F '** BUILD SUCCEEDED **' out/ios-device-build.log
+          bin="$(find build/dd-ios-device/Build/Products -maxdepth 3 -path '*AsomMobile.app/AsomMobile' -type f | head -1)"
+          test -n "$bin"
+          lipo -info "$bin" | tee out/ios-device-archs.txt
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence.py --out evidence.jsonl --platform ios --level E1 \
+            --job ios-device --artifact apple-ios-device-build-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-ios-device-build-UNSIGNED-not-for-release
+          path: |
+            out/ios-device-build.log
+            out/ios-device-archs.txt
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-ios-device
+          path: evidence.jsonl
+          retention-days: 7

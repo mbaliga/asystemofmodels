@@ -1,0 +1,86 @@
+import XCTest
+
+/// Launches the app, visits every screen by its title, asserts one line of real content per
+/// screen and the three badge labels, and attaches one screenshot per screen (kept always).
+@MainActor
+final class ScreenTourUITests: XCTestCase {
+    private let screens: [(title: String, marker: String)] = [
+        ("Status", "No local engine yet"),
+        ("Models", "One-click models arrive in step 2"),
+        ("Devices", "Pairing and the mesh arrive in step 3"),
+        ("Bench", "The benchmark arrives in step 4"),
+        ("Ledger", "This app makes no network connections in step 1, so the ledger is empty"),
+        ("About", "Hyle commit f2d9d47"),
+    ]
+
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+    }
+
+    private func firstExisting(_ queries: [XCUIElementQuery], _ title: String) -> XCUIElement? {
+        for query in queries {
+            let element = query[title].firstMatch
+            if element.exists && element.isHittable { return element }
+        }
+        return nil
+    }
+
+    /// Navigates by visible title: tab bar button, sidebar row, or the More list.
+    private func open(_ title: String) {
+        let direct = [app.tabBars.buttons, app.buttons, app.cells.staticTexts, app.staticTexts]
+        if let element = firstExisting(direct, title) {
+            element.tap()
+            return
+        }
+        let more = app.tabBars.buttons["More"].firstMatch
+        if more.waitForExistence(timeout: 5) {
+            more.tap()
+            let row = app.buttons[title].firstMatch
+            let text = app.staticTexts[title].firstMatch
+            if row.waitForExistence(timeout: 5) {
+                row.tap()
+            } else if text.waitForExistence(timeout: 5) {
+                text.tap()
+            }
+        }
+    }
+
+    private func staticText(_ text: String) -> XCUIElement {
+        app.staticTexts[text].firstMatch
+    }
+
+    private func badge(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testVisitEveryScreen() throws {
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        for screen in screens {
+            open(screen.title)
+            XCTAssertTrue(
+                staticText(screen.marker).waitForExistence(timeout: 10),
+                "screen \(screen.title): expected text not found: \(screen.marker)"
+            )
+            if screen.title == "Devices" {
+                for label in ["this device", "peer", "cloud"] {
+                    XCTAssertTrue(badge(label).waitForExistence(timeout: 5), "badge label missing: \(label)")
+                }
+            }
+            if screen.title == "Status" {
+                XCTAssertTrue(badge("this device").waitForExistence(timeout: 5), "badge label missing on Status")
+            }
+            attachScreenshot("screen-" + screen.title.lowercased())
+        }
+    }
+}

@@ -1,0 +1,162 @@
+# XcodeGen spec for the asom Apple app (step 1). No .xcodeproj is committed; CI runs
+#   xcodegen generate --spec apple/App/project.yml
+# Nothing in this file has been run by its author: the authoring container has no Xcode.
+# Every build and test of it happens in hosted CI (.github/workflows/apple-app.yml).
+name: AsomApp
+
+options:
+  bundleIdPrefix: xyz.mdhv.asom
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  AsomMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Shared
+      - path: iOS
+      - path: Vendor/Hyle/HyleTokens.swift
+      - path: Vendor/Hyle/Fonts
+        buildPhase: resources
+    info:
+      path: Generated/AsomMobile-Info.plist
+      properties:
+        CFBundleDisplayName: asom
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIAppFonts:
+          - HyleGroteskClassic-Regular.ttf
+          - HyleGroteskClassic-Medium.ttf
+          - HyleGroteskClassic-Bold.ttf
+          - HyleGroteskClassic-Light.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  AsomWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Shared
+      - path: Watch
+      - path: Vendor/Hyle/HyleTokens.swift
+      - path: Vendor/Hyle/Fonts
+        buildPhase: resources
+    info:
+      path: Generated/AsomWatch-Info.plist
+      properties:
+        CFBundleDisplayName: asom
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKRunsIndependentlyOfCompanionApp: true
+        UIAppFonts:
+          - HyleGroteskClassic-Regular.ttf
+          - HyleGroteskClassic-Medium.ttf
+          - HyleGroteskClassic-Bold.ttf
+          - HyleGroteskClassic-Light.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  # Test targets build in Swift 5 language mode: XCTest and XCUIApplication isolation rules
+  # under Swift 6 could not be checked in this container. App targets stay on Swift 6.
+  AsomMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Tests/Common
+      - path: Tests/iOSOnly
+    dependencies:
+      - target: AsomMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AsomMobile.app/AsomMobile"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  AsomMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: AsomMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: AsomMobile
+
+  AsomWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Tests/Common
+    dependencies:
+      - target: AsomWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AsomWatch.app/AsomWatch"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  AsomMobile:
+    build:
+      targets:
+        AsomMobile: all
+    test:
+      targets:
+        - AsomMobileTests
+        - AsomMobileUITests
+      gatherCoverageData: false
+  AsomWatch:
+    build:
+      targets:
+        AsomWatch: all
+    test:
+      targets:
+        - AsomWatchTests
+      gatherCoverageData: false
