@@ -76,14 +76,14 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 status=0
 
-./gradlew --no-daemon -q :app:dependencies :wear:dependencies --configuration releaseRuntimeClasspath > "$out/deps.txt" || { echo "gradle dependencies failed"; cat "$out/deps.txt"; exit 2; }
-./gradlew --no-daemon -q :app:processReleaseMainManifest :wear:processReleaseMainManifest || { echo "gradle manifest merge failed"; exit 2; }
+./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath :wear:dependencies --configuration releaseRuntimeClasspath > "$out/deps.txt" || { echo "gradle dependencies failed"; cat "$out/deps.txt"; exit 2; }
+./gradlew --no-daemon -q :app:processReleaseManifest :wear:processReleaseManifest || { echo "gradle manifest merge failed"; exit 2; }
 
 scan "release runtime classpath (:app, :wear)" "$out/deps.txt" || status=1
 
 found=0
 for module in app wear; do
-  for manifest in $(find "$module/build/intermediates" -path '*merged_manifests/release*' -name AndroidManifest.xml 2>/dev/null); do
+  for manifest in $(find "$module/build/intermediates" -path "*merged_manifest*/release/*" -name AndroidManifest.xml 2>/dev/null); do
     found=1
     scan "merged manifest $manifest" "$manifest" || status=1
   done
