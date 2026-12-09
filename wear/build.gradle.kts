@@ -23,6 +23,12 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric fetches its android-all runtime jars at test time; hosted CI hit HTTP 429/IO errors from
+        // repo1.maven.org, so it uses the same Google-hosted Maven Central mirror as the Gradle settings.
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-central-mirror")
+        }
     }
 
     buildFeatures {
