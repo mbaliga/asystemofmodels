@@ -86,6 +86,12 @@ class OneClickE2ETest {
         }
     }
 
+    private fun networkValidated(): Boolean {
+        val cm = instrumentation.targetContext.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     private fun shell(cmd: String) {
         instrumentation.uiAutomation.executeShellCommand(cmd).close()
     }
@@ -197,6 +203,8 @@ class OneClickE2ETest {
         assertTrue(chat(stream = false).text.isNotBlank())
         shell("svc wifi enable")
         shell("svc data enable")
+        // the network takes a few seconds to come back: the next step downloads again, so wait for a validated network
+        rule.waitUntil(60_000) { networkValidated() }
 
         // 6. Tamper refused: the same bytes with a wrong pinned hash leave no file, but the hop rows are written.
         val entry = ServiceLocator.catalogue.model(modelId)!!
