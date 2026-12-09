@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -75,6 +77,15 @@ class OneClickE2ETest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    /** The Models list is lazy: rows below the fold are not composed, so scroll the list to the row's node first. */
+    private fun scrollModelsTo(tag: String, timeoutMs: Long) {
+        rule.waitUntil(timeoutMs) {
+            exists(tag) || (exists("models_list") && runCatching {
+                rule.onNodeWithTag("models_list").performScrollToNode(hasTestTag(tag))
+            }.isSuccess && exists(tag))
+        }
+    }
+
     private fun shell(cmd: String) {
         instrumentation.uiAutomation.executeShellCommand(cmd).close()
     }
@@ -135,7 +146,7 @@ class OneClickE2ETest {
         // 1. One click: the CI-only model is listed, consent shows, the product downloader fetches it.
         val rowsBefore = ledger().size
         openModels()
-        rule.waitUntil(30_000) { exists("download_$modelId") }
+        scrollModelsTo("download_$modelId", 30_000)
         screenshot("screen_models", "models_list")
         rule.onNodeWithTag("download_$modelId").performClick()
         rule.waitUntil(10_000) { exists("consent_$modelId") }
@@ -157,8 +168,9 @@ class OneClickE2ETest {
         assertTrue("hop rows must precede the verified record", rows.all { it.ts <= verified.lastModified() })
 
         // 3. Load and verify (C1-C3, C7) on the emulator.
+        scrollModelsTo("verify_$modelId", 30_000)
         rule.onNodeWithTag("verify_$modelId").performClick()
-        rule.waitUntil(300_000) { exists("verify_result_$modelId") }
+        rule.waitUntil(300_000) { exists("verify_result_$modelId") || runCatching { scrollModelsTo("verify_result_$modelId", 1_000) }.isSuccess }
         screenshot("screen_models", "verified")
 
         // 4. Real inference through 127.0.0.1:11435, local-only, stream and non-stream; headers equal the ledger row.
