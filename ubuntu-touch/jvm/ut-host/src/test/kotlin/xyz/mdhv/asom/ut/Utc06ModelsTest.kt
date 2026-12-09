@@ -271,12 +271,21 @@ class Utc06ModelsTest {
 
             send(pin, parseJ("""{"t":"hello","v":1}"""))
             if (input.boolOr("active", true)) send(pin, parseJ("""{"t":"lifecycle","state":"active"}"""))
+            // NodeSession handles frames in order on one thread: once the `rows` reply to a ledger query is back, every frame
+            // sent before it (cancel, lifecycle freeze) has been handled, so releasing a gate afterwards cannot race it.
+            fun sync() {
+                send(pin, parseJ("""{"t":"ledger","since":0,"limit":1}"""))
+                await("rows", 1)
+            }
             for (raw in input.arr("steps")) {
                 val step = resolve(raw).asObj()
                 when {
                     step["send"] != null -> send(pin, step["send"]!!)
                     step["await"] != null -> await(step.str("await"), (step["n"] as? JInt)?.value?.toInt() ?: 1)
-                    step["gate"] != null -> if (step.str("gate") == "bytes") transport.gate.countDown() else tokenGate.complete(Unit)
+                    step["gate"] != null -> {
+                        sync()
+                        if (step.str("gate") == "bytes") transport.gate.countDown() else tokenGate.complete(Unit)
+                    }
                     else -> error("${v.id}: unknown step $step")
                 }
             }
