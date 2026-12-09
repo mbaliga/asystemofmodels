@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Append one asom.evidence/1 line (step S2, workflow apple-engine) to evidence.jsonl. Standard library only.
 
-  evidence.py --out evidence.jsonl --platform macos --level E4 --job macos-host --artifact NAME
+  evidence.py --out evidence.jsonl --platform macos-arm64 --level E4 --job macos-host --artifact NAME
               [--runner macos-26] [--arch arm64] [--reason TEXT]
   evidence.py --selftest
 
 Levels: E0 stub/unit, E1 unsigned build, E3 SIMULATOR run, E4 VIRTUALIZED host run, BLOCKED (with --reason,
 e.g. "S2-W1 arm64_32: ..." or "watchOS simulator runtime missing"). E4 is a hosted-VM result, NOT device evidence;
 simulator results are SIMULATOR evidence; no row here closes a device item (all device rows stay NDV, OD-2).
+Platform keys follow tools/evidence/matrix.py (macos-arm64, macos-x86_64). NOTE: matrix.py at this base rejects
+level BLOCKED and platform `apple`; the integrator must filter those lines or extend matrix.py.
 `reason` is an optional extra key after the schema's fixed keys.
 """
 import json
@@ -16,7 +18,7 @@ import platform
 import sys
 
 LEVELS = {"E0", "E1", "E3", "E4", "BLOCKED"}
-PLATFORMS = {"ios", "ipados", "watchos", "macos", "apple"}
+PLATFORMS = {"ios", "ipados", "watchos", "macos-arm64", "macos-x86_64", "apple"}
 KEYS = ["schema", "platform", "step", "level", "sha", "workflow", "job", "runner", "arch", "artifact"]
 
 
@@ -39,11 +41,11 @@ def build_line(platform_name, level, job, artifact, runner, arch, sha, reason=No
 
 def selftest():
     ok = True
-    doc = json.loads(build_line("macos", "E4", "macos-host", "a", "macos-26", "arm64", "abc"))
+    doc = json.loads(build_line("macos-arm64", "E4", "macos-host", "a", "macos-26", "arm64", "abc"))
     ok &= list(doc) == KEYS and doc["step"] == "S2" and doc["workflow"] == "apple-engine"
     doc = json.loads(build_line("watchos", "BLOCKED", "watch-spike", "a", "macos-26", "arm64", "abc", "S2-W1 arm64_32: x"))
     ok &= doc["reason"] == "S2-W1 arm64_32: x" and doc["level"] == "BLOCKED"
-    for bad in (("tvos", "E3", None), ("ios", "E9", None), ("watchos", "BLOCKED", None)):
+    for bad in (("tvos", "E3", None), ("macos", "E4", None), ("ios", "E9", None), ("watchos", "BLOCKED", None)):
         try:
             build_line(bad[0], bad[1], "j", "a", "r", "x", "s", bad[2])
             ok = False

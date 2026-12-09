@@ -210,7 +210,7 @@ jobs:
           grep -E "METAL informational|^CONFORMANCE " "$RUNNER_TEMP/test-metal.log" || true
       - name: Evidence line
         run: |
-          python3 -I scripts/evidence.py --out evidence.jsonl --platform macos --level E4 --job macos-host \
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform macos-arm64 --level E4 --job macos-host \
             --artifact evidence-apple-engine-macos-host --runner macos-26
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -259,29 +259,37 @@ jobs:
       - name: Conformance on the iPhone simulator (CPU)
         run: |
           mkdir -p out
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
           xcrun simctl boot "$IPHONE" || true
           xcrun simctl bootstatus "$IPHONE" -b
           TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
           TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
           TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
-          xcodebuild test -scheme AsomEngine-Package -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
             -only-testing:AsomEngineTests -only-testing:LogicTests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
             -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
           grep -F '** TEST SUCCEEDED **' out/iphone.log
+          grep -E "Executed [1-9][0-9]* tests" out/iphone.log
           grep -E "CONFORMANCE " out/iphone.log || true
       - name: Conformance on the iPad simulator (CPU)
         run: |
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
           xcrun simctl boot "$IPAD" || true
           xcrun simctl bootstatus "$IPAD" -b
           TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
           TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
           TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
-          xcodebuild test -scheme AsomEngine-Package -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
             -only-testing:AsomEngineTests -only-testing:LogicTests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
             -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
           grep -F '** TEST SUCCEEDED **' out/ipad.log
+          grep -E "Executed [1-9][0-9]* tests" out/ipad.log
           grep -E "CONFORMANCE " out/ipad.log || true
       - name: Evidence lines
         run: |
@@ -406,23 +414,35 @@ jobs:
         with:
           path: ${{ runner.temp }}/asom-models
           key: asom-models-${{ hashFiles('fixtures/catalogue.starter.v1.json') }}
-      - name: Apple Watch simulator test, C2/C3 (E3 SIMULATOR)
-        id: watchtest
+      - name: Apple Watch simulator setup (scheme, simulator, boot)
+        id: watchsetup
         if: steps.build.outcome == 'success' && steps.runtime.outputs.present == 'true'
         continue-on-error: true
         run: |
-          MODEL="$(scripts/fetch_ci_model.sh stories260k)"
+          set -e
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
           WATCH="$(python3 -I scripts/pick_sim.py watch)"
+          echo "WATCH=$WATCH" >> "$GITHUB_ENV"
           xcrun simctl boot "$WATCH" || true
           xcrun simctl bootstatus "$WATCH" -b
+      - name: Apple Watch simulator test, C2/C3 (E3 SIMULATOR)
+        id: watchtest
+        if: steps.watchsetup.outcome == 'success'
+        continue-on-error: true
+        run: |
+          MODEL="$(scripts/fetch_ci_model.sh stories260k)"
           mkdir -p out
           TEST_RUNNER_ASOM_MODEL_STORIES260K="$MODEL" \
           TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=watch \
-          xcodebuild test -scheme AsomEngine-Package -destination "id=$WATCH" -derivedDataPath build/dd-watch \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$WATCH" -derivedDataPath build/dd-watch \
             -only-testing:AsomEngineTests/ConformanceTests/testWatchProfile -only-testing:LogicTests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
             -resultBundlePath out/watch.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch.log
           grep -F '** TEST SUCCEEDED **' out/watch.log
+          grep -E "Executed [1-9][0-9]* tests" out/watch.log
           grep -E "CONFORMANCE " out/watch.log || true
       - name: Evidence for the simulator test
         if: always() && steps.build.outcome == 'success' && steps.runtime.outputs.present == 'true'
@@ -430,6 +450,10 @@ jobs:
           if [ "${{ steps.watchtest.outcome }}" = "success" ]; then
             python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level E3 --job watch-spike-sim \
               --artifact evidence-apple-engine-watch-spike --runner macos-26
+          elif [ "${{ steps.watchsetup.outcome }}" != "success" ]; then
+            python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level BLOCKED --job watch-spike-sim \
+              --artifact evidence-apple-engine-watch-spike --runner macos-26 \
+              --reason "BLOCKED(watch simulator CI setup: scheme/simulator/boot outcome ${{ steps.watchsetup.outcome }}), not an S2-W1 engine failure"
           else
             python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level BLOCKED --job watch-spike-sim \
               --artifact evidence-apple-engine-watch-spike --runner macos-26 \
@@ -458,6 +482,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+      - run: test "$(uname -m)" = "arm64"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: apple-llama-xcframework-UNSIGNED-not-for-release

@@ -172,7 +172,10 @@ evidence lines. Distinct outcomes, never conflated:
   Per OD-S2-3 the Apple Watch then has download but no local inference and the S2 gate stays BLOCKED(S2-W1).
 * `BLOCKED(watchOS simulator runtime missing)`: the hosted image has no watchOS simulator runtime even after
   `xcodebuild -downloadPlatform watchOS`. **This is not an S2-W1 failure**; the slices are still built (E1).
-* `BLOCKED(S2-W1 watch simulator test: <reason>)`: the slices built but the simulator test did not pass.
+* `BLOCKED(S2-W1 watch simulator test: <reason>)`: the slices built but the simulator test did not pass inside the test run.
+  A scheme/simulator/boot setup failure is labelled `BLOCKED(watch simulator CI setup ...)` instead and is not S2-W1.
+* Integrator note: `tools/evidence/matrix.py` at this base accepts platform keys `macos-arm64`/`macos-x86_64` (this package emits
+  `macos-arm64`) but rejects level `BLOCKED` and platform `apple`; filter those lines or extend matrix.py before merging.
 
 ## Running locally (macOS with Xcode)
 
