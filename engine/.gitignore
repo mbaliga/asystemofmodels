@@ -1,0 +1,10 @@
+# Build outputs, fetched llama.cpp trees and staged native libraries are never committed.
+build/
+.gradle/
+.kotlin/
+*.so
+*.dylib
+*.dll
+*.gguf
+.cxx/
+local.properties
