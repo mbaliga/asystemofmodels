@@ -47,9 +47,9 @@ def main():
     dirs = re.findall(r'^\s*":([\w:-]+)"\s+to\s+"([^"]+)"', settings, re.M)
     for path, d in dirs:
         target = os.path.normpath(os.path.join(UT, "jvm", d))
-        allowed = [os.path.join(UT, "..", x) for x in ("core", "server", "lab", "desktop/node-core")]
+        allowed = [os.path.join(UT, "..", x) for x in ("core", "server", "lab", "desktop/node-core", "engine")]  # engine: S2 llama.cpp JNI (owner directive 2026-12-08)
         if not any(target == os.path.normpath(a) or target.startswith(os.path.normpath(a) + os.sep) for a in allowed):
-            BAD.append(f"jvm/settings.gradle.kts maps :{path} to {d}, outside core/, server/, lab/ and desktop/node-core")
+            BAD.append(f"jvm/settings.gradle.kts maps :{path} to {d}, outside core/, server/, lab/, desktop/node-core and engine/")
     print(f"law: settings.gradle.kts maps {len(dirs)} projects by directory, no includeBuild, all inside the allowed source trees")
 
     build = open(os.path.join(UT, "jvm", "ut-host", "build.gradle.kts"), encoding="utf-8").read()

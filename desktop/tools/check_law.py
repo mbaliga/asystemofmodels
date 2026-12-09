@@ -38,7 +38,7 @@ LISTENER_RE = re.compile(LISTENER)
 WILDCARD_RE = re.compile(WILDCARD)
 DIAL_RE = re.compile(DIAL)
 
-MAPPED = {":core", ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server"}
+MAPPED = {":core", ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server", ":engine", ":engine:jni"}
 ALLOWED_DEPS = {
     "node-core": {":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server"},
     "node": {":node-core"},

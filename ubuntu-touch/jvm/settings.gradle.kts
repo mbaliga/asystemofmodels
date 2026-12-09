@@ -43,6 +43,9 @@ val mapped = linkedMapOf(
     ":conformance-runner" to "../../lab/conformance-runner",
     // The host-agnostic node (desktop track, DL0).
     ":node-core" to "../../desktop/node-core",
+    // S2 (s2-engine-jvm): the llama.cpp JNI engine; engine/build.gradle.kts is inert (engine/tools/check_inert_build_script.py)
+    ":engine" to "../../engine",
+    ":engine:jni" to "../../engine/jni",
 )
 mapped.forEach { (path, dir) ->
     include(path)
@@ -51,12 +54,3 @@ mapped.forEach { (path, dir) ->
 
 include(":ut-host")
 
-// S2 ENGINE (s2-engine-jvm): map the llama.cpp JNI engine by directory so wave-3 packages can depend on :engine:jni.
-// ':engine' is engine/ (its build.gradle.kts is inert: comments only, enforced by engine/tools/check_inert_build_script.py).
-// :core, :core:inference-api and :core:catalogue (which :engine:jni needs) are already mapped above under their root paths.
-// Written as plain include + projectDir statements (the pattern of the include lines above); ubuntu-touch/tools/check_law.py reads only the
-// `"path" to "dir"` map form, so it does not yet know these two projects: see engine/ERRATA.md ERR-ENG-5.
-include(":engine")
-project(":engine").projectDir = file("../../engine")
-include(":engine:jni")
-project(":engine:jni").projectDir = file("../../engine/jni")

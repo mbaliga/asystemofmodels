@@ -2887,3 +2887,11 @@ Run here:
 isolation --selftest (lab, desktop, ubuntu-touch) -> OK; law checks OK; check_hyle OK
 ```
 Not run here: the new `s2-foundation.yml` and `catalogue-live.yml` workflows (hosted CI). No engine is built yet (wave 2).
+
+### 2026-12-09 — S2 wave 2 merged: llama.cpp engine for JVM hosts and Android; Apple engine package
+
+**`s2-engine-jvm`** (review PASS): `engine/` (separate build) with a C shim over llama.cpp b12650, JNI binding, `LlamaLocalEngine`, desktop native profiles (Linux, macOS, Windows; x64 and arm64) and an Android AAR (arm64-v8a, armeabi-v7a, x86_64; 16 KiB page-aligned), `engine-native.yml`. Builder's real runs here (Linux x86_64 VM, **E4 VIRTUALIZED - NOT DEVICE EVIDENCE**): stories15m at 336.8 tok/s, SmolLM2-360M-Instruct answered "2+3 = 5" at 42.7 tok/s, a 1707-token prefill cancelled in 6 ms; the real `AsomServer` on 127.0.0.1 served `X-Asom-Egress: local` / `X-Asom-Served-By: local:stories15m` and its ledger row's echo headers equalled the response headers; Android AARs built with NDK r27d. Not run here: Windows, macOS, Linux arm64 builds (hosted CI).
+
+**`s2-apple-engine`** (three review defects fixed: scheme resolution, evidence platform key, arch assertion): `apple/AsomEngine` package and `apple-engine.yml`. Nothing Swift was compiled here (no Xcode): UNVERIFIED until hosted CI runs.
+
+Integration (ERR-ENG-5): `:engine` and `:engine:jni` moved into the by-directory maps of `desktop/settings.gradle.kts` and `ubuntu-touch/jvm/settings.gradle.kts`, and both law checks now know them (`MAPPED`; UT allows `engine/`). Local: desktop and UT law OK (+ selftests), `./gradlew -p desktop test` and `-p ubuntu-touch/jvm utTest` exit 0.
