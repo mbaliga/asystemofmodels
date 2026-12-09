@@ -130,7 +130,8 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          # the S2 one-click E2E needs the native engine (-Pasom.engine.native=true): it runs in android-engine.yml, not in this S1 lane
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=xyz.mdhv.asom.ui.OneClickE2ETest
 
       - name: Record evidence
         if: success()
@@ -210,7 +211,8 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon :wear:connectedDebugAndroidTest
+          # the S2 one-click E2E needs the native engine (-Pasom.engine.native=true): it runs in android-engine.yml, not in this S1 lane
+          script: ./gradlew --no-daemon :wear:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=xyz.mdhv.asom.wear.OneClickWearE2ETest
 
       - name: Record evidence
         if: success()

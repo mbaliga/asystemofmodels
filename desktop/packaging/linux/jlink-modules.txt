@@ -16,7 +16,7 @@
 [derived]
 java.base
 java.logging      # okhttp, okio (java.util.logging)
-java.management   # ktor-utils (ManagementFactory)
+jdk.management    # node-core DesktopMemoryProbe (com.sun.management.OperatingSystemMXBean, S2 RAM guard); requires java.management, which ktor-utils uses (ManagementFactory)
 jdk.net           # node.jar: ExtendedSocketOptions.SO_PEERCRED for the control socket (desktop/ERRATA.md ERR-DL2-9). A runtime without it compiles, tests fine and fails with NoClassDefFoundError in the control socket.
 jdk.unsupported   # ktor-server-core (sun.misc)
 
