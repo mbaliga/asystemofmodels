@@ -7,6 +7,8 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -144,5 +146,45 @@ class TransferRunnerTest {
         assertTrue(rows.isEmpty())
         val bad = downloader.importLocalFile(src, entry(sha256 = "0".repeat(64)), ModelLayout(File(tmp, "other")))
         assertIs<DownloadResult.HashMismatch>(bad)
+    }
+
+    @Test
+    fun `cancelling the coroutine mid-body stops the transfer as CANCELLED, never VERIFIED`() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        // A slow body: reads block-by-block with a pause so the cancel lands mid-transfer.
+        val slowTransport = object : Transport {
+            override fun get(url: URL, headers: Map<String, String>): TransportResponse {
+                val redirect = url.host == "huggingface.co"
+                return object : TransportResponse {
+                    override val status = if (redirect) 302 else 200
+                    override fun header(name: String): String? = when {
+                        redirect && name == "Location" -> "https://us.aws.cdn.hf.co/blob/tiny.gguf"
+                        !redirect && name == "Content-Length" -> data.size.toString()
+                        else -> null
+                    }
+                    override fun body(): InputStream = object : ByteArrayInputStream(data) {
+                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                            started.countDown()
+                            Thread.sleep(20)
+                            return super.read(b, off, minOf(len, 1000))
+                        }
+                    }
+                    override fun close() = Unit
+                }
+            }
+        }
+        val r = TransferRunner(ModelDownloader(DownloadLedgerSink { }, slowTransport), layout, stateSink, progressIntervalMs = 0)
+        var outcome: TransferOutcome? = null
+        kotlinx.coroutines.runBlocking {
+            val job = launch {
+                runCancellable(xyz.mdhv.asom.catalogue.download.CancelToken()) { t -> r.run(entry(), t).also { outcome = it } }
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { started.await() }
+            job.cancelAndJoin()
+        }
+        assertIs<DownloadResult.Cancelled>(outcome?.result)
+        assertEquals(DownloadStatus.CANCELLED, states.last())
+        assertFalse(states.contains(DownloadStatus.VERIFIED))
+        assertFalse(layout.weights("tiny").exists())
     }
 }

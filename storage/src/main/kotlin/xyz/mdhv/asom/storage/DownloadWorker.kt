@@ -9,9 +9,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.job
-import kotlinx.coroutines.withContext
 import xyz.mdhv.asom.catalogue.ModelEntry
 import xyz.mdhv.asom.catalogue.download.CancelToken
 import xyz.mdhv.asom.catalogue.download.DownloadLedger
@@ -53,12 +50,7 @@ class DownloadWorker(
         val layout = ModelLayout(ModelStore(applicationContext).root)
         val runner = TransferRunner(ModelDownloader(ledger), layout, state)
 
-        val outcome = withContext(Dispatchers.IO) {
-            val token = CancelToken()
-            // Stopping the worker (user cancel, constraint lost) cancels the blocking transfer between body reads.
-            coroutineContext.job.invokeOnCompletion { cause -> if (cause != null) token.cancel() }
-            runner.run(entry, token)
-        }
+        val outcome = runCancellable(CancelToken()) { token -> runner.run(entry, token) }
         return when (outcome.verdict) {
             TransferVerdict.SUCCESS -> Result.success()
             TransferVerdict.RETRY -> retryOrGiveUp(outcome.error ?: "retry")

@@ -1,5 +1,10 @@
 package xyz.mdhv.asom.storage
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import xyz.mdhv.asom.catalogue.ModelEntry
 import xyz.mdhv.asom.catalogue.StarterCatalogue
 import xyz.mdhv.asom.catalogue.download.CancelToken
@@ -94,5 +99,20 @@ class TransferRunner(
     private fun fail(entry: ModelEntry, total: Long, error: String, r: DownloadResult): TransferOutcome {
         state.update(entry.id, DownloadStatus.FAILED, layout.part(entry.id).length(), total, error)
         return TransferOutcome(TransferVerdict.FAILURE, DownloadStatus.FAILED, error, r)
+    }
+}
+
+/**
+ * Runs the blocking [block] on `Dispatchers.IO` and flips [token] the moment the calling coroutine is cancelled (user
+ * cancel, constraint lost). A cancelled `withContext` cannot complete until its blocking body returns, so a completion
+ * handler would fire too late; a sibling watcher that awaits cancellation fires immediately and the downloader stops
+ * between body reads.
+ */
+suspend fun <T> runCancellable(token: CancelToken, block: (CancelToken) -> T): T = coroutineScope {
+    val watcher = launch { try { awaitCancellation() } finally { token.cancel() } }
+    try {
+        withContext(Dispatchers.IO) { block(token) }
+    } finally {
+        watcher.cancel()
     }
 }
