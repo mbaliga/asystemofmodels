@@ -114,7 +114,7 @@
      "qwen3-8b",
      "qwen3-14b"
     ],
-    "starter": "smollm2-135m-instruct-q4km"
+    "starter": "qwen3-0.6b"
    },
    "useStarter": true
   },
@@ -143,9 +143,181 @@
      "qwen3-8b",
      "qwen3-14b"
     ],
-    "starter": "qwen3-1.7b"
+    "starter": "qwen3-0.6b"
    },
    "useStarter": true
+  },
+  {
+   "name": "phone ubuntu-touch aarch64 (class:os-arch rule with dashed os)",
+   "type": "list",
+   "profile": {
+    "deviceClass": "phone",
+    "os": "ubuntu-touch",
+    "arch": "aarch64",
+    "totalRamBytes": 8589934592,
+    "freeStorageBytes": 536870912000,
+    "availableAppBytes": null
+   },
+   "includeCiOnly": false,
+   "expect": {
+    "ids": [
+     "ut-arch",
+     "ut-plain"
+    ],
+    "starter": "ut-arch"
+   },
+   "models": [
+    {
+     "id": "ut-plain",
+     "family": "t",
+     "kind": "chat",
+     "files": [
+      {
+       "url": "https://huggingface.co/x/y/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/m.gguf",
+       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "bytes": 104857600,
+       "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "format": "gguf",
+       "hosts": [
+        "huggingface.co",
+        "*.hf.co"
+       ],
+       "shaSource": "hashed",
+       "kvBytesPerToken": 1000
+      }
+     ],
+     "licence": "Apache-2.0",
+     "deviceClasses": [
+      "phone"
+     ],
+     "oneClick": {
+      "starterFor": [
+       "phone"
+      ],
+      "order": 2
+     },
+     "minRamBytes": 421527552,
+     "ciOnly": false
+    },
+    {
+     "id": "ut-arch",
+     "family": "t",
+     "kind": "chat",
+     "files": [
+      {
+       "url": "https://huggingface.co/x/y/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/m.gguf",
+       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "bytes": 104857600,
+       "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "format": "gguf",
+       "hosts": [
+        "huggingface.co",
+        "*.hf.co"
+       ],
+       "shaSource": "hashed",
+       "kvBytesPerToken": 1000
+      }
+     ],
+     "licence": "Apache-2.0",
+     "deviceClasses": [
+      "phone"
+     ],
+     "oneClick": {
+      "starterFor": [
+       "phone:ubuntu-touch-aarch64"
+      ],
+      "order": 1
+     },
+     "minRamBytes": 421527552,
+     "ciOnly": false
+    }
+   ]
+  },
+  {
+   "name": "phone ubuntu-touch x86_64 (arch suffix mismatch falls to class)",
+   "type": "list",
+   "profile": {
+    "deviceClass": "phone",
+    "os": "ubuntu-touch",
+    "arch": "x86_64",
+    "totalRamBytes": 8589934592,
+    "freeStorageBytes": 536870912000,
+    "availableAppBytes": null
+   },
+   "includeCiOnly": false,
+   "expect": {
+    "ids": [
+     "ut-arch",
+     "ut-plain"
+    ],
+    "starter": "ut-plain"
+   },
+   "models": [
+    {
+     "id": "ut-arch",
+     "family": "t",
+     "kind": "chat",
+     "files": [
+      {
+       "url": "https://huggingface.co/x/y/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/m.gguf",
+       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "bytes": 104857600,
+       "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "format": "gguf",
+       "hosts": [
+        "huggingface.co",
+        "*.hf.co"
+       ],
+       "shaSource": "hashed",
+       "kvBytesPerToken": 1000
+      }
+     ],
+     "licence": "Apache-2.0",
+     "deviceClasses": [
+      "phone"
+     ],
+     "oneClick": {
+      "starterFor": [
+       "phone:ubuntu-touch-aarch64"
+      ],
+      "order": 1
+     },
+     "minRamBytes": 421527552,
+     "ciOnly": false
+    },
+    {
+     "id": "ut-plain",
+     "family": "t",
+     "kind": "chat",
+     "files": [
+      {
+       "url": "https://huggingface.co/x/y/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/m.gguf",
+       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "bytes": 104857600,
+       "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "format": "gguf",
+       "hosts": [
+        "huggingface.co",
+        "*.hf.co"
+       ],
+       "shaSource": "hashed",
+       "kvBytesPerToken": 1000
+      }
+     ],
+     "licence": "Apache-2.0",
+     "deviceClasses": [
+      "phone"
+     ],
+     "oneClick": {
+      "starterFor": [
+       "phone"
+      ],
+      "order": 2
+     },
+     "minRamBytes": 421527552,
+     "ciOnly": false
+    }
+   ]
   },
   {
    "name": "phone ios 6GiB",

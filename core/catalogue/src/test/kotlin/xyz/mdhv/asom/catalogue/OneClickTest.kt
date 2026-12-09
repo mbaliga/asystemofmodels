@@ -14,6 +14,27 @@ class OneClickTest {
     private val starter = StarterCatalogue.load()
 
     @Test
+    fun `specificity parses dashed os ids and arch suffixes`() {
+        val ut = DeviceProfile("phone", "ubuntu-touch", "aarch64", 8L shl 30, 500L shl 30)
+        assertEquals(2, OneClickCatalogue.specificity("phone:ubuntu-touch", ut))
+        assertEquals(3, OneClickCatalogue.specificity("phone:ubuntu-touch-aarch64", ut))
+        assertEquals(0, OneClickCatalogue.specificity("phone:ubuntu-touch-x86_64", ut))
+        assertEquals(0, OneClickCatalogue.specificity("phone:ubuntu", ut))
+        assertEquals(1, OneClickCatalogue.specificity("phone", ut))
+        val mac = DeviceProfile("laptop", "macos", "aarch64", 16L shl 30, 500L shl 30)
+        assertEquals(3, OneClickCatalogue.specificity("laptop:macos-aarch64", mac))
+        assertEquals(2, OneClickCatalogue.specificity("laptop:macos", mac))
+    }
+
+    @Test
+    fun `ubuntu touch phones get qwen3-0_6b as starter`() {
+        for (gib in listOf(3L, 8L)) {
+            val p = DeviceProfile("phone", "ubuntu-touch", "aarch64", gib shl 30, 50L shl 30)
+            assertEquals("qwen3-0.6b", OneClickCatalogue.list(starter, p).firstOrNull { it.isStarter }?.entry?.id, "${gib}GiB")
+        }
+    }
+
+    @Test
     fun `ram rule`() {
         assertEquals(1000L + 2048 * 10 + 300 * 1024 * 1024, RamRule.need(1000, 10, 2048))
         assertEquals(1024, RamRule.classNCtx("watch"))

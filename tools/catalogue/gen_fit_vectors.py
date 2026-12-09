@@ -42,16 +42,21 @@ def ref_fit(model, p):
     return ok, n
 
 
+KNOWN_OS = {"android", "wearos", "ios", "ipados", "watchos", "macos", "windows", "linux", "ubuntu-touch"}
+
+
 def spec(rule, p):
-    parts = rule.split(":", 1)
-    if parts[0] != p["deviceClass"]:
+    cls, sep, rest = rule.partition(":")
+    if cls != p["deviceClass"]:
         return 0
-    if len(parts) == 1:
+    if not sep:
         return 1
-    if "-" not in parts[1]:
-        return 2 if parts[1] == p["os"] else 0
-    os_, arch = parts[1].split("-", 1)
-    return 3 if (os_ == p["os"] and arch == p["arch"]) else 0
+    if rest in KNOWN_OS:
+        return 2 if rest == p["os"] else 0
+    for arch in ("x86_64", "aarch64"):
+        if rest.endswith("-" + arch):
+            return 3 if (rest[: -len(arch) - 1] == p["os"] and arch == p["arch"]) else 0
+    return 0
 
 
 def valid(m, include_ci_licence=False):
@@ -127,6 +132,10 @@ def main():
     list_case("phone android 8GiB", prof("phone", "android", "aarch64", 8))
     list_case("phone ubuntu-touch 3GiB (os tie-break over class-only)", prof("phone", "ubuntu-touch", "aarch64", 3))
     list_case("phone ubuntu-touch 8GiB (class:os beats class)", prof("phone", "ubuntu-touch", "aarch64", 8))
+    ut_arch = inline("ut-arch", 100 * MiB, 1000, ["phone"], order=1, starter=["phone:ubuntu-touch-aarch64"])
+    ut_plain = inline("ut-plain", 100 * MiB, 1000, ["phone"], order=2, starter=["phone"])
+    list_case("phone ubuntu-touch aarch64 (class:os-arch rule with dashed os)", prof("phone", "ubuntu-touch", "aarch64", 8), [ut_plain, ut_arch])
+    list_case("phone ubuntu-touch x86_64 (arch suffix mismatch falls to class)", prof("phone", "ubuntu-touch", "x86_64", 8), [ut_arch, ut_plain])
     list_case("phone ios 6GiB", prof("phone", "ios", "aarch64", 6))
     list_case("phone android 1GiB (falls to first fitting)", prof("phone", "android", "aarch64", 1))
     list_case("phone android 256MiB (nothing fits)", prof("phone", "android", "aarch64", ram=256 * MiB))

@@ -108,16 +108,28 @@ object OneClickCatalogue {
         return best ?: fitting.firstOrNull()
     }
 
-    /** 0 = no match, 1 = class, 2 = class:os, 3 = class:os-arch. */
+    private val KNOWN_OS = setOf(
+        "android", "wearos", "ios", "ipados", "watchos", "macos", "windows", "linux", "ubuntu-touch",
+    )
+    private val KNOWN_ARCH_SUFFIXES = listOf("-x86_64", "-aarch64")
+
+    /**
+     * 0 = no match, 1 = class, 2 = class:os, 3 = class:os-arch.
+     * The part after ':' is parsed against the known os ids (some contain a dash, e.g. ubuntu-touch),
+     * then against a known arch suffix; it is never split on the first dash.
+     */
     fun specificity(rule: String, profile: DeviceProfile): Int {
         val parts = rule.split(':', limit = 2)
         if (parts[0] != profile.deviceClass) return 0
         if (parts.size == 1) return 1
         val osArch = parts[1]
-        val dash = osArch.indexOf('-')
-        if (dash < 0) return if (osArch == profile.os) 2 else 0
-        val os = osArch.substring(0, dash)
-        val arch = osArch.substring(dash + 1)
-        return if (os == profile.os && arch == profile.arch) 3 else 0
+        if (osArch in KNOWN_OS) return if (osArch == profile.os) 2 else 0
+        for (suffix in KNOWN_ARCH_SUFFIXES) {
+            if (osArch.endsWith(suffix)) {
+                val os = osArch.removeSuffix(suffix)
+                return if (os == profile.os && suffix.substring(1) == profile.arch) 3 else 0
+            }
+        }
+        return 0
     }
 }
