@@ -40,7 +40,8 @@ DIAL_RE = re.compile(DIAL)
 
 MAPPED = {":core", ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server", ":engine", ":engine:jni"}
 ALLOWED_DEPS = {
-    "node-core": {":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server"},
+    # :engine:jni (S2): the in-process llama.cpp engine the desktop node serves through (owner directive 2026-12-08, OD-14)
+    "node-core": {":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server", ":engine:jni"},
     "node": {":node-core"},
 }
 

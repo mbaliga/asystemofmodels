@@ -2895,3 +2895,11 @@ Not run here: the new `s2-foundation.yml` and `catalogue-live.yml` workflows (ho
 **`s2-apple-engine`** (three review defects fixed: scheme resolution, evidence platform key, arch assertion): `apple/AsomEngine` package and `apple-engine.yml`. Nothing Swift was compiled here (no Xcode): UNVERIFIED until hosted CI runs.
 
 Integration (ERR-ENG-5): `:engine` and `:engine:jni` moved into the by-directory maps of `desktop/settings.gradle.kts` and `ubuntu-touch/jvm/settings.gradle.kts`, and both law checks now know them (`MAPPED`; UT allows `engine/`). Local: desktop and UT law OK (+ selftests), `./gradlew -p desktop test` and `-p ubuntu-touch/jvm utTest` exit 0.
+
+### 2026-12-09 — S2 wave 3 merged: one-click models in the Android/Wear, desktop and Apple apps
+
+- **`s2-android-wear`** (one review defect fixed: a cancelled or constraint-lost download now stops the running transfer; new mid-body cancel test). Models screen with consent, download, verify and load; a Try screen; the llama.cpp AAR packaged in `:app` and `:wear` behind `-Pasom.engine.native=true` (without it the S1 builds and `ci.yml` APK are unchanged and carry no native lib); Wear declares INTERNET (OD-S2-5); `android-engine.yml` with emulator one-click E2E. Here: native and non-native assemble, unit tests (storage 13, app 35, wear 24), lint and the APK policy pass; the emulator E2E compiles but runs only in hosted CI.
+- **`s2-desktop`** (review PASS): one-click models with real in-process inference in `desktop/app-ui` + `desktop/node-core` (desktop law now allows `node-core` -> `:engine:jni`), `desktop-engine.yml`.
+- **`s2-apple-app`** (two review defects fixed: Linux Foundation build, and the watch E2E's fit-gate bypass is now stated and recorded in its result line): `apple/AsomModels` and the app's Models screens, `apple-models.yml`. Nothing Swift compiled here: UNVERIFIED until hosted macOS CI runs (GitHub macOS arm64 capacity has been cancelling those jobs since 2026-12-09).
+
+Local integration run: `jvmTest` (bare JDK) exit 0; Android assemble + unit + lint + `:sample-client:assembleDebug` exit 0; `-p desktop test` and `-p ubuntu-touch/jvm utTest` exit 0; desktop law, Hyle guard, APK policy OK.
