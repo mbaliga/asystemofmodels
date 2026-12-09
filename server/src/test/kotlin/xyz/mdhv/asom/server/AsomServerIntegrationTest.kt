@@ -134,7 +134,7 @@ class AsomServerIntegrationTest {
         return bodies.all()
     }
 
-    /** A streamed exchange appends its row after the client has read the last byte, so the row lands late. */
+    /** A row can land after the client has read the response (streams, and on a slow runner any request), so every read waits (bounded) for the expected count. */
     private fun rowsSince(before: Int, expected: Int): List<RouteRecord> {
         val deadline = System.currentTimeMillis() + 5_000
         while (ledger.all().size - before < expected && System.currentTimeMillis() < deadline) {
@@ -212,7 +212,7 @@ class AsomServerIntegrationTest {
         assertTrue(r.headers().firstValue(AsomHeaders.COST_EST).get().toDouble() > 0)
 
         // Invariant §1.9: ledger row and echo headers come from the SAME record.
-        val record = ledger.all().drop(before).single()
+        val record = rowsSince(before, 1).single()
         val echoed = record.toEchoHeaders()
         for ((name, value) in echoed) {
             assertEquals(value, r.headers().firstValue(name).get(), "header $name diverged from ledger")
@@ -254,7 +254,7 @@ class AsomServerIntegrationTest {
         assertEquals("local", r.headers().firstValue(AsomHeaders.EGRESS).get())
         assertTrue(r.headers().firstValue(AsomHeaders.SERVED_BY).isEmpty)
 
-        val record = ledger.all().drop(before).single()
+        val record = rowsSince(before, 1).single()
         assertEquals(501, record.status)
         assertEquals(0, record.bytesOut) // nothing left the device
     }
@@ -282,7 +282,7 @@ class AsomServerIntegrationTest {
         val before = ledger.all().size
         val r = request("POST", "/v1/chat/completions", "{not json")
         assertEquals(400, r.statusCode())
-        assertEquals(1, ledger.all().size - before)
+        assertEquals(1, rowsSince(before, 1).size)
     }
 
     // ------------------------------------------------------------- streaming
@@ -367,7 +367,7 @@ class AsomServerIntegrationTest {
         val emb = json(r)["data"]!!.jsonArray[0].jsonObject["embedding"]!!.jsonArray
         assertEquals(3, emb.size)
         assertEquals("cloud", r.headers().firstValue(AsomHeaders.EGRESS).get())
-        assertEquals(1, ledger.all().size - before)
+        assertEquals(1, rowsSince(before, 1).size)
     }
 
     // -------------------------------------------------------- circuit breaker
@@ -415,7 +415,7 @@ class AsomServerIntegrationTest {
             assertEquals(400, r.statusCode())
             assertEquals("cloud", r.headers().firstValue(AsomHeaders.EGRESS).get())
             assertTrue("injected failure" in r.body())
-            assertEquals(400, ledger.all().drop(before).single().status)
+            assertEquals(400, rowsSince(before, 1).single().status)
         } finally {
             resetBreakers()
         }
@@ -536,7 +536,7 @@ class AsomServerIntegrationTest {
 
             // The prompt reached trainy-ai before the 429 came back: §1.3 owes
             // that transmission a row of its own, not just the winner's.
-            val rows = ledger.all().drop(before)
+            val rows = rowsSince(before, 2)
             assertEquals(2, rows.size, "expected one row per network event, got $rows")
             val attempt = rows[0]
             assertEquals("trainy-ai", attempt.servedProvider)
@@ -560,7 +560,7 @@ class AsomServerIntegrationTest {
             assertEquals(503, r.statusCode())
             assertEquals("ALL_PROVIDERS_COOLING", errorCode(r))
 
-            val rows = ledger.all().drop(before)
+            val rows = rowsSince(before, 4)
             val attempts = rows.dropLast(1)
             assertEquals(3, attempts.size, "one row per provider actually contacted, got $rows")
             assertEquals(
@@ -590,7 +590,7 @@ class AsomServerIntegrationTest {
         val before = ledger.all().size
         val r = request("POST", "/v1/chat/completions", chatBody("gpt-99"))
         assertEquals(404, r.statusCode())
-        assertEquals(Egress.LOCAL, ledger.all().drop(before).single().egress)
+        assertEquals(Egress.LOCAL, rowsSince(before, 1).single().egress)
         assertEquals("local", r.headers().firstValue(AsomHeaders.EGRESS).get())
     }
 
@@ -657,7 +657,7 @@ class AsomServerIntegrationTest {
             assertEquals("openrouter/llama-3.3-70b", r.headers().firstValue(AsomHeaders.SERVED_BY).get())
             assertTrue(cooldowns.isCooling("trainy-ai"), "the broken provider must be cooled")
 
-            val rows = ledger.all().drop(before)
+            val rows = rowsSince(before, 2)
             assertEquals(2, rows.size)
             assertEquals(Egress.CLOUD, rows[0].egress)
             assertEquals("trainy-ai", rows[0].servedProvider)
@@ -832,7 +832,7 @@ class AsomServerIntegrationTest {
         )
         assertEquals(501, r.statusCode())
         assertEquals("UNSUPPORTED_BY_DRIVER", errorCode(r))
-        assertEquals(Egress.LOCAL, ledger.all().drop(before).single().egress)
+        assertEquals(Egress.LOCAL, rowsSince(before, 1).single().egress)
     }
 
     // ---------------------------------------------------------- §5_4 contract
