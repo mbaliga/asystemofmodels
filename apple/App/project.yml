@@ -22,6 +22,14 @@ settings:
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
 
+# S2: the two local packages. AsomEngine declares its binary targets only when Artifacts/*.xcframework exist, so with no
+# artifacts (the unedited S1 apple-app.yml, which never builds them) it resolves as a STUB: 'No local engine in this build'.
+packages:
+  AsomModels:
+    path: ../AsomModels
+  AsomEngine:
+    path: ../AsomEngine
+
 targets:
   AsomMobile:
     type: application
@@ -33,6 +41,11 @@ targets:
       - path: Vendor/Hyle/HyleTokens.swift
       - path: Vendor/Hyle/Fonts
         buildPhase: resources
+      - path: Resources/catalogue.starter.v1.json
+        buildPhase: resources
+    dependencies:
+      - package: AsomModels
+      - package: AsomEngine
     info:
       path: Generated/AsomMobile-Info.plist
       properties:
@@ -60,7 +73,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile
         TARGETED_DEVICE_FAMILY: "1,2"
-        SWIFT_VERSION: "6.0"
+        SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "NO"
 
   AsomWatch:
@@ -73,6 +86,11 @@ targets:
       - path: Vendor/Hyle/HyleTokens.swift
       - path: Vendor/Hyle/Fonts
         buildPhase: resources
+      - path: Resources/catalogue.starter.v1.json
+        buildPhase: resources
+    dependencies:
+      - package: AsomModels
+      - package: AsomEngine
     info:
       path: Generated/AsomWatch-Info.plist
       properties:
@@ -93,7 +111,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch
-        SWIFT_VERSION: "6.0"
+        SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "NO"
 
   # Test targets build in Swift 5 language mode: XCTest and XCUIApplication isolation rules
@@ -107,6 +125,7 @@ targets:
       - path: Tests/iOSOnly
     dependencies:
       - target: AsomMobile
+      - package: AsomModels
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.tests
@@ -138,6 +157,7 @@ targets:
       - path: Tests/Common
     dependencies:
       - target: AsomWatch
+      - package: AsomModels
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch.tests

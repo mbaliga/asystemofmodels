@@ -42,3 +42,18 @@ XcodeGen, every `xcodebuild`, every simulator, every Swift compile, the install 
 - Hyle's OFL placeholder (`fonts/HyleDeco/OFL.txt`) is not vendored (OD-6). `LICENSE-NOTE.txt` is shown verbatim in About.
 - No Keys screen (OD-7). No networking API anywhere; the guard enforces it.
 - Device rows (iPhone, iPad, Apple Watch) stay NEEDS-DEVICE-VALIDATION pending an Apple Team ID (OD-2).
+
+## S2 additions (package s2-apple-app) — UNVERIFIED, CI not yet run
+
+See `docs/s2/APPLE.md` for the full account. Short form:
+
+- The app now links the local packages `apple/AsomModels` and `apple/AsomEngine`. With no `AsomEngine/Artifacts` (the unedited
+  S1 workflow) the engine resolves as a stub and the app shows "No local engine in this build".
+- Networking is allowed in exactly one place: `apple/AsomModels/Sources/AsomModels/Download/`, through the ledgered
+  `URLSessionDataDelegate` (guard rule R5/R5a/R5b/R5c). Everything under `apple/App` stays network-free. R6 keeps
+  `Resources/catalogue.starter.v1.json` identical to `fixtures/catalogue.starter.v1.json`.
+- The app and test targets are now `SWIFT_VERSION 5.0` (was 6.0 for the app targets): new engine/downloader code could not be
+  compiled where it was written. Revisit after the first green hosted run.
+- `ScreenTourUITests` markers changed with the screens; `OneClickE2EUITests` runs only with `TEST_RUNNER_ASOM_E2E=1`.
+- DEBUG-only launch flags: `-asomAllowCiOnly YES` (offer the CI-only stories models), `-asomTamperModel <id>` (flip the pinned
+  sha in memory to prove refusal), `-asomAutoRun <id>` (watch simulator E2E; prints `ASOM_E2E_RESULT` to stderr).

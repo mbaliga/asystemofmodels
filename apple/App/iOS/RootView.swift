@@ -13,7 +13,7 @@ struct RootView: View {
     }
 }
 
-/// Four tabs plus "More" (Ledger, About): five items fit a tab bar without the system overflow list.
+/// Four tabs plus "More" (Try, Ledger, About): five items fit a tab bar without the system overflow list.
 struct CompactRoot: View {
     static let tabScreens: [AppScreen] = [.status, .models, .devices, .bench]
 
@@ -32,7 +32,7 @@ struct CompactRoot: View {
 struct MoreList: View {
     var body: some View {
         List {
-            ForEach([AppScreen.ledger, AppScreen.about]) { screen in
+            ForEach([AppScreen.tryIt, AppScreen.ledger, AppScreen.about]) { screen in
                 NavigationLink(screen.title) { screen.view }
             }
         }

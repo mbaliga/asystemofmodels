@@ -6,11 +6,12 @@ import UIKit
 @MainActor
 final class ScreenTourUITests: XCTestCase {
     private let screens: [(title: String, marker: String)] = [
-        ("Status", "No local engine yet"),
-        ("Models", "One-click models arrive in step 2"),
+        ("Status", "Local engine"),
+        ("Models", "One-click models"),
+        ("Try", "Try a local model"),
         ("Devices", "Pairing and the mesh arrive in step 3"),
         ("Bench", "The benchmark arrives in step 4"),
-        ("Ledger", "This app makes no network connections in step 1, so the ledger is empty"),
+        ("Ledger", "Ledger of network events"),
         ("About", "Hyle commit f2d9d47"),
     ]
 
