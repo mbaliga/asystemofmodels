@@ -2903,3 +2903,11 @@ Integration (ERR-ENG-5): `:engine` and `:engine:jni` moved into the by-directory
 - **`s2-apple-app`** (two review defects fixed: Linux Foundation build, and the watch E2E's fit-gate bypass is now stated and recorded in its result line): `apple/AsomModels` and the app's Models screens, `apple-models.yml`. Nothing Swift compiled here: UNVERIFIED until hosted macOS CI runs (GitHub macOS arm64 capacity has been cancelling those jobs since 2026-12-09).
 
 Local integration run: `jvmTest` (bare JDK) exit 0; Android assemble + unit + lint + `:sample-client:assembleDebug` exit 0; `-p desktop test` and `-p ubuntu-touch/jvm utTest` exit 0; desktop law, Hyle guard, APK policy OK.
+
+### 2026-12-09 — S2 wave 4 merged: one-click models on Ubuntu Touch (all S2 packages built)
+
+**`s2-ubuntu-touch`** (one review defect fixed: the UTC06 cancel/freeze-versus-gate race; the fixer ran `utTest` 20 times in a row, all green): Models, Consent and Try pages in QML; the ut-host node downloads, verifies and serves with the in-process llama.cpp engine; the arm64 click carries the engine libs (`check_click_tree --require-engine`); `ubuntu-touch-engine.yml`. Builder's LAB run on x86_64 (not UT, not device): a real Hugging Face download with its 302 + 200 ledger rows, sha256 verified, engine conformance C1-C4a/C7 at 81 tok/s, one `egress=local` row. Not run here: every arm64 step and the click on the real Lomiri (hosted CI); device rows stay NEEDS-DEVICE-VALIDATION (Ubuntu Touch is outside the owner's fleet, AD-11).
+
+Local after merge: `./gradlew -p ubuntu-touch/jvm utTest` exit 0; UT tokens, texts, QML text, law and fonts checks OK; isolation (lab, desktop, UT) OK; Hyle guard OK; workflow law OK.
+
+**S2 status.** Every S2 package is built and merged. S2 is not closed until its hosted CI lanes are green on one head (Android engine and emulator one-click, desktop engine on six runners, Apple models/engine on macOS, Ubuntu Touch engine) and the owner-device checklists (`docs/DEVICE_CHECKLIST_S2.md`) are run on the owner's fleet.
