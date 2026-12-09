@@ -3,6 +3,7 @@ package xyz.mdhv.asom.wear
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -43,9 +44,12 @@ class OneClickWearE2ETest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    /** Displayed, not merely composed: a lazy row at the round screen's edge exists but a tap at its centre misses. */
+    private fun displayed(tag: String) = exists(tag) && runCatching { rule.onNodeWithTag(tag).assertIsDisplayed() }.isSuccess
+
     private fun scrollTo(tag: String) {
-        repeat(8) {
-            if (exists(tag)) return
+        repeat(12) {
+            if (displayed(tag)) return
             rule.onNodeWithTag("screen_${currentScreen()}").performTouchInput { swipeUp() }
             rule.waitForIdle()
         }
@@ -73,6 +77,7 @@ class OneClickWearE2ETest {
         scrollTo("model_$modelId")
         rule.onNodeWithTag("model_$modelId").performClick()
         rule.waitForIdle()
+        rule.waitUntil(10_000) { exists("screen_model") }
         screenshot("consent")
         scrollTo("consent_wifi")
         rule.onNodeWithTag("consent_wifi").performClick() // the emulator's network is not guaranteed to be "unmetered"
