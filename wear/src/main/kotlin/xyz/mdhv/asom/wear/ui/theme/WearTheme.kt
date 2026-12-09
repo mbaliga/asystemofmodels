@@ -36,6 +36,8 @@ object WearTokens {
     object StateGlyph {
         const val ACTIVE = "●"
         const val INACTIVE = "○"
+        const val PENDING = "◐"
+        const val FAILED = "✕"
     }
 }
 

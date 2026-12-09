@@ -76,8 +76,9 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 status=0
 
-./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath :wear:dependencies --configuration releaseRuntimeClasspath > "$out/deps.txt" || { echo "gradle dependencies failed"; cat "$out/deps.txt"; exit 2; }
-./gradlew --no-daemon -q :app:processReleaseManifest :wear:processReleaseManifest || { echo "gradle manifest merge failed"; exit 2; }
+# ASOM_GRADLE_ARGS (e.g. -Pasom.engine.native=true) makes the scan cover the opt-in native build too.
+./gradlew --no-daemon -q ${ASOM_GRADLE_ARGS:-} :app:dependencies --configuration releaseRuntimeClasspath :wear:dependencies --configuration releaseRuntimeClasspath > "$out/deps.txt" || { echo "gradle dependencies failed"; cat "$out/deps.txt"; exit 2; }
+./gradlew --no-daemon -q ${ASOM_GRADLE_ARGS:-} :app:processReleaseManifest :wear:processReleaseManifest || { echo "gradle manifest merge failed"; exit 2; }
 
 scan "release runtime classpath (:app, :wear)" "$out/deps.txt" || status=1
 

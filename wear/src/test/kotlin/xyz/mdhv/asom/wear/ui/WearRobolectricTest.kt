@@ -8,11 +8,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.wear.compose.material.MaterialTheme
+import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import xyz.mdhv.asom.inference.NoopEngine
+import xyz.mdhv.asom.wear.models.WearHost
 import xyz.mdhv.asom.wear.ui.theme.WearFonts
 import xyz.mdhv.asom.wear.ui.theme.wearTypography
 
@@ -24,8 +27,8 @@ import xyz.mdhv.asom.wear.ui.theme.wearTypography
  * typefaces load.
  */
 @Composable
-private fun TestRoot() {
-    MaterialTheme(typography = wearTypography(null)) { WearApp() }
+private fun TestRoot(host: WearHost = FakeWearHost(engine = NoopEngine)) {
+    MaterialTheme(typography = wearTypography(null)) { WearApp(host) }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -55,14 +58,56 @@ class WearRobolectricTest {
     fun statusIsHonestAboutTheEngine() {
         rule.setContent { TestRoot() }
         open(WearDest.Status)
-        rule.onNodeWithTag("status_engine").assertTextContains("No local engine yet", substring = true)
+        rule.onNodeWithTag("status_engine").assertTextContains("No local engine in this build", substring = true)
     }
 
     @Test
-    fun modelsIsAPlaceholder() {
-        rule.setContent { TestRoot() }
+    fun modelsListsTheStarterWithFitAndOpensTheConsent() {
+        val host = FakeWearHost(engine = NoopEngine)
+        rule.setContent { TestRoot(host) }
         open(WearDest.Models)
-        rule.onNodeWithText("Watch models arrive in step 2").assertExists()
+        rule.onNodeWithTag("model_smollm2-360m-instruct-q8").assertExists()
+        rule.onNodeWithText("starter", substring = true).assertExists()
+        rule.onNodeWithTag("model_smollm2-360m-instruct-q8").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("consent_bytes").assertTextContains("368.5 MB", substring = true)
+        rule.onNodeWithTag("consent_licence").assertTextContains("Apache-2.0", substring = true)
+        rule.onNodeWithTag("consent_hosts").assertTextContains("huggingface.co and its download CDN *.hf.co", substring = true)
+        rule.onNodeWithTag("consent_checksum").assertTextContains("verified by asom project", substring = true)
+        rule.onNodeWithTag("consent_wifi").assertTextContains("on", substring = true)
+        rule.onNodeWithTag("consent_download").performClick()
+        assertEquals(listOf("smollm2-360m-instruct-q8" to true), host.downloads)
+    }
+
+    @Test
+    fun aVerifiedModelOffersTryAndAnswersInProcess() {
+        val engine = FakeEngine("hello from the watch")
+        val host = FakeWearHost(engine = engine)
+        host.markVerified("smollm2-360m-instruct-q8")
+        rule.setContent { TestRoot(host) }
+        open(WearDest.Models)
+        rule.onNodeWithTag("model_smollm2-360m-instruct-q8").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("provenance_badge_local").assertExists()
+        rule.onNodeWithTag("try_open").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("try_send").performClick()
+        rule.waitUntil(5_000) { engine.calls > 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("try_text").assertTextContains("hello from the watch", substring = true)
+    }
+
+    @Test
+    fun withoutAnEngineTryIsDisabledAndSaysWhy() {
+        val host = FakeWearHost(engine = NoopEngine)
+        host.markVerified("smollm2-360m-instruct-q8")
+        rule.setContent { TestRoot(host) }
+        open(WearDest.Models)
+        rule.onNodeWithTag("model_smollm2-360m-instruct-q8").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("try_open").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("try_no_engine").assertTextContains("No local engine in this build", substring = true)
     }
 
     @Test

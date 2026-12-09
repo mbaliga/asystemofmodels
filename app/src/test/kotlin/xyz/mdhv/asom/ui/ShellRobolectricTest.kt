@@ -70,7 +70,7 @@ class ShellCompactRobolectricTest {
         }
         rule.onNodeWithTag("nav_more").performClick()
         assertScreen(Dest.More)
-        for (dest in listOf(Dest.Hotspot, Dest.Keys, Dest.Bench, Dest.About)) {
+        for (dest in listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Bench, Dest.About)) {
             rule.onNodeWithTag("nav_more").performClick()
             rule.onNodeWithTag("more_${dest.id}").performClick()
             assertScreen(dest)

@@ -40,6 +40,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // D-S2-9: the ggml DL CPU-variant libraries must be EXTRACTED to nativeLibraryDir, otherwise
+    // ggml_backend_load_all_from_path finds no CPU backend and the engine is unusable.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 kotlin {
@@ -50,7 +56,16 @@ kotlin {
 
 dependencies {
     implementation(project(":core:contract"))
+    implementation(project(":core:catalogue"))
+    implementation(project(":core:inference-api"))
+    implementation(project(":storage"))
+    implementation(project(":ledger"))
+    // S2: the llama.cpp binding (pure JVM, no NDK). The native AAR is opt-in (-Pasom.engine.native=true).
+    implementation(project(":engine:jni"))
+    if (findProject(":engine:android") != null) implementation(project(":engine:android"))
 
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

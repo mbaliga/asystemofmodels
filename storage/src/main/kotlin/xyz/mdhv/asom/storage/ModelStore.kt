@@ -14,7 +14,7 @@ import xyz.mdhv.asom.catalogue.ModelEntry
  * appears after the SHA-256 verify, so §5.8 can never hand out an fd to
  * unverified weights.
  */
-class ModelStore internal constructor(private val root: File) {
+class ModelStore internal constructor(val root: File) {
 
     constructor(context: Context) : this(File(context.filesDir, "models"))
 

@@ -36,12 +36,13 @@ enum class Dest(val id: String, val title: String, val inBottomBar: Boolean) {
     More("more", "More", true),
     Hotspot("hotspot", "Hotspot", false),
     Keys("keys", "Keys", false),
+    Try("try", "Try", false),
     Bench("bench", "Bench", false),
     About("about", "About", false),
 }
 
 /** Destinations behind the compact-width "More" entry. */
-private val MoreDests = listOf(Dest.Hotspot, Dest.Keys, Dest.Bench, Dest.About)
+private val MoreDests = listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Bench, Dest.About)
 
 /** Destinations shown in the expanded-width rail (everything except the "More" menu). */
 private val RailDests = Dest.values().filter { it != Dest.More }

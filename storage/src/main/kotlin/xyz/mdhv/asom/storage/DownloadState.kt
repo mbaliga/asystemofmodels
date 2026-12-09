@@ -12,7 +12,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
-enum class DownloadStatus { NOT_DOWNLOADED, DOWNLOADING, VERIFYING, DOWNLOADED, FAILED }
+/**
+ * Room-persisted progress of one model. [VERIFIED] is the final success state of the S2 downloader (sha256 + size
+ * checked, `verified.json` written). [DOWNLOADED] is the S1 spelling of the same thing and is still admitted by
+ * `fileFor` so a database written by an S1 build keeps working.
+ */
+enum class DownloadStatus { NOT_DOWNLOADED, QUEUED, DOWNLOADING, VERIFYING, VERIFIED, DOWNLOADED, FAILED, CANCELLED }
 
 @Entity(tableName = "model_download_state")
 data class ModelDownloadEntity(

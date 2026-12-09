@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The llama.cpp pin shown on the About screen is read from the one lock file at build time (never typed twice).
+val llamaLock: Map<String, String> = Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(rootProject.file("engine/llama.lock").readText())
+    .associate { it.groupValues[1] to it.groupValues[2] }
+
 android {
     namespace = "xyz.mdhv.asom"
     compileSdk = 35
@@ -17,6 +21,8 @@ android {
         versionName = "0.1.0"
         // Build identity shown on the About screen; local builds say "dev".
         buildConfigField("String", "BUILD_SHA", "\"${System.getenv("GITHUB_SHA")?.take(12) ?: "dev"}\"")
+        buildConfigField("String", "LLAMA_TAG", "\"${llamaLock["tag"]}\"")
+        buildConfigField("String", "LLAMA_COMMIT", "\"${llamaLock["commit"]?.take(12)}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -39,6 +45,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // D-S2-9: the ggml DL CPU-variant libraries must be EXTRACTED to nativeLibraryDir, otherwise
+    // ggml_backend_load_all_from_path finds no CPU backend and the engine is unusable.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 kotlin {
@@ -57,6 +69,9 @@ dependencies {
     implementation(project(":pairing"))
     implementation(project(":storage"))
     implementation(project(":ledger"))
+    // S2: the llama.cpp binding (pure JVM, no NDK). The native AAR is opt-in (-Pasom.engine.native=true).
+    implementation(project(":engine:jni"))
+    if (findProject(":engine:android") != null) implementation(project(":engine:android"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

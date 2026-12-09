@@ -3,6 +3,10 @@ package xyz.mdhv.asom.wear.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +23,7 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import xyz.mdhv.asom.contract.Asom
 import xyz.mdhv.asom.wear.BuildConfig
+import xyz.mdhv.asom.wear.models.WearHost
 import xyz.mdhv.asom.wear.ui.theme.ProvenanceBadge
 import xyz.mdhv.asom.wear.ui.theme.ProvenanceKind
 import xyz.mdhv.asom.wear.ui.theme.WearFonts
@@ -30,16 +35,19 @@ enum class WearDest(val id: String, val title: String) {
     Home("home", "asom"),
     Status("status", "Status"),
     Models("models", "Models"),
+    Model("model", "Model"),
+    Try("try", "Try"),
     Devices("devices", "Devices"),
     About("about", "About"),
 }
 
 private val MenuDests = listOf(WearDest.Status, WearDest.Models, WearDest.Devices, WearDest.About)
 
-/** Swipe-to-dismiss navigation over the menu and the four screens (round-screen safe lists). */
+/** Swipe-to-dismiss navigation over the menu and the screens (round-screen safe lists). [host] is the app behind the screens. */
 @Composable
-fun WearApp() {
+fun WearApp(host: WearHost) {
     val nav = rememberSwipeDismissableNavController()
+    var selected by rememberSaveable { mutableStateOf("") }
     SwipeDismissableNavHost(navController = nav, startDestination = WearDest.Home.id) {
         composable(WearDest.Home.id) {
             WearScreen(WearDest.Home) {
@@ -54,8 +62,16 @@ fun WearApp() {
                 }
             }
         }
-        composable(WearDest.Status.id) { WearScreen(WearDest.Status) { statusItems() } }
-        composable(WearDest.Models.id) { WearScreen(WearDest.Models) { item { Text("Watch models arrive in step 2") } } }
+        composable(WearDest.Status.id) { WearScreen(WearDest.Status) { statusItems(host) } }
+        composable(WearDest.Models.id) {
+            WearScreen(WearDest.Models) {
+                modelsItems(host) { id -> selected = id; nav.navigate(WearDest.Model.id) }
+            }
+        }
+        composable(WearDest.Model.id) {
+            WearScreen(WearDest.Model) { modelDetailItems(host, selected) { nav.navigate(WearDest.Try.id) } }
+        }
+        composable(WearDest.Try.id) { WearScreen(WearDest.Try) { tryItems(host, selected) } }
         composable(WearDest.Devices.id) { WearScreen(WearDest.Devices) { devicesItems() } }
         composable(WearDest.About.id) { WearScreen(WearDest.About) { aboutItems() } }
     }
@@ -80,8 +96,14 @@ fun WearScreen(dest: WearDest, body: androidx.wear.compose.foundation.lazy.Scali
     }
 }
 
-private fun androidx.wear.compose.foundation.lazy.ScalingLazyListScope.statusItems() {
-    item { Text("No local engine yet", Modifier.testTag("status_engine"), textAlign = TextAlign.Center) }
+private fun androidx.wear.compose.foundation.lazy.ScalingLazyListScope.statusItems(host: WearHost) {
+    item { Text(host.engineStatus, Modifier.testTag("status_engine"), textAlign = TextAlign.Center) }
+    item {
+        val info = host.engine.describe()
+        if (host.engine.hasLocalEngine) {
+            Text("${info.name} ${info.engineCommit.take(12)} · ${info.backend}", Modifier.testTag("status_engine_info"), textAlign = TextAlign.Center)
+        }
+    }
     item { Text("Contract ${Asom.VERSION}", color = WearTokens.OnSurfaceDim, textAlign = TextAlign.Center) }
 }
 

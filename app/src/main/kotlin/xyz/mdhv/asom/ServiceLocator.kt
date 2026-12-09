@@ -10,11 +10,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import xyz.mdhv.asom.catalogue.Catalogue
+import xyz.mdhv.asom.catalogue.CatalogueMerge
 import xyz.mdhv.asom.catalogue.CatalogueParser
+import xyz.mdhv.asom.catalogue.DeviceProfile
+import xyz.mdhv.asom.catalogue.StarterCatalogue
+import xyz.mdhv.asom.catalogue.download.ModelLayout
+import xyz.mdhv.asom.device.AndroidDevice
+import xyz.mdhv.asom.engine.EngineConfig
+import xyz.mdhv.asom.engine.EngineHost
+import xyz.mdhv.asom.engine.EngineSelection
+import xyz.mdhv.asom.engine.LlamaLocalEngine
+import java.io.File
+import java.io.IOException
 import xyz.mdhv.asom.catalogue.ProviderKind
 import xyz.mdhv.asom.contract.Asom
-import xyz.mdhv.asom.contract.Egress
-import xyz.mdhv.asom.contract.RouteRecord
 import xyz.mdhv.asom.ledger.LedgerDatabase
 import xyz.mdhv.asom.ledger.VerboseLogEntity
 import xyz.mdhv.asom.ledger.VerbosePurgeWorker
@@ -89,12 +98,45 @@ object ServiceLocator {
         if (enabled) VerbosePurgeWorker.schedule(appContext)
     }
 
-    /** Fixture catalogue bundled as an asset until CATALOGUE_URL (OWNER-FILL). */
-    val catalogue: Catalogue by lazy {
+    /** The v1 fixture bundled as an asset until CATALOGUE_URL (OWNER-FILL). */
+    private val fixtureCatalogue: Catalogue by lazy {
         CatalogueParser.parse(
             appContext.assets.open("catalogue.v1.json").readBytes().decodeToString(),
         )
     }
+
+    /** S2: the v1 fixture plus the compiled-in starter catalogue (an id clash is an error, never an override). */
+    val catalogue: Catalogue by lazy { CatalogueMerge.withStarter(fixtureCatalogue, StarterCatalogue.load()) }
+
+    /** This device as the catalogue sees it (class, os, arch, RAM, free storage, per-app RAM). Read fresh: storage and RAM move. */
+    fun deviceProfile(): DeviceProfile = AndroidDevice.profile(appContext)
+
+    /** Where verified weights live: `filesDir/models/{modelId}/weights.gguf` (the same layout `:storage` uses). */
+    val modelLayout: ModelLayout by lazy { ModelLayout(File(appContext.filesDir, "models")) }
+
+    /**
+     * The engine this build runs. With the native library (opt-in `-Pasom.engine.native=true`) it is a
+     * [LlamaLocalEngine]; otherwise, or on any load failure, [xyz.mdhv.asom.inference.NoopEngine] and the UI says
+     * [EngineHost.NO_ENGINE_STATUS]. The loader is told where the ggml CPU variants live BEFORE the first load.
+     */
+    val engineSelection: EngineSelection by lazy {
+        EngineHost.configureLoader(appContext.applicationInfo.nativeLibraryDir)
+        EngineHost.select {
+            LlamaLocalEngine(
+                layout = modelLayout,
+                catalogue = { catalogue },
+                memory = AndroidDevice.memoryProbe(appContext),
+                config = EngineConfig(nCtx = 2048),
+            )
+        }
+    }
+
+    /**
+     * Test hook (debug builds only; inert in release): when set, the next ledger DB write for a download hop fails, to
+     * prove the downloader is fail-closed (LedgerUnavailable, no body byte read, no file).
+     */
+    @Volatile
+    var failDownloadLedgerForTests: Boolean = false
 
     val vault: DataKeyVault by lazy {
         DataKeyVault(KeystoreWrappingCipher(), RoomVaultStore(appContext))
@@ -106,6 +148,16 @@ object ServiceLocator {
         ModelDownloadManager(appContext) { catalogue }
     }
 
+    /** True only on a debug build run with the instrumentation argument `asom.ci.allowCiOnly=true` (never in release). */
+    @Volatile
+    var allowCiOnlyModels: Boolean = false
+        private set
+
+    /** Called by the instrumented test with the value of `asom.ci.allowCiOnly`; a release build can never turn this on. */
+    fun configureCiOnly(argument: String?) {
+        allowCiOnlyModels = CiGate.allowCiOnly(BuildConfig.DEBUG, argument)
+    }
+
     /**
      * §1.3: WorkManager cold-starts this process to run a queued download with
      * no UI composed, so the sink is installed from Application.onCreate —
@@ -114,20 +166,18 @@ object ServiceLocator {
      * thread and must not return success while the row is still owed.
      */
     fun installDownloadLedgerSink() {
-        DownloadLedgerBridge.sink = DownloadLedgerSink { modelId, status, latencyMs ->
-            runCatching {
-                ledgerDb.dao().insert(
-                    RouteRecord(
-                        ts = System.currentTimeMillis(),
-                        callerPkg = "asom",
-                        requestedModel = modelId,
-                        egress = Egress.DOWNLOAD,
-                        bytesOut = 0,
-                        latencyMs = latencyMs,
-                        status = status,
-                    ).toEntity(),
-                )
-            }.onFailure { ledgerDegraded.value = true }
+        DownloadLedgerBridge.lookup = { id -> catalogue.model(id) }
+        // One row per HTTP hop, written synchronously BEFORE the downloader reads a body byte. Mark the ledger degraded
+        // for the Status tab and RETHROW: a swallowed failure would let bytes move unrecorded (invariant 3). The
+        // downloader turns the throw into LedgerUnavailable with zero body bytes read.
+        DownloadLedgerBridge.sink = DownloadLedgerSink { record ->
+            try {
+                if (BuildConfig.DEBUG && failDownloadLedgerForTests) throw IOException("injected ledger failure (test hook)")
+                ledgerDb.dao().insert(record.toEntity())
+            } catch (t: Throwable) {
+                ledgerDegraded.value = true
+                throw t
+            }
         }
     }
 
@@ -229,6 +279,7 @@ object ServiceLocator {
                         .onFailure { ledgerDegraded.value = true }
                 }
             },
+            engine = engineSelection.engine,
             bodies = verboseBodySink,
             cooldowns = cooldowns,
             latency = latency,

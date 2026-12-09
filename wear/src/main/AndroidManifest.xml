@@ -4,7 +4,12 @@
     <!-- Standalone watch app. No Wearable Data Layer and no Play services (invariant 8). -->
     <uses-feature android:name="android.hardware.type.watch" />
 
+    <!-- OD-S2-5: the watch fetches a model ONLY when the owner taps Download on the consent screen. Every hop is
+         ledgered before any byte is read (fail-closed). No other network use exists. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
+        android:name=".WearApplication"
         android:allowBackup="false"
         android:label="asom"
         android:theme="@android:style/Theme.DeviceDefault">

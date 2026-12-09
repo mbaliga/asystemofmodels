@@ -94,7 +94,7 @@ fun StatusScreen() {
         InfoRow("Endpoint", "http://${Asom.BIND_HOST}:${Asom.DEFAULT_PORT}")
         InfoRow("Version", Asom.VERSION)
         InfoRow("Catalogue version", ServiceLocator.catalogue.version.toString())
-        InfoRow("Local engine", "No local engine yet (local-only returns 501)")
+        LocalEngineRows()
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
@@ -145,4 +145,19 @@ private fun InfoRow(label: String, value: String) {
         Text(label, color = AsomTokens.OnSurfaceDim)
         Text(value)
     }
+}
+
+/** EngineInfo plus what is installed and what is loaded; in a build without the native library it says so plainly. */
+@Composable
+private fun LocalEngineRows() {
+    val selection = ServiceLocator.engineSelection
+    val info = selection.engine.describe()
+    if (!selection.native) {
+        InfoRow("Local engine", selection.status + " (local-only returns 501)")
+        return
+    }
+    InfoRow("Local engine", "${info.name} ${info.engineCommit.take(12)} · backend ${info.backend}")
+    val models = remember { selection.engine.installedModels() }
+    InfoRow("Installed models", if (models.isEmpty()) "none" else models.joinToString { it.id })
+    InfoRow("Loaded model", models.firstOrNull { it.loaded }?.id ?: "none")
 }
