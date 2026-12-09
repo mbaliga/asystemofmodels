@@ -73,6 +73,7 @@ CONSERVATIVE reading was taken and is recorded here. Nothing was silently guesse
 | 2026-12-09 | 8ef4366a | ba3618bb | `wear/src/androidTest` only: the S1 screen walk scrolls the ScalingLazyColumn to its header before asserting it. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | ba3618bb | 02cad977 | `app/src/androidTest` only: the S2 one-click E2E scrolls the lazy Models list to its row. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | 02cad977 | 925371f2 | `wear/src/androidTest` only: the screen walk scrolls to item 0 before asserting the header. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-09 | 925371f2 | 97f7bbd3 | `wear/src/androidTest` only: the screen walk swipes to the header. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-UT-CLICK-2 (orchestrator, first hosted Clickable run 2026-09-30)
 
