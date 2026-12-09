@@ -69,6 +69,7 @@ add their own rows below, with their own ids.
 | 2026-12-09 | 1ac54589 | fbd7a7e4 | `:app` and `:wear` main sources: model download, cancel and evict now run on the IO scope (a real defect: Room refused the main thread and the one-click flow crashed on the tablet emulator). Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | fbd7a7e4 | 67a3ad3e | `:app`: load-and-verify runs move to an app-lifetime holder (`VerifyRuns`), a failed run records its error instead of crashing, and the one-click E2E no longer scrolls during the run. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | 67a3ad3e | 95e90e07 | `wear/src/test` only: the Try test waits for the streamed answer text. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-09 | 95e90e07 | 622c69ba | `app/src/androidTest` only: the one-click E2E waits for a validated network after re-enabling it. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
