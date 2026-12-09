@@ -356,6 +356,11 @@ final class ModelsController: ObservableObject {
             Self.emit("ASOM_E2E_RESULT {\"model\":\"\(id)\",\"error\":\"model not in the list\"}")
             return
         }
+        // DEBUG-only fit-gate bypass: the UI disables Download when the fit is not ok, but this hook calls download()
+        // directly. The fit result is recorded in the result JSON so the log shows what was bypassed.
+        let fitItem = items.first(where: { $0.entry.id == id })
+        let fitOk = fitItem?.fit.ok ?? false
+        let fitReasons = fitItem?.fit.reasons ?? []
         download(entry)
         while state(id).isDownloading || tokens[id] != nil { try? await Task.sleep(nanoseconds: 500_000_000) }
         let verified = state(id) == .verified
@@ -373,6 +378,9 @@ final class ModelsController: ObservableObject {
             "tryError": tryError ?? "",
             "downloadRows": downloadRows,
             "simulator": Self.isSimulator,
+            "fitOk": fitOk,
+            "fitReasons": fitReasons,
+            "fitGateBypassed": !fitOk,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]),
            let text = String(data: data, encoding: .utf8) {

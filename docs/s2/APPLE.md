@@ -74,12 +74,18 @@ Levels: E0 logic / guard, E1 unsigned build, E3 SIMULATOR. A cell stays `pending
 | S1 compatibility | `s1-compat` | no Artifacts: engine resolves as a stub, app builds and the tour passes, "No local engine in this build" | E3 SIMULATOR | pending |
 | iPhone | `ios-e2e` | stories15m: consent, real Hugging Face download via the foreground task, VERIFIED, Load & verify, Try "Once upon a time" non-empty, Ledger >= 2 download rows (302 huggingface.co, 200 `*.hf.co`) written before body bytes, tamper refused, screenshots | E3 SIMULATOR | pending |
 | iPad | `ios-e2e` | same on the newest iPad simulator | E3 SIMULATOR | pending |
-| Apple Watch | `watch-e2e` | one-click stories15m and Try non-empty on the newest Apple Watch simulator | E3 SIMULATOR | pending |
+| Apple Watch | `watch-e2e` | stories15m download, verify and Try non-empty on the newest Apple Watch simulator via the DEBUG auto-run hook (not a proven one-click UI path; see below) | E3 SIMULATOR | pending |
 | Device slices | `device-builds` | generic iOS and watchOS builds, unsigned | E1 | pending |
 
 The watch run has no XCUITest target. It launches the DEBUG build with `-asomAllowCiOnly YES -asomAutoRun stories15m`; the app
 downloads, verifies, loads and generates, then prints `ASOM_E2E_RESULT {json}` and `ASOM_E2E_DONE` to stderr, which
 `simctl launch --console` captures and `apple/App/ci/e2e_result.py` judges. The hook exists only under `#if DEBUG`.
+
+**Fit gate is bypassed on the watch run.** `stories15m` is not watch-class (its deviceClasses are phone, tablet, handheld, laptop,
+desktop), so on the watch `ModelFit` reports `fit.ok == false` and the consent screen disables Download. The auto-run hook calls
+`ModelsController.download(entry)` directly and skips that gate; the result JSON records `fitOk`, `fitReasons` and
+`fitGateBypassed`. The run therefore proves only download, verify and inference on the watch simulator, not a one-click UI
+flow a watch user could perform. The watch-class starter is `smollm2-135m-instruct-q4km`.
 
 ### S2-W1 outcome for the Apple Watch
 

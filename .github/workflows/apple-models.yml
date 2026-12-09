@@ -417,7 +417,8 @@ jobs:
                 --reason "BLOCKED(S2-W1) and the watch download run did not pass (outcome ${{ steps.e2e.outcome }}); see out/watch-autorun.log"
             fi
           elif [ "${{ steps.e2e.outcome }}" = "success" ]; then
-            ev --level E3 --job watch-e2e --artifact apple-models-watch-sim-UNSIGNED-not-for-release
+            ev --level E3 --job watch-e2e --artifact apple-models-watch-sim-UNSIGNED-not-for-release \
+              --reason "E3 SIMULATOR: stories15m download, verify and inference via the DEBUG auto-run hook; stories15m is not watch-class, the hook skips the fit gate (fitOk recorded in ASOM_E2E_RESULT); the one-click UI path is not proven"
           else
             ev --level BLOCKED --job watch-e2e --artifact evidence-apple-models-watch \
               --reason "BLOCKED(S2-W1 watch simulator run: outcome ${{ steps.e2e.outcome }}); slices built but one-click inference did not pass; see out/watch-autorun.log"

@@ -99,7 +99,7 @@ public enum NetworkPolicy {
     public static func makeConfiguration(wifiOnly: Bool) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.default
         apply(to: config, wifiOnly: wifiOnly)
-        config.waitsForConnectivity = false
+        // waitsForConnectivity is unavailable in swift-corelibs-foundation and defaults to false on Darwin.
         config.timeoutIntervalForRequest = 60
         return config
     }
