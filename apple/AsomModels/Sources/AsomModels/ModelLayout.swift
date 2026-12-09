@@ -90,7 +90,8 @@ public enum StorageProbe {
         while !FileManager.default.fileExists(atPath: probe.path), probe.pathComponents.count > 1 {
             probe = probe.deletingLastPathComponent()
         }
-        #if canImport(Darwin)
+        // watchOS has no "important usage" capacity key: it falls through to the file-system free size below
+        #if canImport(Darwin) && !os(watchOS)
         if let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
            let cap = values.volumeAvailableCapacityForImportantUsage {
             return cap
