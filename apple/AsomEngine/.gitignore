@@ -1,0 +1,7 @@
+# Built or fetched in CI only; never committed (no llama.cpp source, no xcframework, no model files).
+Artifacts/
+build/
+.build/
+.swiftpm/
+*.xcresult
+*.gguf
