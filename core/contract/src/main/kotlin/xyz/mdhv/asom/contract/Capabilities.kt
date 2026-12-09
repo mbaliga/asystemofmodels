@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * Capabilities JSON exposed by the discovery ContentProvider (brief §5.1).
- * v1 always reports `hasLocalEngine: false` (brief §2).
+ * `hasLocalEngine` is false unless a local engine is present (S2; v1 always reported false).
  */
 @Serializable
 data class Capabilities(
@@ -24,10 +24,10 @@ data class Capabilities(
             "/admin/catalogue",
         )
 
-        fun v1(catalogueVersion: Int): Capabilities = Capabilities(
+        fun v1(catalogueVersion: Int, hasLocalEngine: Boolean = false): Capabilities = Capabilities(
             endpoints = V1_ENDPOINTS,
             virtualModels = Policy.VIRTUAL_MODELS.toList().sorted(),
-            hasLocalEngine = false,
+            hasLocalEngine = hasLocalEngine,
             catalogueVersion = catalogueVersion,
         )
     }

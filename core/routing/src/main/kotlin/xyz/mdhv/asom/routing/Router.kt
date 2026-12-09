@@ -28,8 +28,27 @@ data class RouteQuery(
 data class Candidate(
     val provider: ProviderEntry,
     val modelId: String,
+    /** S2: served by the on-device engine (no provider, no network). */
+    val isLocal: Boolean = false,
 ) {
     val pricing: Pricing? get() = provider.pricing[modelId]
+
+    companion object {
+        /** Id used for the synthetic provider of a local candidate (ledger `servedProvider`). */
+        const val LOCAL_PROVIDER_ID = "local"
+
+        private val LOCAL_PROVIDER = ProviderEntry(
+            id = LOCAL_PROVIDER_ID,
+            displayName = "On-device engine",
+            kind = xyz.mdhv.asom.catalogue.ProviderKind.OPENAI_COMPAT,
+            baseUrl = "local:",
+            auth = xyz.mdhv.asom.catalogue.AuthSpec("none"),
+            trainsOnData = false,
+            programmaticAllowed = true,
+        )
+
+        fun local(modelId: String): Candidate = Candidate(LOCAL_PROVIDER, modelId, isLocal = true)
+    }
 }
 
 /**
@@ -56,6 +75,13 @@ class Router(
     private val defaultPolicy: Policy = Policy.AUTO,
     private val hasLocalEngine: Boolean = false,
     private val autoBandFactor: Double = 2.0,
+    /** S2: ids of models installed in the local engine. Only consulted when [hasLocalEngine]. */
+    private val localModels: () -> Set<String> = { emptySet() },
+    /**
+     * S2: the model a virtual `local-only` request resolves to: the single loaded model, else the first
+     * installed by one-click order; null when nothing is installed.
+     */
+    private val localDefault: () -> String? = { localModels().firstOrNull() },
 ) {
 
     /**
@@ -67,16 +93,26 @@ class Router(
         val virtualPolicy = Policy.fromWire(query.model)
         val policy = virtualPolicy ?: query.policyHeader ?: defaultPolicy
 
-        // v1 ships no local engine — local-only fails loudly (§2).
+        // local-only: no engine -> 501 (unchanged); engine present -> a local candidate or MODEL_UNKNOWN.
         if (policy == Policy.LOCAL_ONLY) {
             if (!hasLocalEngine) {
                 throw AsomException(
                     AsomErrorCode.LOCAL_ENGINE_ABSENT,
-                    "no local engine in v1; 'local-only' cannot be served",
+                    "no local engine present; 'local-only' cannot be served",
                 )
             }
-            // Phase 2 territory — unreachable in v1.
-            throw AsomException(AsomErrorCode.LOCAL_ENGINE_ABSENT, "local routing not implemented")
+            val installed = localModels()
+            val target = if (virtualPolicy != null) localDefault() else query.model.takeIf { it in installed }
+            if (target == null || target !in installed) {
+                throw AsomException(AsomErrorCode.MODEL_UNKNOWN, "model not installed locally")
+            }
+            return listOf(Candidate.local(target))
+        }
+
+        // A concrete id that is installed locally and listed by no keyed provider is local under any policy.
+        if (virtualPolicy == null && hasLocalEngine && query.model in localModels()) {
+            val listedByKeyedProvider = cat.providers.any { keys.hasKey(it.id) && it.serves(query.model) }
+            if (!listedByKeyedProvider) return listOf(Candidate.local(query.model))
         }
 
         // Resolve the model selector to raw (provider, model) pairs.

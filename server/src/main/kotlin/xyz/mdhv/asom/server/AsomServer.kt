@@ -20,6 +20,8 @@ import io.ktor.util.cio.ChannelWriteException
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -50,6 +52,8 @@ import xyz.mdhv.asom.contract.openai.ErrorEnvelope
 import xyz.mdhv.asom.contract.openai.ModelListResponse
 import xyz.mdhv.asom.contract.openai.ModelObject
 import xyz.mdhv.asom.contract.openai.Usage
+import xyz.mdhv.asom.inference.LocalEngine
+import xyz.mdhv.asom.inference.NoopEngine
 import xyz.mdhv.asom.routing.CooldownRegistry
 import xyz.mdhv.asom.routing.LatencyTracker
 import xyz.mdhv.asom.routing.RouteQuery
@@ -89,6 +93,8 @@ class AsomServerConfig(
     val defaultPolicy: Policy = Policy.AUTO,
     val clock: () -> Long = System::currentTimeMillis,
     val activity: ActivityListener = ActivityListener { _, _ -> },
+    /** S2: the local generation engine. [NoopEngine] wherever no native library is present. */
+    val engine: LocalEngine = NoopEngine,
 )
 
 /**
@@ -106,7 +112,9 @@ class AsomServer(private val config: AsomServerConfig) {
         latency = config.latency,
         cooldowns = config.cooldowns,
         defaultPolicy = config.defaultPolicy,
-        hasLocalEngine = false, // v1 law (§2)
+        hasLocalEngine = config.engine.hasLocalEngine,
+        localModels = { config.engine.installedModels().map { it.id }.toSet() },
+        localDefault = ::localDefaultModel,
     )
 
     private val pipeline = RoutePipeline(
@@ -117,6 +125,16 @@ class AsomServer(private val config: AsomServerConfig) {
         latency = config.latency,
         clock = config.clock,
     )
+
+    /** `local-only` target: the single loaded model, else the first installed by one-click order. */
+    private fun localDefaultModel(): String? {
+        val installed = config.engine.installedModels()
+        installed.singleOrNull { it.loaded }?.let { return it.id }
+        val cat = config.catalogue()
+        return installed.sortedWith(
+            compareBy<xyz.mdhv.asom.inference.LocalModel> { cat.model(it.id)?.oneClick?.order ?: Int.MAX_VALUE }.thenBy { it.id },
+        ).firstOrNull()?.id
+    }
 
     private var engine: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
@@ -274,6 +292,29 @@ class AsomServer(private val config: AsomServerConfig) {
                         }
                     }
                 }
+                is RoutePipeline.Result.Local -> {
+                    // S2: served on-device. No network event: egress `local`, bytesOut 0, no cost.
+                    val modelId = result.candidate.modelId
+                    val localBody = withModel(upstreamBody, modelId)
+                    if (!stream) {
+                        val resp = config.engine.chatCompletion(localBody)
+                        val record = localServedRecord(
+                            t0, caller, requestedModel, modelId, usageFrom(resp),
+                            heuristicIn = estimateTokens(upstreamBody), status = 200,
+                        )
+                        config.ledger.append(record)
+                        applyEchoHeaders(call, record)
+                        val bodyOut = if (legacy) chatToLegacy(resp) else resp
+                        captureBodies(caller, null, upstreamBody.toString(), bodyOut.toString())
+                        call.respondText(bodyOut.toString(), ContentType.Application.Json, HttpStatusCode.OK)
+                    } else {
+                        serveLocalStream(
+                            call, legacy, t0, caller, requestedModel, modelId, localBody,
+                            heuristicIn = estimateTokens(upstreamBody),
+                            markCommitted = { responseCommitted = true },
+                        )
+                    }
+                }
                 is RoutePipeline.Result.UpstreamError -> {
                     // Fatal upstream error relayed verbatim; bytes DID leave
                     // the device — egress cloud, ledgered (§1.3).
@@ -347,6 +388,10 @@ class AsomServer(private val config: AsomServerConfig) {
                     )
                     call.respondText(result.outcome.body.toString(), ContentType.Application.Json, HttpStatusCode.OK)
                 }
+                is RoutePipeline.Result.Local -> throw AsomException(
+                    AsomErrorCode.UNSUPPORTED_BY_DRIVER,
+                    "local embeddings are not served in S2",
+                )
                 is RoutePipeline.Result.Stream -> error("embeddings never stream")
                 is RoutePipeline.Result.UpstreamError -> {
                     egressed = true
@@ -396,10 +441,19 @@ class AsomServer(private val config: AsomServerConfig) {
                 .map { (model, providers) ->
                     ModelObject(id = model, ownedBy = providers.sorted().joinToString(","))
                 }
+            // S2: installed local models, only for ids no keyed provider lists (one entry per id).
+            val listed = concrete.map { it.id }.toSet()
+            val local = if (config.engine.hasLocalEngine) {
+                config.engine.installedModels().map { it.id }.distinct().sorted()
+                    .filter { it !in listed }
+                    .map { ModelObject(id = it, ownedBy = "asom-local") }
+            } else {
+                emptyList()
+            }
             val virtual = Policy.VIRTUAL_MODELS.sorted().map {
                 ModelObject(id = it, ownedBy = "asom-virtual")
             }
-            val response = ModelListResponse(data = concrete + virtual)
+            val response = ModelListResponse(data = concrete + local + virtual)
             // §5.4 headers are owed on EVERY /v1/* response. The listing is
             // served from the in-memory catalogue, so egress is genuinely
             // local and no ledger row is owed (§1.3 covers network events).
@@ -422,7 +476,7 @@ class AsomServer(private val config: AsomServerConfig) {
             val body = buildJsonObject {
                 put("status", "ok")
                 put("version", Asom.VERSION)
-                put("hasLocalEngine", false)
+                put("hasLocalEngine", config.engine.hasLocalEngine)
                 put("catalogueVersion", config.catalogue().version)
             }
             call.respondText(body.toString(), ContentType.Application.Json, HttpStatusCode.OK)
@@ -449,7 +503,7 @@ class AsomServer(private val config: AsomServerConfig) {
                         }
                     }
                 }
-                put("capabilities", json.encodeToJsonElement(Capabilities.serializer(), Capabilities.v1(cat.version)))
+                put("capabilities", json.encodeToJsonElement(Capabilities.serializer(), Capabilities.v1(cat.version, config.engine.hasLocalEngine)))
             }
             call.respondText(body.toString(), ContentType.Application.Json, HttpStatusCode.OK)
         } catch (e: AsomException) {
@@ -537,6 +591,106 @@ class AsomServer(private val config: AsomServerConfig) {
 
     private fun applyEchoHeaders(call: ApplicationCall, record: RouteRecord) {
         record.toEchoHeaders().forEach { (name, value) -> call.response.header(name, value) }
+    }
+
+    // ------------------------------------------------------------ S2 local serve
+
+    private fun withModel(body: JsonObject, modelId: String): JsonObject {
+        if ((body["model"] as? JsonPrimitive)?.contentOrNull == modelId) return body
+        return buildJsonObject {
+            body.forEach { (k, v) -> if (k != "model") put(k, v) }
+            put("model", modelId)
+        }
+    }
+
+    /**
+     * The ONE record for a local serve (invariant §1.9): the echo headers and the ledger row are both
+     * built from it. egress LOCAL, servedProvider `local`, bytesOut 0, tokens from usage, cost NONE.
+     */
+    private fun localServedRecord(
+        t0: Long,
+        caller: String,
+        requestedModel: String,
+        modelId: String,
+        usage: Usage?,
+        heuristicIn: Long,
+        status: Int,
+        heuristicOut: Long = 0,
+    ): RouteRecord = RouteRecord(
+        ts = config.clock(), callerPkg = caller, requestedModel = requestedModel,
+        servedProvider = xyz.mdhv.asom.routing.Candidate.LOCAL_PROVIDER_ID, servedModel = modelId,
+        egress = Egress.LOCAL, bytesOut = 0,
+        tokensIn = usage?.promptTokens ?: heuristicIn,
+        tokensOut = usage?.completionTokens ?: heuristicOut.takeIf { it > 0 },
+        costEst = null, costBasis = CostBasis.NONE,
+        latencyMs = config.clock() - t0, status = status,
+    )
+
+    /**
+     * SSE from the local engine in the cloud chunk shape: `data: {chunk}` events, then `data: [DONE]`.
+     * The first chunk is awaited BEFORE the response commits, so a pre-decode failure (CONTEXT_OVERFLOW,
+     * MODEL_OOM, MODEL_UNKNOWN) still gets its proper HTTP status and envelope. A client disconnect
+     * cancels the producer, which cancels the engine's collector.
+     */
+    private suspend fun serveLocalStream(
+        call: ApplicationCall,
+        legacy: Boolean,
+        t0: Long,
+        caller: String,
+        requestedModel: String,
+        modelId: String,
+        body: JsonObject,
+        heuristicIn: Long,
+        markCommitted: () -> Unit,
+    ) {
+        var tailUsage: Usage? = null
+        var outChars = 0L
+        var terminalStatus = 200
+        var committed = false
+        try {
+            coroutineScope {
+                val chunks = config.engine.streamChatCompletion(body).produceIn(this)
+                val first = chunks.receiveCatching()
+                first.exceptionOrNull()?.let { throw it }
+                val commitView = localServedRecord(t0, caller, requestedModel, modelId, null, heuristicIn, 200)
+                applyEchoHeaders(call, commitView)
+                call.response.header("Cache-Control", "no-cache")
+                committed = true
+                markCommitted()
+                val events: Flow<ByteArray> = flow {
+                    first.getOrNull()?.let { emit("data: $it\n\n".toByteArray()) }
+                    for (c in chunks) emit("data: $c\n\n".toByteArray())
+                    emit("data: [DONE]\n\n".toByteArray())
+                }
+                val framed = if (legacy) chunksToLegacy(events) else events
+                call.respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
+                    framed.collect { bytes ->
+                        val seen = scanEvents(bytes)
+                        seen.usage?.let { tailUsage = it }
+                        outChars += seen.outChars
+                        writeFully(bytes)
+                        flush()
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            if (committed) {
+                terminalStatus =
+                    if (e is CancellationException || e is ChannelWriteException) CLIENT_CLOSED_REQUEST else 502
+            }
+            throw e
+        } finally {
+            if (committed) {
+                withContext(NonCancellable) {
+                    config.ledger.append(
+                        localServedRecord(
+                            t0, caller, requestedModel, modelId, tailUsage, heuristicIn, terminalStatus,
+                            heuristicOut = (outChars / 4).coerceAtLeast(if (outChars > 0) 1 else 0),
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     // ------------------------------------------------- §9 verbose body capture

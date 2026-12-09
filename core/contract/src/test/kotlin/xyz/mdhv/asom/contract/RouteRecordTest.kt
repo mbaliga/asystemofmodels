@@ -88,4 +88,18 @@ class RouteRecordTest {
             h.keys,
         )
     }
+
+    @Test
+    fun `local serve echoes local colon model`() {
+        val headers = record(servedProvider = "local", servedModel = "qwen3-0.6b", egress = Egress.LOCAL).toEchoHeaders()
+        assertEquals("local:qwen3-0.6b", headers[AsomHeaders.SERVED_BY])
+        assertEquals("local", headers[AsomHeaders.EGRESS])
+    }
+
+    @Test
+    fun `local record without a served model has no served-by`() {
+        val headers = record(servedProvider = null, servedModel = null, egress = Egress.LOCAL).toEchoHeaders()
+        assertNull(headers[AsomHeaders.SERVED_BY])
+        assertEquals("local", headers[AsomHeaders.EGRESS])
+    }
 }

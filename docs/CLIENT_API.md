@@ -271,3 +271,32 @@ must prefer this fd over downloading a second copy when asom is present
 `xyz.mdhv.asom.ipc.IAsomPairing`: `requestPairing(IAsomPairingCallback)`,
 `getToken()` (raw token exactly once post-approval), `getStatus()`; ints in
 `xyz.mdhv.asom.contract.PairingStatusCode`.
+
+## S2 additive changes
+
+Recorded for AD-8 / roadmap section 14.10. There are no new endpoints, no new header names and no new error codes
+beyond the roadmap v2 delta. The v1 HTTP contract above is otherwise unchanged.
+
+1. `X-Asom-Egress: local` is now emitted (the value already existed).
+2. `X-Asom-Served-By: local:<modelId>` is emitted for local serves.
+3. `/v1/models` adds installed local models with `owned_by: "asom-local"`, only for ids that no keyed provider lists
+   (one entry per id; the provider entry wins in the listing).
+4. `hasLocalEngine` in `/admin/health` and discovery `Capabilities` becomes truthful.
+5. Error codes `CONTEXT_OVERFLOW` (400, `invalid_request_error`) and `MODEL_OOM` (503, `server_error`), both from roadmap v2.
+   `LOCAL_MODEL_ABSENT` is dropped: a local-only request with an engine but no installed model, or for a concrete id that is
+   not installed, uses the existing `MODEL_UNKNOWN` (404) with the message "model not installed locally".
+6. Ledger: `egress: local` rows (`bytesOut` 0, tokens counted, `costBasis` none). One `egress: download` row per HTTP request or
+   redirect hop, written durably when response headers arrive and before any body byte (status 0 on connect failure);
+   `servedProvider` = host, `servedModel` = file name. No schema change. Every sink is fail-closed: if the sink cannot persist,
+   the body is not read.
+7. Catalogue (`version` stays 1; all fields optional). On `models[]`: `licence`, `publisher`, `params`, `deviceClasses`,
+   `oneClick{starterFor, order}`, `chatTemplate`, `minRamBytes`, `ciOnly`. On `files[]`: `revision`, `format`,
+   `kvBytesPerToken`, `hosts`, `shaSource` (`"hashed"` | `"hf-reported"`).
+8. Routing: local-only with no engine -> 501 `LOCAL_ENGINE_ABSENT` (unchanged); engine present but the model is not installed
+   -> 404 `MODEL_UNKNOWN`. A concrete id that is installed and listed by no keyed provider is served locally under any policy.
+   If a provider also lists it, normal policy applies (local-only forces local). `auto` routing of virtual models is unchanged.
+9. `max_tokens` for local serves: if absent, the default is `n_ctx - promptTokens` and generation stops at n_ctx with
+   `finish_reason: "length"`. `CONTEXT_OVERFLOW` iff `promptTokens >= n_ctx`, or `max_tokens` is given and
+   `promptTokens + max_tokens > n_ctx`. The check runs before decode; there is no silent truncation.
+
+Not served in S2: `/v1/embeddings` for a local model answers 501 `UNSUPPORTED_BY_DRIVER` ("local embeddings are not served in S2").

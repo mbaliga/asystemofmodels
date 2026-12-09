@@ -55,3 +55,31 @@ Platforms: Ubuntu Touch. Owned paths: `ubuntu-touch/qml/`, `ubuntu-touch/assets/
 
 CI evidence: ubuntu-touch-app.yml on ubuntu-24.04: font lock check (E0); qmltestrunner of the new pages against real Lomiri.Components under xvfb with page screenshots and FontLoader.Ready assertions (E2); arm64 click build containing the fonts (E1); the existing ubuntu-touch.yml jobs stay green. Device NDV.
 
+
+## S2 decisions and deviations
+
+Recorded by s2-foundation (wave 1) from the S2 plan, section 6. Status: acting defaults, each submitted for owner ratification.
+
+| ID | Question | Acting default | Blocks device closure |
+|---|---|---|---|
+| OD-S2-1 | Where does inference run per host? | Desktop, Ubuntu Touch, Wear and Apple run the engine in-process with no 127.0.0.1:11435 listener (D23/D25 open). Android phone/tablet serves HTTP. engine-jvm proves the HTTP path on every desktop OS with AsomServer + LlamaLocalEngine in CI. | no |
+| OD-S2-2 | `LOCAL_MODEL_ABSENT` as a dedicated error code? | Dropped; `MODEL_UNKNOWN` (404, "model not installed locally") is reused. The owner may ask for a dedicated code later (contract change, sign-off). | no |
+| OD-S2-3 | What if spike S2-W1 (watchOS inference) fails? | The Apple Watch has download but no local inference and the S2 gate stays open: BLOCKED(S2-W1). The WatchConnectivity relay fallback (ARCHITECTURE 5.1) is deferred to S3. Recorded deviation. | yes |
+| OD-S2-4 | RAM permille per class (assumption) | watch 600, phone/tablet 700, others 750 of total RAM. When the platform reports a per-app limit (watchOS `os_proc_available_memory`, Android `ActivityManager.MemoryInfo.availMem`), fit also requires `need <= availableAppBytes`. Watch fit is unvalidated against jetsam/LMK limits until a device run. | yes |
+| OD-S2-5 | Wear OS network permission | Wear OS gains the INTERNET permission, used only after the owner taps Download. The S1 Wear DV posture "airplane mode shows no network attempt" becomes "no network attempt unless the owner taps Download". | no |
+
+### Deviations from ARCHITECTURE
+
+| ID | Deviation |
+|---|---|
+| D-S2-1 | Android `:engine-llama` becomes `:engine:jni` (pure JVM, shared with desktop/UT) + `:engine:android` (NDK build, opt-in). |
+| D-S2-2 | The llama.cpp lock is commit + tree, not tarball URL + sha256 (codeload returns 403 in the sandbox; git tree hashes are content-addressed). `tools/engine/fetch_llama.py` verifies both. |
+| D-S2-3 | The pin is `b12650`, not `b13085` (b13085 is under the 14-day rule). |
+| D-S2-4 | `apple/AsomEngineWatch` is merged into `apple/AsomEngine` (SwiftPM forbids target paths outside the package root, and the Swift sources are shared). Each binary target is optional at manifest time with a stub fallback, so a failed S2-W1 does not break iOS/macOS resolution. |
+| D-S2-5 | The WatchConnectivity fallback is deferred to S3. |
+| D-S2-6 | iOS one-click uses a foreground default-session data task, not a background URLSession (background sessions do not call `willPerformHTTPRedirection` and cannot do per-hop rows, the allow-list, streaming sha or Range resume). |
+| D-S2-7 | The fit uses the engine nCtx (2048; watch 1024), not the 4096 of benchmark.md 4.4 / ARCHITECTURE 5.2. `RamRule` is one function shared by fit, the catalogue `minRamBytes` validation and every engine RAM guard. |
+| D-S2-8 | The catalogue-live hash threshold is 1 GiB (1,073,741,824 B), not "1 GB"; this hashes 9 files. The other 4 starters (qwen3-1.7b, 4b, 8b, 14b) stay `hf-reported` until the dispatch-only hash-large job or the owner hashes them. |
+| D-S2-9 | Android packages native libs with `useLegacyPackaging=true` (extractNativeLibs) so the ggml DL CPU variants can be found on disk. |
+
+Steam Deck correction: the Steam Deck is x86_64 (not aarch64) and is classed `handheld` via DMI; its starter is `qwen3-4b`.

@@ -90,11 +90,12 @@ class RouterTest {
     }
 
     @Test
-    fun `even a hasLocalEngine router refuses local routing in v1`() {
+    fun `S2 - a hasLocalEngine router with nothing installed answers MODEL_UNKNOWN, not LOCAL_ENGINE_ABSENT`() {
         val ex = assertFailsWith<AsomException> {
             router(hasLocalEngine = true).plan(RouteQuery(model = "local-only"))
         }
-        assertEquals(AsomErrorCode.LOCAL_ENGINE_ABSENT, ex.code)
+        assertEquals(AsomErrorCode.MODEL_UNKNOWN, ex.code)
+        assertEquals("model not installed locally", ex.message)
     }
 
     // ---- Ordering laws ----

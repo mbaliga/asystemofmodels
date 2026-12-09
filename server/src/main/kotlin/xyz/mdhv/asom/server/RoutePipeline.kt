@@ -36,6 +36,9 @@ class RoutePipeline(
         data class Json(override val candidate: Candidate, val outcome: DriverOutcome.Json) : Result
         data class Stream(override val candidate: Candidate, val outcome: DriverOutcome.Stream) : Result
 
+        /** S2: the plan is a local candidate; the server serves it from its [xyz.mdhv.asom.inference.LocalEngine]. */
+        data class Local(override val candidate: Candidate) : Result
+
         /** Non-retryable upstream error, relayed to the caller. */
         data class UpstreamError(override val candidate: Candidate, val outcome: DriverOutcome.Error) : Result
     }
@@ -65,6 +68,8 @@ class RoutePipeline(
         onAttempt: suspend (Attempt) -> Unit = {},
     ): Result {
         val plan = router.plan(query)
+        // S2: a local candidate is always the sole candidate and never touches the network.
+        plan.firstOrNull()?.takeIf { it.isLocal }?.let { return Result.Local(it) }
         // A driver that cannot serve a candidate at all (translate() failure,
         // unsupported operation) raises AsomException BEFORE transmitting, so
         // that candidate is skipped rather than failing the whole request —

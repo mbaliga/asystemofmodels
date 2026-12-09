@@ -72,6 +72,16 @@ data class ModelFile(
     val sha256: String,
     val bytes: Long,
     val quant: String? = null,
+    /** S2 (additive): 40-hex source revision; must equal the one inside [url] for one-click. */
+    val revision: String? = null,
+    /** S2 (additive): file format; only "gguf" is one-clickable. */
+    val format: String? = null,
+    /** S2 (additive): f16 KV cache bytes per token, derived from GGUF metadata. */
+    val kvBytesPerToken: Long? = null,
+    /** S2 (additive): allowed download hosts; a leading "*." means a suffix match. */
+    val hosts: List<String> = emptyList(),
+    /** S2 (additive): "hashed" (computed by us) or "hf-reported" (Hugging Face x-linked-etag only). */
+    val shaSource: String? = null,
 )
 
 @Serializable
@@ -87,4 +97,28 @@ data class ModelEntry(
     val rank: Int? = null,
     /** Downloadable weights (for local sharing, §10). Empty for cloud-only. */
     val files: List<ModelFile> = emptyList(),
+    /** S2 (additive): SPDX licence id. One-click allows Apache-2.0 and MIT only (OD-10). */
+    val licence: String? = null,
+    /** S2 (additive): model-author | llama.cpp-org | third-party-quantiser. */
+    val publisher: String? = null,
+    val params: Long? = null,
+    /** S2 (additive): watch, phone, tablet, handheld, laptop, desktop. */
+    val deviceClasses: List<String> = emptyList(),
+    val oneClick: OneClick? = null,
+    /** S2 (additive): "gguf-embedded" or a chat-template family name. */
+    val chatTemplate: String? = null,
+    /** S2 (additive): RAM needed at nCtx 2048, see [RamRule]. */
+    val minRamBytes: Long? = null,
+    /** S2 (additive): CI-only models are never offered to users. */
+    val ciOnly: Boolean = false,
+)
+
+/**
+ * S2 one-click metadata. [starterFor] entries use the grammar
+ * `<class>[:<os>[-<arch>]]`; the most specific match wins (see [OneClickCatalogue]).
+ */
+@Serializable
+data class OneClick(
+    val starterFor: List<String> = emptyList(),
+    val order: Int = 0,
 )

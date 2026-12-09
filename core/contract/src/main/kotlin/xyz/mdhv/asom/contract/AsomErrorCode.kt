@@ -26,6 +26,15 @@ enum class AsomErrorCode(val httpStatus: Int, val openAiType: String) {
 
     /** Driver cannot translate a body field (e.g. `tools` on the Anthropic driver, §5.9). */
     UNSUPPORTED_BY_DRIVER(501, "invalid_request_error"),
+
+    /**
+     * S2 (roadmap v2): the local request cannot fit the engine context. Raised before decode
+     * when promptTokens >= n_ctx, or max_tokens is given and promptTokens + max_tokens > n_ctx.
+     */
+    CONTEXT_OVERFLOW(400, "invalid_request_error"),
+
+    /** S2 (roadmap v2): the local engine's RAM guard refused to load/run the model. */
+    MODEL_OOM(503, "server_error"),
 }
 
 /** Exception carrying a typed contract error through server/router layers. */

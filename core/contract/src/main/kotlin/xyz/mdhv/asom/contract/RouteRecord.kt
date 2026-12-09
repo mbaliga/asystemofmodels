@@ -58,7 +58,10 @@ data class RouteRecord(
      *  - Cost headers appear ONLY when an estimate exists AND has a basis.
      */
     fun toEchoHeaders(): Map<String, String> = buildMap {
-        if (servedProvider != null && servedModel != null) {
+        if (egress == Egress.LOCAL && servedModel != null) {
+            // S2: local serves echo `local:<modelId>` (additive; the header name is unchanged).
+            put(AsomHeaders.SERVED_BY, "local:$servedModel")
+        } else if (servedProvider != null && servedModel != null) {
             put(AsomHeaders.SERVED_BY, "$servedProvider/$servedModel")
         }
         put(AsomHeaders.EGRESS, egress.wire)

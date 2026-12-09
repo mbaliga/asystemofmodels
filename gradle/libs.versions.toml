@@ -71,6 +71,11 @@ wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation",
 # Test
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junitJupiter" }
+# S2 (added by s2-foundation for s2-engine-jvm, which cannot edit this file): parameterised tests.
+# ktor-client-cio and kotlinx-coroutines-test were already present; the Android library plugin
+# (android-library) and kotlin-android already cover an externalNativeBuild module.
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junitJupiter" }
+junit-jupiter-params = { module = "org.junit.jupiter:junit-jupiter-params", version.ref = "junitJupiter" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine", version.ref = "junitJupiter" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExt" }
