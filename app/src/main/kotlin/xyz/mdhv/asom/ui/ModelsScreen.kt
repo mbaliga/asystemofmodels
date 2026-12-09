@@ -138,8 +138,10 @@ private fun ModelCard(item: OneClickItem, state: ModelDownloadEntity?, manager: 
     val status = state?.status?.let { runCatching { DownloadStatus.valueOf(it) }.getOrNull() } ?: DownloadStatus.NOT_DOWNLOADED
     val installed = status == DownloadStatus.VERIFIED || status == DownloadStatus.DOWNLOADED
     val pinned = state?.pinned == true
-    var verify by remember { mutableStateOf<List<CheckResult>?>(null) }
-    var verifying by remember { mutableStateOf(false) }
+    val runs = ServiceLocator.verifyRuns
+    val verify = runs.results.collectAsState().value[model.id]
+    val verifying = model.id in runs.running.collectAsState().value
+    val verifyError = runs.errors.collectAsState().value[model.id]
     var tryOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -193,13 +195,7 @@ private fun ModelCard(item: OneClickItem, state: ModelDownloadEntity?, manager: 
                     active -> OutlinedButton(onClick = { ServiceLocator.scope.launch { manager.cancel(model.id) } }, modifier = Modifier.testTag("cancel_${model.id}")) { Text("Cancel") }
                     installed -> {
                         Button(
-                            onClick = {
-                                verifying = true
-                                scope.launch {
-                                    verify = withContext(Dispatchers.Default) { runVerify(model.id, model.ciOnly) }
-                                    verifying = false
-                                }
-                            },
+                            onClick = { runs.start(model.id) { runVerify(model.id, model.ciOnly) } },
                             enabled = !verifying,
                             modifier = Modifier.testTag("verify_${model.id}"),
                         ) { Text(if (verifying) "Verifying…" else "Load & verify") }
@@ -226,6 +222,7 @@ private fun ModelCard(item: OneClickItem, state: ModelDownloadEntity?, manager: 
             }
 
             verify?.let { results -> VerifyResult(model.id, results, !model.ciOnly) }
+            verifyError?.let { Text("${AsomTokens.StateGlyph.FAILED} could not verify: $it", color = AsomTokens.Violet, modifier = Modifier.testTag("verify_error_${model.id}")) }
             if (tryOpen) TryPanel(model.id) { tryOpen = false }
         }
     }

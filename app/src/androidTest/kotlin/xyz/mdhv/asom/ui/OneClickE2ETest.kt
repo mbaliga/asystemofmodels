@@ -170,7 +170,8 @@ class OneClickE2ETest {
         // 3. Load and verify (C1-C3, C7) on the emulator.
         scrollModelsTo("verify_$modelId", 30_000)
         rule.onNodeWithTag("verify_$modelId").performClick()
-        rule.waitUntil(300_000) { exists("verify_result_$modelId") || runCatching { scrollModelsTo("verify_result_$modelId", 1_000) }.isSuccess }
+        // no scrolling while the run is in flight: the result appears in the row that is already on screen
+        rule.waitUntil(300_000) { exists("verify_result_$modelId") }
         screenshot("screen_models", "verified")
 
         // 4. Real inference through 127.0.0.1:11435, local-only, stream and non-stream; headers equal the ledger row.

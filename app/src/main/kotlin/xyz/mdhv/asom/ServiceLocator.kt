@@ -76,6 +76,9 @@ object ServiceLocator {
             CoroutineExceptionHandler { _, t -> Log.w(TAG, "background task failed: ${t.javaClass.name}") },
     )
 
+    /** Load-and-verify runs, outliving the Models list rows that start them (Dispatchers.Default: CPU-bound). */
+    val verifyRuns by lazy { xyz.mdhv.asom.models.VerifyRuns(CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)) }
+
     /** Set when a ledger row could not be written — surfaced in the Status tab. */
     val ledgerDegraded = MutableStateFlow(false)
 
