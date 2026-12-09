@@ -15,6 +15,8 @@ enum class UiErrorCode(val message: String) {
     ALL_PROVIDERS_COOLING("all your paired devices are unavailable"),
     LOCAL_ENGINE_ABSENT("this device has no local engine"),
     UNSUPPORTED_BY_DRIVER("this build cannot do that yet"),
+    CONTEXT_OVERFLOW("the request is longer than this model can read"),
+    MODEL_OOM("this device ran out of memory for that model"),
     LEDGER_UNAVAILABLE("the ledger cannot be written, so nothing was sent"),
     MESH_STREAM_INTERRUPTED("the paired device stopped in the middle of the answer"),
     INTERRUPTED_BY_SUSPEND("the app was paused, so the answer was cut");

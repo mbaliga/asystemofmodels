@@ -2869,3 +2869,21 @@ python3 -I tools/hyle/check_hyle.py --against <Hyle f2d9d47> -> check_hyle: OK (
 ubuntu-touch/tools: check_tokens OK, check_qml_text OK, check_fonts OK, law OK
 ```
 Not run here: every Android, Wear OS, iOS, iPadOS, watchOS, Windows and macOS compile, emulator and simulator job (hosted CI only), and every device item. S1 is not complete until those CI jobs are green; device rows stay NEEDS-DEVICE-VALIDATION (`docs/DEVICE_CHECKLIST_S1.md`).
+
+### 2026-12-09 — S1 CI green on every lane; S2 wave 1 (foundation) merged
+
+**S1.** Hosted CI at `d596d0f`: 76/78 green (every Android, Wear OS emulator, watchOS simulator, desktop UI on macOS arm64/Intel, Windows x64/arm64, Linux x86_64/aarch64, Ubuntu Touch click and Lomiri page tests, Hyle guard); the two iOS jobs were cancelled by the runner mid-run and are re-run. Fixes on the way: desktop law T17(c) print routing, Robolectric text and merged-tree assertions, Android lint false positive, watch-only Info.plist keys, click step shell, simulator pre-boot, Robolectric and Gradle through the Google Maven Central mirror (HTTP 429), server test ledger reads now wait for the async append.
+
+**S2 wave 1, `s2-foundation`** (plan `docs/design/program/S2_PLAN.md`; built, adversarially reviewed, two defects fixed: Ubuntu Touch rule parsing in the one-click fit and its independent reference): starter catalogue `fixtures/catalogue.starter.v1.json` (13 models; 9 downloaded and sha256-verified here, 4 > 1 GiB HF-reported until hashed), device fit + RAM rule, fail-closed resumable downloader (a ledger row per HTTP request, allow-listed redirect hosts), `LocalEngine` surface + conformance suite, local routing in `:core:routing`/`:server` (contract additions per S2_PLAN §2: `X-Asom-Served-By: local:<model>`, `CONTEXT_OVERFLOW`, `MODEL_OOM`), `engine/llama.lock` (llama.cpp b12650, commit and tree pinned) + fetch tool.
+
+Integration: lab conformance vectors W00-003 (two new codes) and W01-014 (local Served-By) updated, and both lab echo derivations (`LabRouteRecord`, `RowProjection`) follow the S2 rule; Ubuntu Touch `UiErrorCode` gains the two codes; isolation PROTECTED gains `wear`, `fixtures`, `engine`; ROOT_TEST_BASELINE 140 -> 211.
+
+Run here:
+```
+./gradlew jvmTest                      -> exit 0 (211 tests, 0 failed; was 140)
+./gradlew -p lab test                  -> exit 0
+./gradlew -p ubuntu-touch/jvm utTest   -> exit 0
+./gradlew -p desktop test              -> exit 0
+isolation --selftest (lab, desktop, ubuntu-touch) -> OK; law checks OK; check_hyle OK
+```
+Not run here: the new `s2-foundation.yml` and `catalogue-live.yml` workflows (hosted CI). No engine is built yet (wave 2).

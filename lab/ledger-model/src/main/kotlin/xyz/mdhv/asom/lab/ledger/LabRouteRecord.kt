@@ -114,7 +114,9 @@ data class LabRouteRecord(
      * v1 path `reach` equals v1's egress, so W01 passes unchanged through this projection.
      */
     fun toEchoHeaders(): Map<String, String> = buildMap {
-        if (servedProvider != null && servedModel != null) put(AsomHeaders.SERVED_BY, "$servedProvider/$servedModel")
+        // S2 contract addition 2: a local serve echoes `local:<model>` (core RouteRecord.toEchoHeaders)
+        if (egress.wire == "local" && servedModel != null) put(AsomHeaders.SERVED_BY, "local:$servedModel")
+        else if (servedProvider != null && servedModel != null) put(AsomHeaders.SERVED_BY, "$servedProvider/$servedModel")
         val egressForHeader = if (terminal == true) (reach ?: egress) else egress
         put(AsomHeaders.EGRESS, egressForHeader.wire)
         if (costEst != null && costBasis != "none") {

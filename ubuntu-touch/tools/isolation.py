@@ -31,6 +31,8 @@ import tempfile
 PROTECTED = [
     "core", "server", "app", "vault", "pairing", "storage", "ledger", "client", "client-cloud", "sample-client",
     "gradle", "settings.gradle.kts", "build.gradle.kts", "gradle.properties", ".github/workflows/ci.yml",
+    # S1/S2 (owner directive 2026-12-08): the Wear OS module, the shipped fixtures and the engine lock and build
+    "wear", "fixtures", "engine",
 ]
 
 

@@ -127,13 +127,13 @@
   },
   {
     "path": "wire/W00-constants.json",
-    "sha256": "28fc0d9e21feae33ae5a61f4bd6a4c5327440ade0bae6983e051838237da6a02",
+    "sha256": "9012209833cbfc45992bd86bf1c499a3811ed08300dfce58d4c1e864aba3b0be",
     "family": "W00",
     "status": "normative"
   },
   {
     "path": "wire/W01-echo-headers.json",
-    "sha256": "3153a3049cdf14fec0c99ebd76b4042bdf72577fc80ba200c3f766ab880e9ed6",
+    "sha256": "a9526fdf89400f1066d2a59f2e226328b4abf25364adf951947106deaea81818",
     "family": "W01",
     "status": "normative"
   },

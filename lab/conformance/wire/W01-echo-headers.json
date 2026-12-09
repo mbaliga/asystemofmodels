@@ -281,7 +281,7 @@
       "origin": "hand",
       "status": "normative",
       "oracle": "self",
-      "description": "model known, provider null: no Served-By",
+      "description": "model known, provider null, egress local: Served-By is local:<servedModel> (S2 contract addition 2)",
       "input": {
         "servedProvider": null,
         "servedModel": "llama-3.3-70b",
@@ -291,6 +291,7 @@
       },
       "expect": {
         "ok": {
+          "X-Asom-Served-By": "local:llama-3.3-70b",
           "X-Asom-Egress": "local"
         }
       }

@@ -17,7 +17,9 @@ object RowProjection {
         val out = LinkedHashMap<String, String>()
         val provider = text("servedProvider")
         val model = text("servedModel")
-        if (provider != null && model != null) out[AsomHeaders.SERVED_BY] = "$provider/$model"
+        // S2 contract addition 2: a local serve echoes `local:<model>` (core RouteRecord.toEchoHeaders)
+        if (text("egress") == "local" && model != null) out[AsomHeaders.SERVED_BY] = "local:$model"
+        else if (provider != null && model != null) out[AsomHeaders.SERVED_BY] = "$provider/$model"
         val terminal = (row["terminal"] as? JBool)?.value == true
         out[AsomHeaders.EGRESS] = if (terminal && text("reach") != null) text("reach")!! else text("egress")!!
         val cost = text("costEst")

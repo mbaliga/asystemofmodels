@@ -111,6 +111,16 @@
             "name": "UNSUPPORTED_BY_DRIVER",
             "http": 501,
             "type": "invalid_request_error"
+          },
+          {
+            "name": "CONTEXT_OVERFLOW",
+            "http": 400,
+            "type": "invalid_request_error"
+          },
+          {
+            "name": "MODEL_OOM",
+            "http": 503,
+            "type": "server_error"
           }
         ]
       }
