@@ -135,6 +135,19 @@ class AsomServerIntegrationTest {
     }
 
     /** A row can land after the client has read the response (streams, and on a slow runner any request), so every read waits (bounded) for the expected count. */
+    /** The ledger size once no late row from an earlier request is still landing (stable for 200 ms, at most 3 s). */
+    private fun settledSize(): Int {
+        val deadline = System.currentTimeMillis() + 3_000
+        var size = ledger.all().size
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(200)
+            val now = ledger.all().size
+            if (now == size) return size
+            size = now
+        }
+        return size
+    }
+
     private fun rowsSince(before: Int, expected: Int): List<RouteRecord> {
         val deadline = System.currentTimeMillis() + 5_000
         while (ledger.all().size - before < expected && System.currentTimeMillis() < deadline) {
@@ -198,7 +211,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `cheapest routes to the cheapest provider and echoes the §1_9 headers`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request("POST", "/v1/chat/completions", chatBody("cheapest", "route me"))
         assertEquals(200, r.statusCode())
 
@@ -247,7 +260,7 @@ class AsomServerIntegrationTest {
 
     @Test
     fun `local-only fails loudly with 501 LOCAL_ENGINE_ABSENT and egress local`() {
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request("POST", "/v1/chat/completions", chatBody("local-only"))
         assertEquals(501, r.statusCode())
         assertEquals("LOCAL_ENGINE_ABSENT", errorCode(r))
@@ -279,7 +292,7 @@ class AsomServerIntegrationTest {
 
     @Test
     fun `malformed JSON body is a 400 and still writes a ledger row`() {
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request("POST", "/v1/chat/completions", "{not json")
         assertEquals(400, r.statusCode())
         assertEquals(1, rowsSince(before, 1).size)
@@ -290,7 +303,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `streaming emits SSE chunks, commits headers first, and ledgers usage cost`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request("POST", "/v1/chat/completions", chatBody("cheapest", "stream me", stream = true))
         assertEquals(200, r.statusCode())
         assertTrue(r.headers().firstValue("Content-Type").get().startsWith("text/event-stream"))
@@ -357,7 +370,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `embeddings route cloud and ledger like chat`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request(
             "POST", "/v1/embeddings",
             """{"model":"llama-3.3-70b","input":"embed me"}""",
@@ -410,7 +423,7 @@ class AsomServerIntegrationTest {
         resetBreakers()
         try {
             fake.failWith("trainy-ai", 400)
-            val before = ledger.all().size
+            val before = settledSize()
             val r = request("POST", "/v1/chat/completions", chatBody("llama-3.3-70b"), headers = mapOf(AsomHeaders.POLICY to "cheapest"))
             assertEquals(400, r.statusCode())
             assertEquals("cloud", r.headers().firstValue(AsomHeaders.EGRESS).get())
@@ -512,7 +525,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `every routed request writes exactly one ledger row`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         request("POST", "/v1/chat/completions", chatBody("cheapest"))
         request("POST", "/v1/chat/completions", chatBody("local-only"))
         request("POST", "/v1/chat/completions", chatBody("gpt-99"))
@@ -527,7 +540,7 @@ class AsomServerIntegrationTest {
         resetBreakers()
         try {
             fake.failWith("trainy-ai", 429)
-            val before = ledger.all().size
+            val before = settledSize()
             val r = request(
                 "POST", "/v1/chat/completions", chatBody("llama-3.3-70b", "private text"),
                 headers = mapOf(AsomHeaders.POLICY to "cheapest"),
@@ -555,7 +568,7 @@ class AsomServerIntegrationTest {
         resetBreakers()
         try {
             listOf("trainy-ai", "openrouter", "groq").forEach { fake.failWith(it, 500) }
-            val before = ledger.all().size
+            val before = settledSize()
             val r = request("POST", "/v1/chat/completions", chatBody("llama-3.3-70b", "confidential"))
             assertEquals(503, r.statusCode())
             assertEquals("ALL_PROVIDERS_COOLING", errorCode(r))
@@ -587,7 +600,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `a pre-dispatch failure still ledgers egress local`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request("POST", "/v1/chat/completions", chatBody("gpt-99"))
         assertEquals(404, r.statusCode())
         assertEquals(Egress.LOCAL, rowsSince(before, 1).single().egress)
@@ -599,7 +612,7 @@ class AsomServerIntegrationTest {
         resetBreakers()
         try {
             fake.failMidStream("trainy-ai", 2)
-            val before = ledger.all().size
+            val before = settledSize()
             try {
                 request("POST", "/v1/chat/completions", chatBody("cheapest", "stream me", stream = true))
             } catch (e: Exception) {
@@ -645,7 +658,7 @@ class AsomServerIntegrationTest {
                 ): DriverOutcome = fake.embeddings(provider, apiKey, body)
             }
             driverFor = { broken }
-            val before = ledger.all().size
+            val before = settledSize()
             val r = request(
                 "POST", "/v1/chat/completions", chatBody("llama-3.3-70b"),
                 headers = mapOf(AsomHeaders.POLICY to "cheapest"),
@@ -700,7 +713,7 @@ class AsomServerIntegrationTest {
         resetBreakers()
         try {
             fake.omitStreamUsage = true
-            val before = ledger.all().size
+            val before = settledSize()
             val r = request("POST", "/v1/chat/completions", chatBody("cheapest", "stream me", stream = true))
             assertEquals(200, r.statusCode())
 
@@ -824,7 +837,7 @@ class AsomServerIntegrationTest {
     @Test
     fun `a token-array prompt fails loudly instead of egressing an empty message`() {
         resetBreakers()
-        val before = ledger.all().size
+        val before = settledSize()
         val r = request(
             "POST", "/v1/completions",
             """{"model":"llama-3.3-70b","prompt":[[1,2,3]]}""",
