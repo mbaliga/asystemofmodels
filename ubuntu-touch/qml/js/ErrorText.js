@@ -38,3 +38,24 @@ var FAILURES = {
 function failureText(reason) {
     return Object.prototype.hasOwnProperty.call(FAILURES, reason) ? FAILURES[reason] : "the node stopped for an unknown reason"
 }
+
+// S2: what the owner reads for each `download.done{result}` of asom-ut-ctl/1. Fixed words; the node's own detail may follow them.
+var DOWNLOAD_RESULTS = {
+    "ok": "downloaded and checked: the file matches its checksum",
+    "hash_mismatch": "refused: the file does not match its checksum, so it was deleted",
+    "size_mismatch": "refused: the file has the wrong size, so it was deleted",
+    "host_refused": "refused: the address is not one the consent screen listed",
+    "http_error": "stopped: the connection failed or the server said no; what arrived is kept, so you can resume",
+    "insufficient_storage": "not started: there is not enough free storage",
+    "cancelled": "stopped by you; what arrived is kept, so you can resume",
+    "ledger_unavailable": "refused: the ledger cannot be written, so nothing was fetched",
+    "consent_mismatch": "refused: what you were shown is not what the node would fetch",
+    "unknown_model": "refused: the node does not know this model",
+    "not_fit": "refused: this model does not fit this phone",
+    "busy": "not started: another download is running",
+    "interrupted": "stopped: the app was paused"
+}
+
+function downloadResultText(result) {
+    return Object.prototype.hasOwnProperty.call(DOWNLOAD_RESULTS, result) ? DOWNLOAD_RESULTS[result] : "the node reported a result this build does not know"
+}

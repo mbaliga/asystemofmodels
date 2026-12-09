@@ -45,6 +45,19 @@ function revoke(peer) { return line({ t: "revoke", peer: scrub(peer) }) }
 function ledger(since, limit) { return line({ t: "ledger", since: Math.floor(since), limit: Math.floor(limit) }) }
 function exportKind(kind) { return line({ t: "export", kind: kind }) }
 function selftest() { return line({ t: "selftest" }) }
+
+// S2: the one-click model frames. Integers only. downloadStart carries the bytes and the sha256 the consent dialog showed: the node
+// refuses the download when they are not the ones it would fetch (no network is touched before that check).
+function catalogueList() { return line({ t: "catalogue.list" }) }
+function engineStatus() { return line({ t: "engine.status" }) }
+function downloadStart(modelId, bytes, sha256) { return line({ t: "download.start", modelId: modelId, bytes: Math.floor(bytes), sha256: sha256 }) }
+function downloadCancel(modelId) { return line({ t: "download.cancel", modelId: modelId }) }
+function engineVerify(modelId) { return line({ t: "engine.verify", modelId: modelId }) }
+function generateStart(rid, modelId, prompt, maxTokens, temperaturePermille) {
+    return line({ t: "generate.start", rid: rid, modelId: modelId, messages: [{ role: "user", content: scrub(prompt) }],
+                  params: { maxTokens: Math.floor(maxTokens), temperaturePermille: Math.floor(temperaturePermille) } })
+}
+function generateCancel(rid) { return line({ t: "generate.cancel", rid: rid }) }
 function shutdown() { return line({ t: "shutdown" }) }
 
 // A node line as an object, or null when it is not a frame. The node only ever sends frames; null means the pipe is broken.

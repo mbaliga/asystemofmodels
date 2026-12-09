@@ -1,6 +1,9 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -39,6 +42,8 @@ private slots:
     void aLineOverTheCapKillsTheChild();
     void aChildThatPrintsGarbageOnStderrIsNotEchoed();
     void bundledRuntimeIsHashCheckedBeforeItRuns();
+    void engineManifestIsChecked();
+    void theEngineDirIsPassedOnlyWhenIntact();
     void displayKeeperWithoutAServiceFailsQuietly();
     void lifecycleMapping();
     void lifecycleHeartbeat();
@@ -215,6 +220,112 @@ void TstPlugin::bundledRuntimeIsHashCheckedBeforeItRuns()
         QSignalSpy failed(&p, &NodeProcess::failed);
         QVERIFY(!p.start());
         QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("runtime-missing"));
+    }
+}
+
+static QByteArray engineManifest(const QMap<QString, QByteArray> &files, const QStringList &order)
+{
+    QJsonArray fs;
+    for (auto it = files.constBegin(); it != files.constEnd(); ++it)
+        fs.append(QJsonObject{{"name", it.key()}, {"sha256", QString::fromLatin1(sha256Hex(it.value()))}});
+    QJsonArray ord;
+    for (const QString &n : order)
+        ord.append(n);
+    return QJsonDocument(QJsonObject{{"schema", "asom.engine-native/1"}, {"files", fs}, {"loadOrder", ord}}).toJson(QJsonDocument::Compact);
+}
+
+void TstPlugin::engineManifestIsChecked()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QMap<QString, QByteArray> files{{"libggml-base.so", "base"}, {"libllama.so", "llama"}, {"libasom_engine.so", "engine"}, {"libggml-cpu-x64.so", "cpu"}};
+    for (auto it = files.constBegin(); it != files.constEnd(); ++it)
+        writeFile(dir.path() + "/" + it.key(), it.value());
+    const QStringList order{"libggml-base.so", "libllama.so", "libasom_engine.so"};
+    int n = 0;
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, order), &n), QString());
+    QCOMPARE(n, 4);
+
+    // a changed library
+    writeFile(dir.path() + "/libllama.so", "llama-tampered");
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, order), nullptr), QStringLiteral("mismatch"));
+    writeFile(dir.path() + "/libllama.so", "llama");
+    // a missing library
+    QFile::remove(dir.path() + "/libggml-cpu-x64.so");
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, order), nullptr), QStringLiteral("missing"));
+    writeFile(dir.path() + "/libggml-cpu-x64.so", "cpu");
+    // a library the manifest does not list (the dynamic loader could pick it up through RUNPATH $ORIGIN)
+    writeFile(dir.path() + "/libevil.so", "evil");
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, order), nullptr), QStringLiteral("unlisted"));
+    QFile::remove(dir.path() + "/libevil.so");
+    // a symbolic link in place of a file
+    QFile::remove(dir.path() + "/libggml-base.so");
+    QVERIFY(QFile::link(dir.path() + "/libllama.so", dir.path() + "/libggml-base.so"));
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, order), nullptr), QStringLiteral("missing"));
+    QFile::remove(dir.path() + "/libggml-base.so");
+    writeFile(dir.path() + "/libggml-base.so", "base");
+
+    // a manifest that is not one
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), "not json", nullptr), QStringLiteral("bad-manifest"));
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, {"libnot-listed.so"}), nullptr), QStringLiteral("bad-manifest"));
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest({{"../libx.so", "x"}}, {"../libx.so"}), nullptr), QStringLiteral("bad-manifest"));
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest({{"a/b.so", "x"}}, {"a/b.so"}), nullptr), QStringLiteral("bad-manifest"));
+    QCOMPARE(NodeProcess::verifyEngineManifest(dir.path(), engineManifest(files, {}), nullptr), QStringLiteral("bad-manifest"));
+}
+
+void TstPlugin::theEngineDirIsPassedOnlyWhenIntact()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString base = dir.path();
+    const QString rt = base + "/lib/asom/rt";
+    const QByteArray fakeJava = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done\n";
+    writeFile(rt + "/bin/java", fakeJava, QFileDevice::ExeOwner);
+    writeFile(base + "/lib/asom/asom-ut-node.jar", "jar-bytes");
+    writeFile(base + "/lib/asom/jvm.options", "-Xmx128m\n");
+    writeFile(base + "/lib/asom/rt.sha256", sha256Hex(fakeJava) + "  ./bin/java\n");
+    writeFile(base + "/lib/asom/jar.sha256", sha256Hex("jar-bytes") + "  asom-ut-node.jar\n");
+
+    auto args = [&](NodeProcess &p, QStringList &out) {
+        QSignalSpy lines(&p, &NodeProcess::lineReceived);
+        p.setInstallDir(base);
+        QVERIFY(p.start());
+        QTRY_VERIFY2(lines.count() >= 3, "the fake java prints its arguments");
+        for (const QList<QVariant> &l : lines)
+            out << l.at(0).toString();
+        p.stop();
+    };
+    {
+        NodeProcess p;
+        QStringList a;
+        args(p, a);
+        QVERIFY2(!a.filter("asom.engine.lib.dir").size(), "no engine in the click: no property (NoopEngine)");
+        QCOMPARE(p.engineStatus(), QStringLiteral("absent"));
+    }
+    const QString eng = base + "/lib/aarch64-linux-gnu/asom-engine";
+    const QMap<QString, QByteArray> files{{"libllama.so", "llama"}, {"libasom_engine.so", "engine"}};
+    for (auto it = files.constBegin(); it != files.constEnd(); ++it)
+        writeFile(eng + "/" + it.key(), it.value());
+    writeFile(eng + "/native-manifest.json", engineManifest(files, {"libllama.so", "libasom_engine.so"}));
+    QCOMPARE(NodeProcess::findEngineDir(base), eng);
+    {
+        NodeProcess p;
+        QStringList a;
+        args(p, a);
+        QVERIFY2(a.contains("-Dasom.engine.lib.dir=" + eng), qPrintable(a.join(" ")));
+        QVERIFY2(a.indexOf("-Dasom.engine.lib.dir=" + eng) < a.indexOf("-jar"), "the property goes before -jar");
+        QCOMPARE(p.engineStatus(), QStringLiteral("verified"));
+    }
+    writeFile(eng + "/libllama.so", "llama-tampered");
+    {
+        NodeProcess p;
+        QSignalSpy failed(&p, &NodeProcess::failed);
+        QStringList a;
+        args(p, a);
+        QVERIFY2(a.filter("asom.engine.lib.dir").isEmpty(), "a changed library is never offered to the node");
+        QVERIFY2(a.contains("-jar"), "the node still starts, without an engine");
+        QCOMPARE(p.engineStatus(), QStringLiteral("refused:mismatch"));
+        QCOMPARE(failed.count(), 0);
     }
 }
 

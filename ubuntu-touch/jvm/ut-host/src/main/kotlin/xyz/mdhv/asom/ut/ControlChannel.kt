@@ -62,6 +62,17 @@ sealed interface UiFrame {
     data class Export(val kind: ExportKind) : UiFrame
     data object SelfTest : UiFrame
     data object Shutdown : UiFrame
+
+    // S2 (s2-ubuntu-touch): the one-click model frames. Private pipe protocol, NOT the v1 HTTP contract.
+    data object CatalogueList : UiFrame
+
+    /** [bytes] and [sha256] are what the owner saw in the consent dialog; the node refuses the download when they differ from its pinned entry. */
+    data class DownloadStart(val modelId: String, val bytes: Long, val sha256: String) : UiFrame
+    data class DownloadCancel(val modelId: String) : UiFrame
+    data object EngineStatus : UiFrame
+    data class EngineVerify(val modelId: String) : UiFrame
+    data class GenerateStart(val rid: String, val modelId: String, val messages: List<ChatMessage>, val maxTokens: Long, val temperaturePermille: Long) : UiFrame
+    data class GenerateCancel(val rid: String) : UiFrame
 }
 
 /** Node to UI. A closed set. */
@@ -76,6 +87,36 @@ sealed interface NodeFrame {
     data class Rows(val rows: List<JObject>) : NodeFrame
     data class ExportReady(val bytes: Long, val sha256: String) : NodeFrame
     data class SelfTestResult(val result: JObject) : NodeFrame
+
+    // S2 (s2-ubuntu-touch): answers to the model frames.
+    data class Catalogue(val profile: JObject, val models: List<JObject>) : NodeFrame
+    data class DownloadProgress(val modelId: String, val bytes: Long, val total: Long) : NodeFrame
+    data class DownloadDone(val modelId: String, val result: String, val detail: String) : NodeFrame
+    data class EngineStatusReport(val status: JObject) : NodeFrame
+    data class EngineVerified(val modelId: String, val ok: Boolean, val checks: List<JObject>, val tokPerSecX10: Long?, val reason: String) : NodeFrame
+    data class GenerateToken(val rid: String, val delta: String) : NodeFrame
+    data class GenerateEnd(val rid: String, val record: JObject, val promptTokens: Long, val completionTokens: Long, val tokPerSecX10: Long, val finish: String) : NodeFrame
+}
+
+/** The closed vocabulary of `download.done{result}`. */
+object DownloadResults {
+    const val OK = "ok"
+    const val HASH_MISMATCH = "hash_mismatch"
+    const val SIZE_MISMATCH = "size_mismatch"
+    const val HOST_REFUSED = "host_refused"
+    const val HTTP_ERROR = "http_error"
+    const val INSUFFICIENT_STORAGE = "insufficient_storage"
+    const val CANCELLED = "cancelled"
+    const val LEDGER_UNAVAILABLE = "ledger_unavailable"
+    const val CONSENT_MISMATCH = "consent_mismatch"
+    const val UNKNOWN_MODEL = "unknown_model"
+    const val NOT_FIT = "not_fit"
+    const val BUSY = "busy"
+    const val INTERRUPTED = "interrupted"
+    val ALL = setOf(
+        OK, HASH_MISMATCH, SIZE_MISMATCH, HOST_REFUSED, HTTP_ERROR, INSUFFICIENT_STORAGE, CANCELLED, LEDGER_UNAVAILABLE,
+        CONSENT_MISMATCH, UNKNOWN_MODEL, NOT_FIT, BUSY, INTERRUPTED,
+    )
 }
 
 object NodeStates {
@@ -169,9 +210,30 @@ object FrameCodec {
             }
             "selftest" -> Fields(o, setOf("t")).run { UiFrame.SelfTest }
             "shutdown" -> Fields(o, setOf("t")).run { UiFrame.Shutdown }
+            "catalogue.list" -> Fields(o, setOf("t")).run { UiFrame.CatalogueList }
+            "download.start" -> Fields(o, setOf("t", "modelId", "bytes", "sha256")).run {
+                UiFrame.DownloadStart(modelId("modelId"), int("bytes", 1, MAX_SAFE), sha("sha256"))
+            }
+            "download.cancel" -> Fields(o, setOf("t", "modelId")).run { UiFrame.DownloadCancel(modelId("modelId")) }
+            "engine.status" -> Fields(o, setOf("t")).run { UiFrame.EngineStatus }
+            "engine.verify" -> Fields(o, setOf("t", "modelId")).run { UiFrame.EngineVerify(modelId("modelId")) }
+            "generate.start" -> {
+                val f = Fields(o, setOf("t", "rid", "modelId", "messages", "params"))
+                val p = Fields(f.value("params") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD), setOf("maxTokens", "temperaturePermille"))
+                UiFrame.GenerateStart(
+                    f.rid("rid"), f.modelId("modelId"), f.messages("messages"),
+                    p.int("maxTokens", 1, MAX_GEN_TOKENS), p.int("temperaturePermille", 0, MAX_TEMPERATURE_PERMILLE),
+                )
+            }
+            "generate.cancel" -> Fields(o, setOf("t", "rid")).run { UiFrame.GenerateCancel(rid("rid")) }
             else -> throw BadFrameException(BadFrame.UNKNOWN_TYPE)
         }
     }
+
+    private const val MAX_GEN_TOKENS = 2048L
+    private const val MAX_TEMPERATURE_PERMILLE = 2000L
+    private val MODEL_ID = Regex("[A-Za-z0-9._-]{1,64}")
+    private val SHA256 = Regex("[0-9a-f]{64}")
 
     private const val MAX_SAFE = 9_007_199_254_740_991L
 
@@ -205,6 +267,19 @@ object FrameCodec {
 
         fun model(k: String): String = str(k, 1, MAX_MODEL)
 
+        /** A catalogue model id: plain characters only, so it can never be a path. */
+        fun modelId(k: String): String {
+            val s = (value(k) as? JString ?: throw BadFrameException(BadFrame.BAD_FIELD)).value
+            if (!MODEL_ID.matches(s) || s == "." || s == "..") throw BadFrameException(BadFrame.BAD_FIELD)
+            return s
+        }
+
+        fun sha(k: String): String {
+            val s = (value(k) as? JString ?: throw BadFrameException(BadFrame.BAD_FIELD)).value
+            if (!SHA256.matches(s)) throw BadFrameException(BadFrame.BAD_FIELD)
+            return s
+        }
+
         fun messages(k: String): List<ChatMessage> {
             val a = value(k) as? JArray ?: throw BadFrameException(BadFrame.BAD_FIELD)
             if (a.items.isEmpty() || a.items.size > MAX_MESSAGES) throw BadFrameException(BadFrame.BAD_FIELD)
@@ -235,6 +310,17 @@ object FrameCodec {
         is UiFrame.Export -> obj("export", "kind" to JString(f.kind.wire))
         UiFrame.SelfTest -> obj("selftest")
         UiFrame.Shutdown -> obj("shutdown")
+        UiFrame.CatalogueList -> obj("catalogue.list")
+        is UiFrame.DownloadStart -> obj("download.start", "modelId" to JString(f.modelId), "bytes" to JInt(f.bytes), "sha256" to JString(f.sha256))
+        is UiFrame.DownloadCancel -> obj("download.cancel", "modelId" to JString(f.modelId))
+        UiFrame.EngineStatus -> obj("engine.status")
+        is UiFrame.EngineVerify -> obj("engine.verify", "modelId" to JString(f.modelId))
+        is UiFrame.GenerateStart -> obj(
+            "generate.start", "rid" to JString(f.rid), "modelId" to JString(f.modelId),
+            "messages" to JArray(f.messages.map { JObject(listOf("role" to JString(it.role), "content" to JString(it.content))) }),
+            "params" to JObject(listOf("maxTokens" to JInt(f.maxTokens), "temperaturePermille" to JInt(f.temperaturePermille))),
+        )
+        is UiFrame.GenerateCancel -> obj("generate.cancel", "rid" to JString(f.rid))
     }
 
     // ---------------------------------------------------------------- node -> UI
@@ -252,6 +338,20 @@ object FrameCodec {
         is NodeFrame.Rows -> obj("rows", "rows" to JArray(f.rows))
         is NodeFrame.ExportReady -> obj("export_ready", "bytes" to JInt(f.bytes), "sha256" to JString(f.sha256))
         is NodeFrame.SelfTestResult -> obj("selftest", "result" to f.result)
+        is NodeFrame.Catalogue -> obj("catalogue", "profile" to f.profile, "models" to JArray(f.models))
+        is NodeFrame.DownloadProgress -> obj("download.progress", "modelId" to JString(f.modelId), "bytes" to JInt(f.bytes), "total" to JInt(f.total))
+        is NodeFrame.DownloadDone -> obj("download.done", "modelId" to JString(f.modelId), "result" to JString(f.result), "detail" to JString(f.detail))
+        is NodeFrame.EngineStatusReport -> obj("engine.status", "status" to f.status)
+        is NodeFrame.EngineVerified -> obj(
+            "engine.verified", "modelId" to JString(f.modelId), "ok" to JBool(f.ok), "checks" to JArray(f.checks),
+            "tokPerSecX10" to (f.tokPerSecX10?.let { JInt(it) } ?: JNull), "reason" to JString(f.reason),
+        )
+        is NodeFrame.GenerateToken -> obj("generate.token", "rid" to JString(f.rid), "delta" to JString(f.delta))
+        is NodeFrame.GenerateEnd -> obj(
+            "generate.end", "rid" to JString(f.rid), "record" to f.record,
+            "usage" to JObject(listOf("promptTokens" to JInt(f.promptTokens), "completionTokens" to JInt(f.completionTokens))),
+            "tokPerSecX10" to JInt(f.tokPerSecX10), "finish" to JString(f.finish),
+        )
     }
 
     private fun nodeFrom(o: JObject): NodeFrame {
@@ -282,6 +382,34 @@ object FrameCodec {
             "rows" -> Fields(o, setOf("t", "rows")).run { NodeFrame.Rows(objList(this, "rows")) }
             "export_ready" -> Fields(o, setOf("t", "bytes", "sha256")).run { NodeFrame.ExportReady(int("bytes", 0, MAX_SAFE), str("sha256", 64, 64)) }
             "selftest" -> Fields(o, setOf("t", "result")).run { NodeFrame.SelfTestResult(value("result") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD)) }
+            "catalogue" -> Fields(o, setOf("t", "profile", "models")).run {
+                NodeFrame.Catalogue(value("profile") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD), objList(this, "models"))
+            }
+            "download.progress" -> Fields(o, setOf("t", "modelId", "bytes", "total")).run {
+                NodeFrame.DownloadProgress(modelId("modelId"), int("bytes", 0, MAX_SAFE), int("total", 0, MAX_SAFE))
+            }
+            "download.done" -> Fields(o, setOf("t", "modelId", "result", "detail")).run {
+                val r = str("result", 1, 32)
+                if (r !in DownloadResults.ALL) throw BadFrameException(BadFrame.BAD_FIELD)
+                NodeFrame.DownloadDone(modelId("modelId"), r, str("detail", 0, 200))
+            }
+            "engine.status" -> Fields(o, setOf("t", "status")).run { NodeFrame.EngineStatusReport(value("status") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD)) }
+            "engine.verified" -> Fields(o, setOf("t", "modelId", "ok", "checks", "tokPerSecX10", "reason")).run {
+                NodeFrame.EngineVerified(
+                    modelId("modelId"), bool("ok"), objList(this, "checks"),
+                    (value("tokPerSecX10") as? JInt)?.value, str("reason", 0, 200),
+                )
+            }
+            "generate.token" -> Fields(o, setOf("t", "rid", "delta")).run {
+                NodeFrame.GenerateToken(rid("rid"), (value("delta") as? JString ?: throw BadFrameException(BadFrame.BAD_FIELD)).value)
+            }
+            "generate.end" -> Fields(o, setOf("t", "rid", "record", "usage", "tokPerSecX10", "finish")).run {
+                val u = Fields(value("usage") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD), setOf("promptTokens", "completionTokens"))
+                NodeFrame.GenerateEnd(
+                    rid("rid"), value("record") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD),
+                    u.int("promptTokens", 0, MAX_SAFE), u.int("completionTokens", 0, MAX_SAFE), int("tokPerSecX10", 0, MAX_SAFE), str("finish", 1, 16),
+                )
+            }
             else -> throw BadFrameException(BadFrame.UNKNOWN_TYPE)
         }
     }

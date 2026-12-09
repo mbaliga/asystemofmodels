@@ -12,7 +12,9 @@ behaviour is listed in `DEVICE_CHECKLIST_UT.md` as NEEDS-DEVICE-VALIDATION.
   anonymous pipe that no other program can open. There is **no network port, no local server, no address** to connect to: other
   apps on the phone cannot use asom, on purpose.
 - **Before it starts the Java program, the app checks two checksum lists** (the bundled Java runtime and the program) against the
-  files in its own install directory. If a file was changed, it does not start and the Status screen says which part.
+  files in its own install directory. If a file was changed, it does not start and the Status screen says which part. If the click
+  carries the local-model engine (S2), a third list (the engine libraries) is checked the same way; a changed library means the
+  program starts **without** the engine and the Status screen says so.
 - **When you leave the app or lock the phone,** the program stops what it is doing, closes anything it opened and writes down
   what was cut off. It never repeats a request by itself: your text has already left, and repeating it would send it a second time.
 
@@ -22,6 +24,14 @@ Nothing, by itself. asom sends nothing when it starts, sits open, or is idle: it
 crashes, or use the push service. Text leaves only when **you** press Send, and then only to a device **you** paired, never to a
 cloud service (there are no cloud keys on Ubuntu Touch). Every network event is written to the ledger on this phone, which you can read on
 the Ledger screen. UT-0 has no pairing yet, so today nothing can leave at all.
+
+**S2 (models).** The one thing that can leave the phone besides your own text is a model download, and only after you tap Download on
+the Models screen and accept its consent screen (size, licence, the sites it will contact, the checksum, free storage). It contacts only
+`huggingface.co` and the content network it redirects to (`*.hf.co`); every request is written to your ledger before the answer is read,
+and if the ledger cannot be written the download is refused. The file is checked against its checksum and deleted if it does not match.
+It runs only while the app is open, and Cancel keeps what has arrived so you can resume. The model then answers **on this phone**, in
+the same Java program that is bundled in the app: still no network port and no server, and it works in airplane mode. An answer from it
+is marked "LOCAL" and "this device" and adds one `local` row to the ledger. Details and limits: `docs/s2/UBUNTU_TOUCH.md`.
 
 What is **not** asom's: the OpenStore checks for updates on its own, with your device model and OS version; UBports system updates;
 any VPN you installed yourself. asom never installs, configures or depends on a VPN. Without one, this phone reaches only devices

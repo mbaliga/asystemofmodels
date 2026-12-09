@@ -39,6 +39,24 @@ SCRIPT = [
     borrow("r7", "fake"),
     '{"t":"lifecycle","state":"active"}',
     borrow("r8", "fake"),
+    # S2 (s2-ubuntu-touch): the model frames, with the UI active, then inactive, then active again
+    '{"t":"catalogue.list"}',
+    '{"t":"engine.status"}',
+    '{"t":"download.start","modelId":"fake-small","bytes":1,"sha256":"%s"}' % ("a" * 64),    # consent mismatch
+    '{"t":"download.start","modelId":"nope","bytes":1000,"sha256":"%s"}' % ("a" * 64),       # unknown model
+    '{"t":"generate.start","rid":"g0","modelId":"fake-small","messages":[{"role":"user","content":"hi"}],"params":{"maxTokens":8,"temperaturePermille":300}}',
+    '{"t":"download.start","modelId":"fake-small","bytes":1000,"sha256":"%s"}' % ("a" * 64),
+    '{"t":"download.start","modelId":"fake-small","bytes":1000,"sha256":"%s"}' % ("a" * 64),    # already installed
+    '{"t":"catalogue.list"}',
+    '{"t":"engine.verify","modelId":"fake-small"}',
+    '{"t":"engine.verify","modelId":"fake-big"}',
+    '{"t":"generate.start","rid":"g1","modelId":"fake-small","messages":[{"role":"user","content":"hi"}],"params":{"maxTokens":8,"temperaturePermille":300}}',
+    '{"t":"generate.cancel","rid":"g1"}',
+    '{"t":"download.cancel","modelId":"fake-small"}',
+    '{"t":"lifecycle","state":"inactive"}',
+    '{"t":"generate.start","rid":"g2","modelId":"fake-small","messages":[{"role":"user","content":"hi"}],"params":{"maxTokens":8,"temperaturePermille":300}}',
+    '{"t":"download.start","modelId":"fake-small","bytes":1000,"sha256":"%s"}' % ("a" * 64),
+    '{"t":"engine.verify","modelId":"fake-small"}',
     '{"t":"shutdown"}',
 ]
 

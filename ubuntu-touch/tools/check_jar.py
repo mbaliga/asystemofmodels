@@ -6,7 +6,9 @@
   1. `--selftest`: exactly one stdout line starting {"selftest":"ok", nothing on stderr, exit 0;
   2. `--fake-ui`  against tests/fake_node.py (tools/check_fake_nodes.py): the frames are identical;
   3. `--profile=ut`: a scripted session (hello, active, borrow with no peer, peers, ledger, shutdown) prints the expected frame types
-     and nothing else; the ledger file is created (mode 0600) under the private data directory.
+     and nothing else; the ledger file is created (mode 0600) under the private data directory;
+  4. optional (S2): `--engine-lib-dir <dir> --engine-model <id>`: `--selftest-engine <id>` (CI only; a real download and real inference
+     through the real control frames) must end with `selftest-engine: OK`. Set ASOM_KEEP_JAVA_TOOL_OPTIONS=1 to keep a proxy setting.
 
 The jar excludes the v1 server and its libraries (ubuntu-touch/jvm/ut-host/build.gradle.kts); this is what proves nothing that was
 excluded is needed. LAB when run here on an x86_64 JDK; on the arm64 runner it runs the jlinked aarch64 runtime. Standard library only."""
@@ -25,18 +27,19 @@ from expand_jvm_options import expand  # noqa: E402  the same expansion the plug
 OPTIONS = os.path.join(UT_ROOT, "runtime", "jvm.options")
 
 
-def env_for(home):
-    env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS") and not k.startswith("XDG_")}
+def env_for(home, keep_java_options=False):
+    drop = () if keep_java_options else ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
+    env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("XDG_")}
     env.update({"HOME": home, "TMPDIR": home, "XDG_CACHE_HOME": os.path.join(home, ".cache")})
     return env
 
 
-def run(java, jar, limit, args, stdin=b"", user="tester"):
+def run(java, jar, limit, args, stdin=b"", user="tester", extra_flags=(), keep_java_options=False, timeout=180):
     with tempfile.TemporaryDirectory() as home:
-        env = env_for(home)
+        env = env_for(home, keep_java_options)
         flags = expand(open(OPTIONS, encoding="utf-8").read(), env)
-        cmd = [java, f"-Duser.name={user}"] + flags + (["--limit-modules", limit] if limit else []) + ["-jar", jar] + args
-        p = subprocess.run(cmd, input=stdin, capture_output=True, env=env, timeout=180)
+        cmd = [java, f"-Duser.name={user}"] + flags + list(extra_flags) + (["--limit-modules", limit] if limit else []) + ["-jar", jar] + args
+        p = subprocess.run(cmd, input=stdin, capture_output=True, env=env, timeout=timeout)
         ledger = os.path.join(home, ".local", "share", "xyz.mdhv.asom.ut", "ledger", "ledger.jsonl")
         mode = stat.S_IMODE(os.stat(ledger).st_mode) if os.path.exists(ledger) else None
     return p.stdout.decode("utf-8"), p.stderr.decode("utf-8"), p.returncode, mode
@@ -77,6 +80,17 @@ def main(argv):
     print(r.stdout.strip())
     if r.returncode != 0:
         bad.append("check_fake_nodes.py failed")
+
+    if "--engine-lib-dir" in argv:
+        lib = argv[argv.index("--engine-lib-dir") + 1]
+        model = argv[argv.index("--engine-model") + 1] if "--engine-model" in argv else "stories15m"
+        out, err, rc, _ = run(java, jar, limit, ["--selftest-engine", model], extra_flags=[f"-Dasom.engine.lib.dir={lib}"],
+                              keep_java_options=os.environ.get("ASOM_KEEP_JAVA_TOOL_OPTIONS") == "1", timeout=3600)
+        print(out.strip())
+        ok = rc == 0 and out.strip().endswith("selftest-engine: OK")
+        print(f"--selftest-engine {model}: exit {rc}, stderr {err!r}: {'ok' if ok else 'FAILED'}")
+        if not ok:
+            bad.append(f"--selftest-engine {model}: exit {rc}, stderr {err[:300]!r}")
 
     for b in bad:
         print("VIOLATION: " + b)

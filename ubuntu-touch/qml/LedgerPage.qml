@@ -2,6 +2,7 @@ import QtQuick 2.12
 import Lomiri.Components 1.3
 import "tokens"
 import "js/Frames.js" as Frames
+import "js/Models.js" as Models
 
 // The node's own ledger rows, as the node wrote them. Export through Content Hub (UT-1) shows the exact JSON first.
 Item {
@@ -33,14 +34,28 @@ Item {
         }
         Repeater {
             model: page.model.rows
-            delegate: Label {
-                objectName: "ledgerRow"
-                textFormat: Text.PlainText
+            delegate: Column {
                 width: page.width - Tokens.spaceMd
-                wrapMode: Text.WordWrap
-                color: Tokens.text
-                font.pixelSize: Tokens.fontSmall
-                text: JSON.stringify(modelData)
+                // S2: a download hop or a local answer, in words, above the row exactly as the node wrote it
+                Label {
+                    objectName: "ledgerSummary"
+                    textFormat: Text.PlainText
+                    visible: Models.ledgerSummary(modelData) !== null
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Tokens.text
+                    font.pixelSize: Tokens.fontBody
+                    text: Models.ledgerSummary(modelData) !== null ? Models.ledgerSummary(modelData) : ""
+                }
+                Label {
+                    objectName: "ledgerRow"
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Tokens.text
+                    font.pixelSize: Tokens.fontSmall
+                    text: JSON.stringify(modelData)
+                }
             }
         }
     }

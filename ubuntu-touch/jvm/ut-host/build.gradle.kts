@@ -86,10 +86,11 @@ val utNodeJar = tasks.register<Jar>("utNodeJar") {
     from({ configurations.runtimeClasspath.get().filter { it.name.endsWith(".jar") }.map { zipTree(it) } })
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/INDEX.LIST", "module-info.class")
     // :node-core and :conformance-runner bring the whole v1 server with them (ktor, okhttp, kotlin-reflect, coroutines, logging). The
-    // host never loads any of it, and it is most of the jar, so it stays out. `--selftest`, `--fake-ui` and a `--profile=ut`
+    // host never loads any of it, and it is most of the jar, so it stays out. EXCEPT kotlinx.coroutines (S2): the llama.cpp engine and the
+    // model services run on it, so it ships. `--selftest`, `--fake-ui` and a `--profile=ut`
     // session are run from THIS jar by tools/check_jar.sh: a class it needed and could not find would fail there, not on a phone.
     exclude(
-        "io/ktor/**", "kotlin/reflect/full/**", "kotlin/reflect/jvm/**", "kotlinx/coroutines/**", "kotlinx/io/**", "okhttp3/**", "okio/**", "org/fusesource/**",
+        "io/ktor/**", "kotlin/reflect/full/**", "kotlin/reflect/jvm/**", "kotlinx/io/**", "okhttp3/**", "okio/**", "org/fusesource/**",
         "com/typesafe/**", "org/slf4j/**", "org/jline/**", "xyz/mdhv/asom/server/**", "META-INF/native/**", "META-INF/proguard/**",
     )
 }

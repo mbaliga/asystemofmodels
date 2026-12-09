@@ -65,7 +65,8 @@ TestCase {
     function test_modelsPage() {
         var p = page("ModelsPage.qml")
         compare(child(p, "pageTitle").text, "Models")
-        compare(child(p, "pageText").text, "One-click models arrive in step 2")
+        // S2: with no node behind it (this test has none) the page says so; with a node it lists the models (tst_Models.qml)
+        compare(child(p, "pageText").text, "No node is connected to this page")
         compare(child(p, "pageText").font.family, Tokens.fontFamilyFor("regular"))
         shot(p, "Models")
         p.destroy()

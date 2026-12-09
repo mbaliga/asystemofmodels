@@ -57,6 +57,22 @@ TestCase {
         compare(Frames.parseNode('{"t":5}'), null)
     }
 
+    // S2: the model frames. The JVM decoder (UTC06) is the other half of these shapes.
+    function test_theModelFramesHaveTheShapesTheNodeDecodes() {
+        compare(Frames.catalogueList(), '{"t":"catalogue.list"}')
+        compare(Frames.engineStatus(), '{"t":"engine.status"}')
+        var sha = "a".repeat(64)
+        compare(Frames.downloadStart("qwen3-0.6b", 639446688, sha), '{"t":"download.start","modelId":"qwen3-0.6b","bytes":639446688,"sha256":"' + sha + '"}')
+        compare(Frames.downloadCancel("m"), '{"t":"download.cancel","modelId":"m"}')
+        compare(Frames.engineVerify("m"), '{"t":"engine.verify","modelId":"m"}')
+        var g = JSON.parse(Frames.generateStart("g1", "m", "hi\uD800", 128.7, 700.2))
+        compare(g.t, "generate.start")
+        compare(g.messages[0].content, "hi�")
+        compare(g.params.maxTokens, 128)
+        compare(g.params.temperaturePermille, 700)
+        compare(Frames.generateCancel("g1"), '{"t":"generate.cancel","rid":"g1"}')
+    }
+
     function test_theLimitIsOneMiB() {
         compare(Frames.MAX_LINE_BYTES, 1048576)
     }

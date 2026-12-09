@@ -28,5 +28,11 @@
   "sha256": "35f3692c0bbd8e74f58981c5a4ccd2a45552a28a6568574784456f8b2ef78a94",
   "family": "UTC05",
   "status": "normative"
+ },
+ {
+  "path": "UTC06-models.json",
+  "sha256": "925b7699d73528b806eb27d831fa161912590264cb859bc0440183bc07ac010d",
+  "family": "UTC06",
+  "status": "normative"
  }
 ]

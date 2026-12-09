@@ -25,6 +25,17 @@ Item {
     property int ridCounter: 0
     property bool inflight: false
 
+    // S2: the one-click models. Everything here comes from a frame of the node: the catalogue, what fits, the downloads, the engine.
+    property var profile: null
+    property var catalogue: []
+    property var engine: ({ present: false, backend: "none", commit: "", reason: "", nCtx: 0, installed: [] })
+    // modelId -> { running, bytes, total, result, detail }
+    property var downloads: ({})
+    // modelId -> { running, ok, checks, tokPerSecX10, reason }
+    property var verifies: ({})
+    property var tryAnswer: ({ rid: "", modelId: "", text: "", record: null, error: "", done: true, tokPerSecX10: 0, completionTokens: 0 })
+    property int genCounter: 0
+
     property alias process: proc
     property alias display: keeper
     property alias lifecycle: lc
@@ -79,6 +90,104 @@ Item {
         answer = { rid: answer.rid, text: answer.text, record: answer.record, error: code === "" ? "" : ErrorText.messageFor(code), done: true }
     }
 
+    // ------------------------------------------------------------------ S2: models
+
+    function loadModels() {
+        proc.send(Frames.catalogueList())
+        proc.send(Frames.engineStatus())
+    }
+
+    function withEntry(map, id, entry) {
+        var out = {}
+        for (var k in map)
+            out[k] = map[k]
+        out[id] = entry
+        return out
+    }
+
+    // The display is held while a download, a check or a generation runs (L-UT2), and given back the moment none does.
+    function refreshHold() {
+        var busy = !tryAnswer.done
+        for (var d in downloads)
+            if (downloads[d].running)
+                busy = true
+        for (var v in verifies)
+            if (verifies[v].running)
+                busy = true
+        if (busy)
+            keeper.hold()
+        else
+            keeper.release()
+    }
+
+    // `bytes` and `sha256` are the ones the consent dialog showed; the node refuses the download if they are not the ones it would fetch.
+    function startDownload(modelId, bytes, sha256) {
+        downloads = withEntry(downloads, modelId, { running: true, bytes: 0, total: bytes, result: "", detail: "" })
+        refreshHold()
+        return proc.send(Frames.downloadStart(modelId, bytes, sha256))
+    }
+
+    function cancelDownload(modelId) {
+        proc.send(Frames.downloadCancel(modelId))
+    }
+
+    function verifyModel(modelId) {
+        verifies = withEntry(verifies, modelId, { running: true, ok: false, checks: [], tokPerSecX10: 0, reason: "" })
+        refreshHold()
+        return proc.send(Frames.engineVerify(modelId))
+    }
+
+    function generate(modelId, prompt) {
+        genCounter += 1
+        var rid = "g" + genCounter
+        tryAnswer = { rid: rid, modelId: modelId, text: "", record: null, error: "", done: false, tokPerSecX10: 0, completionTokens: 0 }
+        refreshHold()
+        if (!proc.send(Frames.generateStart(rid, modelId, prompt, 128, 700))) {
+            tryAnswer = { rid: rid, modelId: modelId, text: "", record: null, error: ErrorText.messageFor("INTERRUPTED_BY_SUSPEND"), done: true, tokPerSecX10: 0, completionTokens: 0 }
+            refreshHold()
+            return ""
+        }
+        return rid
+    }
+
+    function cancelGenerate() {
+        if (tryAnswer.done)
+            return
+        proc.send(Frames.generateCancel(tryAnswer.rid))
+        tryAnswer = { rid: tryAnswer.rid, modelId: tryAnswer.modelId, text: tryAnswer.text, record: null, error: "stopped", done: true, tokPerSecX10: 0, completionTokens: 0 }
+        refreshHold()
+    }
+
+    function handleModelFrame(f) {
+        if (f.t === "catalogue") {
+            profile = f.profile
+            catalogue = f.models
+        } else if (f.t === "engine.status") {
+            engine = f.status
+        } else if (f.t === "download.progress") {
+            downloads = withEntry(downloads, f.modelId, { running: true, bytes: f.bytes, total: f.total, result: "", detail: "" })
+        } else if (f.t === "download.done") {
+            var was = downloads[f.modelId]
+            downloads = withEntry(downloads, f.modelId, { running: false, bytes: was ? was.bytes : 0, total: was ? was.total : 0,
+                                                          result: f.result, detail: f.detail })
+            refreshHold()
+            loadModels()
+        } else if (f.t === "engine.verified") {
+            verifies = withEntry(verifies, f.modelId, { running: false, ok: f.ok, checks: f.checks, tokPerSecX10: f.tokPerSecX10 === null ? 0 : f.tokPerSecX10, reason: f.reason })
+            refreshHold()
+        } else if (f.t === "generate.token") {
+            if (f.rid === tryAnswer.rid && !tryAnswer.done)
+                tryAnswer = { rid: tryAnswer.rid, modelId: tryAnswer.modelId, text: tryAnswer.text + f.delta, record: null, error: "", done: false, tokPerSecX10: 0, completionTokens: 0 }
+        } else if (f.t === "generate.end") {
+            if (f.rid === tryAnswer.rid) {
+                tryAnswer = { rid: tryAnswer.rid, modelId: tryAnswer.modelId, text: tryAnswer.text, record: f.record, error: "", done: true,
+                              tokPerSecX10: f.tokPerSecX10, completionTokens: f.usage.completionTokens }
+                refreshHold()
+                loadModels()
+            }
+        }
+    }
+
     function handleLine(text) {
         var f = Frames.parseNode(text)
         if (f === null) {
@@ -88,10 +197,12 @@ Item {
             return
         }
         frame(f)
+        handleModelFrame(f)
         if (f.t === "hello_ack") {
             nodeTag = f.nodeTag
             keyStorage = f.keyStorage
             ready = true
+            loadModels()
         } else if (f.t === "state") {
             nodeState = f.node
             sessions = f.sessions
@@ -106,7 +217,11 @@ Item {
                 answer = { rid: answer.rid, text: answer.text, record: f.record, error: "", done: true }
             }
         } else if (f.t === "error") {
-            if (f.rid !== null && f.rid === answer.rid)
+            if (f.rid !== null && f.rid === tryAnswer.rid && !tryAnswer.done) {
+                tryAnswer = { rid: tryAnswer.rid, modelId: tryAnswer.modelId, text: tryAnswer.text, record: null, error: ErrorText.messageFor(f.code),
+                              done: true, tokPerSecX10: 0, completionTokens: 0 }
+                refreshHold()
+            } else if (f.rid !== null && f.rid === answer.rid)
                 finish(f.code)
             else
                 notice = ErrorText.messageFor(f.code)

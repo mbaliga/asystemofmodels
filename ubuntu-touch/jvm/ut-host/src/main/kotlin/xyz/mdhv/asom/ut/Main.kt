@@ -17,7 +17,7 @@ import xyz.mdhv.asom.desktop.SystemMonotonicClock
 import xyz.mdhv.asom.lab.json.JString
 
 /** How the JVM child was started. There is no default: a mode is always chosen on purpose. */
-enum class UtMode { PROFILE_UT, SELFTEST, FAKE_UI }
+enum class UtMode { PROFILE_UT, SELFTEST, FAKE_UI, SELFTEST_ENGINE }
 
 object UtArgs {
     fun parse(args: List<String>): UtMode? {
@@ -37,7 +37,12 @@ object UtArgs {
  * nothing and dials nothing.
  */
 object UtMain {
-    fun runProfile(vars: Map<String, String>, io: ChannelStreams, clock: MonotonicClock = SystemMonotonicClock): Int {
+    fun runProfile(
+        vars: Map<String, String>,
+        io: ChannelStreams,
+        clock: MonotonicClock = SystemMonotonicClock,
+        models: (UtLayout) -> ModelsPort = { UtModels.production(it) },
+    ): Int {
         val layout = try {
             UtPaths.resolve(vars).also { UtPaths.ensure(it) }
         } catch (e: HostRefusedException) {
@@ -52,6 +57,7 @@ object UtMain {
             diag = io.diag,
             openLedger = { FileLedger.open(layout.paths.ledgerDir.resolve("ledger.jsonl")) },
             selfTest = { SelfTest(vars).run() },
+            models = models(layout),
         )
         return withWatchdog(session, io.diag)
     }
@@ -92,6 +98,17 @@ object UtMain {
     private const val WATCHDOG_PERIOD_MS = 1_000L
 }
 
+/**
+ * `--selftest-engine <modelId>` is CI-only: it is the only way a CI-only catalogue entry (stories15m) is ever offered, it is parsed
+ * here and nowhere else, and no frame from the UI can reach it.
+ */
+object EngineSelfTestArgs {
+    private val ID = Regex("[A-Za-z0-9._-]{1,64}")
+
+    fun parse(args: List<String>): String? =
+        if (args.size == 2 && args[0] == "--selftest-engine" && ID.matches(args[1])) args[1] else null
+}
+
 /** An uncaught exception says one fixed line and stops: the JVM's own trace could carry a message, a path or a prompt. */
 object CrashGuard {
     const val EXIT_INTERNAL = 70
@@ -107,7 +124,8 @@ object CrashGuard {
 fun main(args: Array<String>) {
     val rawDiag = Diag(FileOutputStream(FileDescriptor.err))
     CrashGuard.install(rawDiag)
-    val mode = UtArgs.parse(args.toList())
+    val engineModel = EngineSelfTestArgs.parse(args.toList())
+    val mode = if (engineModel != null) UtMode.SELFTEST_ENGINE else UtArgs.parse(args.toList())
     if (mode == null) {
         rawDiag.emit(DiagCode.BAD_ARGUMENTS)
         exitProcess(ExitCodes.USAGE)
@@ -127,6 +145,10 @@ fun main(args: Array<String>) {
         UtMode.SELFTEST -> {
             val (out, _) = Stdio.takeOverForSelfTest()
             UtMain.runSelfTest(vars, out)
+        }
+        UtMode.SELFTEST_ENGINE -> {
+            val (out, diag) = Stdio.takeOverForSelfTest()
+            EngineSelfTest.run(vars, engineModel!!, out, diag)
         }
     }
     exitProcess(code)

@@ -34,6 +34,8 @@ BUILDERS = re.compile(r"\b(createQmlObject|createComponent|incubateObject)\b")
 ALLOWED_TYPES = frozenset(TEXT_TYPES) | frozenset((
     "Item", "Column", "Row", "Repeater", "Rectangle", "QtObject", "Loader", "Canvas", "Button", "TextField", "MainView",
     "NodeProcess", "DisplayKeeper", "LifecycleForwarder",
+    # S2 (s2-ubuntu-touch): a scrolling list of model rows. Flickable draws nothing and renders no text of its own.
+    "Flickable",
 ))
 FORBIDDEN_FORMAT = re.compile(r"\bText\.(AutoText|RichText|StyledText|MarkdownText)\b")
 TEXTFORMAT = re.compile(r"\btextFormat\b")

@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit
 import xyz.mdhv.asom.lab.json.JObject
 import xyz.mdhv.asom.lab.json.JString
 import xyz.mdhv.asom.lab.ledger.CorruptRowException
+import xyz.mdhv.asom.lab.ledger.LabRouteRecord
+import xyz.mdhv.asom.lab.ledger.LedgerWriteException
 
 /** Where node frames go. */
 fun interface FrameSink {
@@ -39,6 +41,11 @@ object NoRequester : Requester {
 interface LedgerPort {
     fun rows(since: Long, limit: Int): List<JObject>
     fun close()
+
+    /** Appends one row durably. Only the real file ledger can; a read-only port throws (fail closed). */
+    fun append(row: LabRouteRecord) {
+        throw LedgerWriteException("this ledger is read-only")
+    }
 }
 
 object ExitStatus {
@@ -67,12 +74,52 @@ class NodeSession(
     private val catalogueModels: Set<String>? = null,
     private val nodeTag: String = "none",
     private val keyStorage: String = "unknown",
+    private val models: ModelsPort = NoModels,
 ) {
     private val lock = Any()
+    @Volatile
     private var ledger: LedgerPort? = null
     private var lastState: Pair<String, Long>? = null
     private var greeted = false
     private val selfTestWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "asom-ut-selftest").apply { isDaemon = true } }
+
+    /** What the model services may do from their own threads: every call takes the session lock, and none does anything once the node stopped. */
+    private val modelsContext = object : ModelsContext {
+        override fun emit(frame: NodeFrame) {
+            try {
+                synchronized(lock) { if (!lifecycle.stopped) out.send(frame) }
+            } catch (_: IOException) {
+            }
+        }
+
+        override fun appendLedger(row: LabRouteRecord) {
+            val l = ledger ?: throw LedgerWriteException("no ledger")
+            l.append(row)
+        }
+
+        override fun ledgerLost() {
+            try {
+                synchronized(lock) { if (!lifecycle.stopped) this@NodeSession.ledgerLost() }
+            } catch (_: IOException) {
+            }
+        }
+
+        override fun workFinished(id: String) {
+            try {
+                synchronized(lock) {
+                    if (!lifecycle.stopped) {
+                        settle(lifecycle.apply(LcEvent.AttemptFinished(id)))
+                        emitState()
+                    }
+                }
+            } catch (_: IOException) {
+            }
+        }
+    }
+
+    init {
+        models.bind(modelsContext)
+    }
 
     fun run(): Int {
         try {
@@ -98,6 +145,7 @@ class NodeSession(
             while (true) {
                 when (val line = reader.next()) {
                     Line.Eof -> {
+                        stopModels()
                         awaitSelfTests()
                         return finish(ExitStatus.OK)
                     }
@@ -105,7 +153,10 @@ class NodeSession(
                     is Line.Data -> when (val d = FrameCodec.decodeUi(line.bytes)) {
                         is Decoded.Bad -> return violate(d.reason)
                         is Decoded.Ok -> {
-                            if (d.frame == UiFrame.Shutdown) awaitSelfTests()
+                            if (d.frame == UiFrame.Shutdown) {
+                                stopModels()
+                                awaitSelfTests()
+                            }
                             val exit = synchronized(lock) { handle(d.frame) }
                             if (exit != null) return if (exit == ExitStatus.OK) finish(ExitStatus.OK) else violate(BadFrame.UNKNOWN_TYPE)
                         }
@@ -132,6 +183,12 @@ class NodeSession(
         selfTestWorker.awaitTermination(SELFTEST_JOIN_MS, TimeUnit.MILLISECONDS)
     }
 
+    /** The UI is going away: stop every download and generation, and wait (outside the lock) until each has written its own row. */
+    private fun stopModels() {
+        models.cancelAll()
+        models.awaitIdle(MODELS_JOIN_MS)
+    }
+
     private fun startSelfTest() {
         selfTestWorker.execute {
             val result = selfTest()
@@ -148,6 +205,7 @@ class NodeSession(
     }
 
     private fun finish(code: Int, quiet: Boolean = false): Int {
+        stopModels()
         synchronized(lock) {
             if (!lifecycle.stopped) {
                 try {
@@ -174,6 +232,25 @@ class NodeSession(
             is UiFrame.Export -> out.send(NodeFrame.Error(null, UiErrorCode.UNSUPPORTED_BY_DRIVER))
             is UiFrame.LedgerQuery -> ledgerQuery(frame)
             UiFrame.SelfTest -> startSelfTest()
+            UiFrame.CatalogueList -> models.catalogue()
+            UiFrame.EngineStatus -> models.engineStatus()
+            is UiFrame.DownloadStart -> work(
+                "dl:${frame.modelId}",
+                refuse = { code -> out.send(NodeFrame.DownloadDone(frame.modelId, if (code == UiErrorCode.LEDGER_UNAVAILABLE) DownloadResults.LEDGER_UNAVAILABLE else DownloadResults.INTERRUPTED, code.message)) },
+                start = { models.downloadStart(frame) },
+            )
+            is UiFrame.DownloadCancel -> models.downloadCancel(frame.modelId)
+            is UiFrame.EngineVerify -> work(
+                "vf:${frame.modelId}",
+                refuse = { code -> out.send(NodeFrame.EngineVerified(frame.modelId, false, emptyList(), null, code.message)) },
+                start = { models.verify(frame.modelId) },
+            )
+            is UiFrame.GenerateStart -> work(
+                frame.rid,
+                refuse = { code -> out.send(NodeFrame.Error(frame.rid, code)) },
+                start = { models.generateStart(frame) },
+            )
+            is UiFrame.GenerateCancel -> models.generateCancel(frame.rid)
             UiFrame.Shutdown -> {
                 settle(lifecycle.apply(LcEvent.Shutdown))
                 emitState()
@@ -228,6 +305,23 @@ class NodeSession(
         if (step.refused != null) out.send(NodeFrame.Error(req.rid, step.refused)) else requester.start(req, out)
     }
 
+    /**
+     * Long work of the models screens (a download, a verify, a generation). It needs an active UI and a sound ledger, like a borrow;
+     * while it runs it is an open attempt, so a freeze cancels it and the node does not idle-close under it (L-UT1, L-UT3).
+     */
+    private fun work(id: String, refuse: (UiErrorCode) -> Unit, start: () -> Boolean) {
+        if (lifecycle.state == NodeState.LEDGER_FAIL || lifecycle.state == NodeState.STARTING) {
+            refuse(UiErrorCode.LEDGER_UNAVAILABLE)
+            return
+        }
+        val permit = lifecycle.apply(LcEvent.RequestArrived(id))
+        settle(permit)
+        permit.refused?.let { refuse(it); return }
+        val begun = lifecycle.apply(LcEvent.AttemptStarted(id))
+        begun.refused?.let { refuse(it); return }
+        if (!start()) settle(lifecycle.apply(LcEvent.AttemptFinished(id)))
+    }
+
     private fun peersScreen(frame: UiFrame.Peers) {
         if (!frame.open) {
             settle(lifecycle.apply(LcEvent.PeersClosed))
@@ -258,15 +352,22 @@ class NodeSession(
 
     private fun execute(effects: List<LcEffect>) {
         for (e in effects) when (e) {
-            LcEffect.CancelAttempts -> requester.cancelAll()
+            LcEffect.CancelAttempts -> {
+                requester.cancelAll()
+                models.cancelAll()
+            }
             is LcEffect.CloseSessions -> requester.closeSessions(e.closedBy)
-            is LcEffect.WriteInterruptedRows -> requester.writeInterruptedRows(e.attemptIds)
+            is LcEffect.WriteInterruptedRows -> {
+                requester.writeInterruptedRows(e.attemptIds)
+                models.interrupt(e.attemptIds)
+            }
             LcEffect.HoldDisplay, LcEffect.ReleaseDisplay, LcEffect.ForceLedger, LcEffect.ExitNow -> {}
         }
     }
 
     private companion object {
         const val SELFTEST_JOIN_MS = 60_000L
+        const val MODELS_JOIN_MS = 30_000L
     }
 
     private fun emitState() {

@@ -44,7 +44,7 @@ class FileLedger private constructor(
      * that cannot be done, the ledger refuses every further append.
      */
     @Synchronized
-    fun append(row: LabRouteRecord) {
+    override fun append(row: LabRouteRecord) {
         poisoned.get()?.let { throw LedgerWriteException("ledger unavailable after an earlier unrecoverable failure", it) }
         val committed = try {
             Files.size(path)

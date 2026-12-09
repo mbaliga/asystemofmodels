@@ -97,7 +97,8 @@ def main(argv):
     plugin = f"lib/{triplet}/Asom/Bridge"
     need(exists(plugin + "/qmldir"), f"{plugin}/qmldir is missing")
     need(any(n.startswith("libasom_bridge") for n in os.listdir(os.path.join(root, plugin))) if exists(plugin) else False, f"no libasom_bridge in {plugin}")
-    for q in ("Main", "NodeModel", "StatusPage", "BorrowPage", "PeersPage", "PairPage", "LedgerPage", "StatusHeader", "Glyph"):
+    for q in ("Main", "NodeModel", "StatusPage", "BorrowPage", "PeersPage", "PairPage", "LedgerPage", "StatusHeader", "Glyph",
+              "ModelsPage", "TryPage", "ConsentDialog"):
         need(exists(f"qml/{q}.qml"), f"qml/{q}.qml is missing")
     need(exists("qml/tokens/Tokens.qml") and exists("qml/tokens/qmldir"), "the token seam is missing")
     print(f"tree: plugin at {plugin}, {sum(1 for _ in os.scandir(os.path.join(root, 'qml')))} entries under qml/")
@@ -128,6 +129,23 @@ def main(argv):
             actual = sum(1 for base, _, names in os.walk(rt) for n in names if os.path.isfile(os.path.join(base, n)) and not os.path.islink(os.path.join(base, n)))
             need(listed == actual, f"rt.sha256 lists {listed} files but the runtime holds {actual}")
             print(f"runtime: {listed} files match rt.sha256; jar matches jar.sha256")
+
+    # S2: the llama.cpp engine, lib/<triplet>/asom-engine/ (optional: a click without it is a NoopEngine click; --require-engine for S2)
+    lib = os.path.join(root, "lib")
+    engine_dirs = [os.path.join(lib, t, "asom-engine") for t in sorted(os.listdir(lib)) if t != "asom"
+                   and os.path.isfile(os.path.join(lib, t, "asom-engine", "native-manifest.json"))] if os.path.isdir(lib) else []
+    if "--require-engine" in argv:
+        need(len(engine_dirs) == 1, f"expected exactly one lib/<triplet>/asom-engine with a native-manifest.json, found {engine_dirs}")
+    if len(engine_dirs) == 1:
+        sys.path.insert(0, HERE)
+        import check_engine_tree  # noqa: E402
+        problems, info = check_engine_tree.check(engine_dirs[0], "aarch64" if arch == "arm64" else None)
+        for line in info:
+            print(line.replace(root, "<click>"))
+        for p in problems:
+            need(False, "engine: " + p)
+    elif not engine_dirs:
+        print("engine: none in this tree (a NoopEngine click)")
     return finish(bad)
 
 

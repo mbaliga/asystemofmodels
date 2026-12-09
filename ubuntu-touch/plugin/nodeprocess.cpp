@@ -5,6 +5,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSet>
@@ -132,6 +135,73 @@ QString NodeProcess::verifyManifest(const QString &baseDir, const QByteArray &ma
     return QString();
 }
 
+/* native-manifest.json of engine/tools/build_native.* (schema asom.engine-native/1): {files:[{name, sha256}], loadOrder:[name]}. The same
+   rules the node applies again when it loads the libraries (NativeLoader.verify), so a directory that passes here and fails there
+   cannot happen by accident. A name is a plain file name. The loader loads in loadOrder; the plugin only checks that every entry is listed. */
+QString NodeProcess::verifyEngineManifest(const QString &engineDir, const QByteArray &manifestJson, int *fileCount)
+{
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(manifestJson, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject())
+        return QStringLiteral("bad-manifest");
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("schema")).toString() != QLatin1String("asom.engine-native/1"))
+        return QStringLiteral("bad-manifest");
+    const QJsonArray files = root.value(QStringLiteral("files")).toArray();
+    const QJsonArray order = root.value(QStringLiteral("loadOrder")).toArray();
+    if (files.isEmpty() || order.isEmpty())
+        return QStringLiteral("bad-manifest");
+    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{64}$"));
+    QSet<QString> listed;
+    for (const QJsonValue &v : files) {
+        const QJsonObject o = v.toObject();
+        const QString name = o.value(QStringLiteral("name")).toString();
+        const QString sha = o.value(QStringLiteral("sha256")).toString();
+        if (name.isEmpty() || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QStringLiteral("..")) || !hex.match(sha).hasMatch())
+            return QStringLiteral("bad-manifest");
+        listed.insert(name);
+    }
+    for (const QJsonValue &v : order) {
+        if (!listed.contains(v.toString()))
+            return QStringLiteral("bad-manifest");
+    }
+    const QDir dir(engineDir);
+    for (const QJsonValue &v : files) {
+        const QJsonObject o = v.toObject();
+        const QString path = dir.filePath(o.value(QStringLiteral("name")).toString());
+        const QFileInfo info(path);
+        if (!info.isFile() || info.isSymLink())
+            return QStringLiteral("missing");
+        bool ok = false;
+        const QString actual = QString::fromLatin1(fileSha256(path, &ok));
+        if (!ok || actual != o.value(QStringLiteral("sha256")).toString())
+            return QStringLiteral("mismatch");
+    }
+    // A library the manifest does not list could be loaded by the dynamic loader through RUNPATH $ORIGIN: refuse the directory.
+    const QStringList present = dir.entryList(QStringList{QStringLiteral("*.so"), QStringLiteral("*.so.*")}, QDir::Files | QDir::NoDotAndDotDot);
+    for (const QString &n : present) {
+        if (!listed.contains(n))
+            return QStringLiteral("unlisted");
+    }
+    if (fileCount)
+        *fileCount = files.size();
+    return QString();
+}
+
+QString NodeProcess::findEngineDir(const QString &baseDir)
+{
+    const QDir lib(QDir(baseDir).filePath(QStringLiteral("lib")));
+    const QStringList triplets = lib.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &t : triplets) {
+        if (t == QLatin1String("asom"))
+            continue;
+        const QString candidate = lib.filePath(t + QStringLiteral("/asom-engine"));
+        if (QFileInfo::exists(candidate + QStringLiteral("/native-manifest.json")))
+            return candidate;
+    }
+    return QString();
+}
+
 /* Moves every complete line out of *buffer. Returns false, and leaves *buffer unusable, when a line (complete or not yet
    complete) is longer than maxLine: the caller must then kill the child. */
 bool NodeProcess::splitLines(QByteArray *buffer, QList<QByteArray> *lines, int maxLine)
@@ -214,6 +284,25 @@ bool NodeProcess::start()
         const QStringList jvmArgs = expandOptions(options.readAll(), env);
         program = rt + QStringLiteral("/bin/java");
         args = jvmArgs;
+        // S2: the llama.cpp libraries are optional. Present and intact: the node is told where they are. Present and wrong: the node starts
+        // WITHOUT them (NoopEngine) and the UI says why. Absent: NoopEngine. The node checks every file again before it loads any.
+        QString engineStatus = QStringLiteral("absent");
+        const QString engineDir = findEngineDir(m_installDir);
+        if (!engineDir.isEmpty()) {
+            QFile manifest(engineDir + QStringLiteral("/native-manifest.json"));
+            const QByteArray bytes = manifest.open(QIODevice::ReadOnly) ? manifest.readAll() : QByteArray();
+            const QString problem = bytes.isEmpty() ? QStringLiteral("bad-manifest") : verifyEngineManifest(engineDir, bytes, nullptr);
+            if (problem.isEmpty()) {
+                engineStatus = QStringLiteral("verified");
+                args << QStringLiteral("-Dasom.engine.lib.dir=") + engineDir;
+            } else {
+                engineStatus = QStringLiteral("refused:") + problem;
+            }
+        }
+        if (engineStatus != m_engineStatus) {
+            m_engineStatus = engineStatus;
+            emit engineStatusChanged();
+        }
         args << QStringLiteral("-jar") << jar << QStringLiteral("--profile=ut");
     }
     m_buffer.clear();

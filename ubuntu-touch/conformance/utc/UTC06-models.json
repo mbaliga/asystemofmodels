@@ -1,0 +1,1513 @@
+{
+ "family": "UTC06",
+ "confVersion": "0.1.0",
+ "specRefs": [
+  "S2_PLAN section on s2-ubuntu-touch",
+  "docs/s2/UBUNTU_TOUCH.md (frames)",
+  "ubuntu-touch.md 7.3 (asom-ut-ctl/1 closed set)",
+  "core/catalogue ModelDownloader (fail-closed, ledger before body)"
+ ],
+ "vectors": [
+  {
+   "id": "UTC06-001",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "catalogue.list and engine.status touch no network and write no ledger row",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "catalogue.list"
+      }
+     },
+     {
+      "await": "catalogue"
+     },
+     {
+      "send": {
+       "t": "engine.status"
+      }
+     },
+     {
+      "await": "engine.status"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "catalogue",
+      "engine.status:false"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-002",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start with the wrong byte count is refused before any network call",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": 1,
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:consent_mismatch"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-003",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start with the wrong checksum is refused before any network call",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:consent_mismatch"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-004",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start of a model that is not in the one-click list is refused before any network call",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "no-such-model",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:unknown_model"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-005",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a model that does not fit this phone is refused even with the exact consent, before any network call",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-huge",
+       "bytes": "$HUGE_BYTES",
+       "sha256": "$HUGE_SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:not_fit"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-006",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start while the UI has not reported active is refused as interrupted, before any network call",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "active": false,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:interrupted"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-007",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the consented download: one ledger row per HTTP hop, the body only after the rows, sha256 verified",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:ok"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": "payload",
+     "ledger": [
+      "download:302",
+      "download:200"
+     ],
+     "installed": [
+      "t-small"
+     ],
+     "ledgerBeforeBody": true
+    }
+   }
+  },
+  {
+   "id": "UTC06-008",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "an installed model is not fetched again",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "preinstall": [
+     "t-small"
+    ],
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:ok"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-009",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a second download while one runs is refused as busy, and the first one still completes",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "gateBytes": 32,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.progress"
+     },
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small-b",
+       "bytes": "$BYTES",
+       "sha256": "$SHA_B"
+      }
+     },
+     {
+      "await": "download.done"
+     },
+     {
+      "gate": "bytes"
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:busy",
+      "download.done:ok"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": "payload",
+     "ledger": [
+      "download:302",
+      "download:200"
+     ]
+    }
+   }
+  },
+  {
+   "id": "UTC06-010",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a tampered download (bytes differ from the pinned checksum) is refused and deleted",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "serve": "tampered",
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:hash_mismatch"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": "payload",
+     "ledger": [
+      "download:302",
+      "download:200"
+     ],
+     "installed": [],
+     "partGone": true
+    }
+   }
+  },
+  {
+   "id": "UTC06-011",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a ledger that cannot take the first hop row aborts the transfer before any body byte, and the node stops working",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "failLedgerAt": 1,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     },
+     {
+      "await": "error"
+     },
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:ledger_unavailable",
+      "error:LEDGER_UNAVAILABLE",
+      "download.done:ledger_unavailable"
+     ],
+     "networkCalls": 1,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-012",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a ledger that cannot take the second hop row aborts before the body is read",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "failLedgerAt": 2,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     },
+     {
+      "await": "error"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:ledger_unavailable",
+      "error:LEDGER_UNAVAILABLE"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": 0,
+     "ledger": [
+      "download:302"
+     ]
+    }
+   }
+  },
+  {
+   "id": "UTC06-013",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a generation whose row cannot be written reports LEDGER_UNAVAILABLE and no end frame",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "failLedgerAt": 1,
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "error",
+      "n": 2
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:LEDGER_UNAVAILABLE",
+      "error:LEDGER_UNAVAILABLE"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [],
+     "tokens": 10
+    }
+   }
+  },
+  {
+   "id": "UTC06-014",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.cancel stops the transfer, keeps the partial file and says cancelled",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "gateBytes": 32,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.progress"
+     },
+     {
+      "send": {
+       "t": "download.cancel",
+       "modelId": "t-small"
+      }
+     },
+     {
+      "gate": "bytes"
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:cancelled"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": "partial",
+     "ledger": [
+      "download:302",
+      "download:200"
+     ],
+     "installed": [],
+     "partKept": true
+    }
+   }
+  },
+  {
+   "id": "UTC06-015",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a cancelled download resumes with a Range request and ends verified",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "gateBytes": 32,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.progress"
+     },
+     {
+      "send": {
+       "t": "download.cancel",
+       "modelId": "t-small"
+      }
+     },
+     {
+      "gate": "bytes"
+     },
+     {
+      "await": "download.done"
+     },
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:cancelled",
+      "download.done:ok"
+     ],
+     "networkCalls": 4,
+     "bodyBytesRead": "resumed",
+     "ledger": [
+      "download:302",
+      "download:200",
+      "download:302",
+      "download:206"
+     ],
+     "installed": [
+      "t-small"
+     ],
+     "rangeRequests": 1
+    }
+   }
+  },
+  {
+   "id": "UTC06-016",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.cancel by the owner stops generation after the tokens already sent, with no end and no error, and writes a 499 row",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "gateTokens": 3,
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "generate.token",
+      "n": 3
+     },
+     {
+      "send": {
+       "t": "generate.cancel",
+       "rid": "g1"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [
+      "local:499"
+     ],
+     "tokens": 3
+    }
+   }
+  },
+  {
+   "id": "UTC06-017",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the UI going inactive during a generation stops it cleanly: INTERRUPTED_BY_SUSPEND and a 499 row",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "gateTokens": 3,
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "generate.token",
+      "n": 3
+     },
+     {
+      "send": {
+       "t": "lifecycle",
+       "state": "inactive"
+      }
+     },
+     {
+      "await": "error"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:INTERRUPTED_BY_SUSPEND"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [
+      "local:499"
+     ],
+     "tokens": 3
+    }
+   }
+  },
+  {
+   "id": "UTC06-018",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the UI going inactive during a download cancels it and keeps the partial file",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "gateBytes": 32,
+    "steps": [
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-small",
+       "bytes": "$BYTES",
+       "sha256": "$SHA"
+      }
+     },
+     {
+      "await": "download.progress"
+     },
+     {
+      "send": {
+       "t": "lifecycle",
+       "state": "inactive"
+      }
+     },
+     {
+      "gate": "bytes"
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "download.done:cancelled"
+     ],
+     "networkCalls": 2,
+     "bodyBytesRead": "partial",
+     "ledger": [
+      "download:302",
+      "download:200"
+     ],
+     "partKept": true
+    }
+   }
+  },
+  {
+   "id": "UTC06-019",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "shutdown during a generation writes the row before the ledger closes",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "gateTokens": 3,
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "generate.token",
+      "n": 3
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:INTERRUPTED_BY_SUSPEND"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [
+      "local:499"
+     ],
+     "tokens": 3
+    }
+   }
+  },
+  {
+   "id": "UTC06-020",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a generation streams its tokens, ends with a record served by this device, and writes one egress-local row",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "generate.end"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "generate.end"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [
+      "local:200"
+     ],
+     "tokens": 10,
+     "provenance": "served by this device/t-small"
+    }
+   }
+  },
+  {
+   "id": "UTC06-021",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start without an engine answers LOCAL_ENGINE_ABSENT and writes no row",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "preinstall": [
+     "t-small"
+    ],
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "error"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:LOCAL_ENGINE_ABSENT"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-022",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start of a model that is not installed answers MODEL_UNKNOWN",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "error"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:MODEL_UNKNOWN"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-023",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start while the UI has not reported active answers INTERRUPTED_BY_SUSPEND and writes no row",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "active": false,
+    "steps": [
+     {
+      "send": {
+       "t": "generate.start",
+       "rid": "g1",
+       "modelId": "t-small",
+       "messages": [
+        {
+         "role": "user",
+         "content": "hi"
+        }
+       ],
+       "params": {
+        "maxTokens": 48,
+        "temperaturePermille": 300
+       }
+      }
+     },
+     {
+      "await": "error"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "error:INTERRUPTED_BY_SUSPEND"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-024",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "engine.verify of a tampered file is refused and the model stops being served",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "tamper": true,
+    "steps": [
+     {
+      "send": {
+       "t": "engine.verify",
+       "modelId": "t-small"
+      }
+     },
+     {
+      "await": "engine.verified"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "engine.verified:false"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [],
+     "verifiedJsonGone": true
+    }
+   }
+  },
+  {
+   "id": "UTC06-025",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "engine.verify of an intact file runs the conformance checks on the engine",
+   "input": {
+    "scenario": "session",
+    "engine": "fake",
+    "preinstall": [
+     "t-small"
+    ],
+    "steps": [
+     {
+      "send": {
+       "t": "engine.verify",
+       "modelId": "t-small"
+      }
+     },
+     {
+      "await": "engine.verified"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "engine.verified:true"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [],
+     "checksPass": [
+      "C1",
+      "C2",
+      "C3"
+     ]
+    }
+   }
+  },
+  {
+   "id": "UTC06-026",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "engine.verify without an engine says so",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "preinstall": [
+     "t-small"
+    ],
+    "steps": [
+     {
+      "send": {
+       "t": "engine.verify",
+       "modelId": "t-small"
+      }
+     },
+     {
+      "await": "engine.verified"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "engine.verified:false"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": []
+    }
+   }
+  },
+  {
+   "id": "UTC06-027",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start: a valid frame decodes",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "qwen3-0.6b",
+     "bytes": 639446688,
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "ok": {
+     "decoded": "download.start"
+    }
+   }
+  },
+  {
+   "id": "UTC06-028",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start: a model id that is a path is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "../etc",
+     "bytes": 639446688,
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "reject": "BAD_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-029",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start: a checksum that is not 64 lowercase hex is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "qwen3-0.6b",
+     "bytes": 639446688,
+     "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   "expect": {
+    "reject": "BAD_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-030",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start: the consent bytes are required",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "qwen3-0.6b",
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expect": {
+    "reject": "MISSING_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-031",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "download.start: an unknown member is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "qwen3-0.6b",
+     "bytes": 639446688,
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "host": "example.org"
+    }
+   },
+   "expect": {
+    "reject": "UNKNOWN_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-032",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start: a valid frame decodes",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "generate.start",
+     "rid": "g1",
+     "modelId": "qwen3-0.6b",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "params": {
+      "maxTokens": 64,
+      "temperaturePermille": 700
+     }
+    }
+   },
+   "expect": {
+    "ok": {
+     "decoded": "generate.start"
+    }
+   }
+  },
+  {
+   "id": "UTC06-033",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start: maxTokens 0 is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "generate.start",
+     "rid": "g1",
+     "modelId": "qwen3-0.6b",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "params": {
+      "maxTokens": 0,
+      "temperaturePermille": 700
+     }
+    }
+   },
+   "expect": {
+    "reject": "BAD_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-034",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start: a temperature over 2000 permille is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "generate.start",
+     "rid": "g1",
+     "modelId": "qwen3-0.6b",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "params": {
+      "maxTokens": 64,
+      "temperaturePermille": 2001
+     }
+    }
+   },
+   "expect": {
+    "reject": "BAD_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-035",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start: an unknown member of params is refused",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "generate.start",
+     "rid": "g1",
+     "modelId": "qwen3-0.6b",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "params": {
+      "maxTokens": 64,
+      "temperaturePermille": 700,
+      "seed": 1
+     }
+    }
+   },
+   "expect": {
+    "reject": "UNKNOWN_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-036",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "generate.start: params are required",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "generate.start",
+     "rid": "g1",
+     "modelId": "qwen3-0.6b",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "reject": "MISSING_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-037",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "catalogue.list takes no member",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "catalogue.list",
+     "include": "ci"
+    }
+   },
+   "expect": {
+    "reject": "UNKNOWN_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-038",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "engine.verify and download.cancel decode",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "engine.verify",
+     "modelId": "qwen3-0.6b"
+    }
+   },
+   "expect": {
+    "ok": {
+     "decoded": "engine.verify"
+    }
+   }
+  },
+  {
+   "id": "UTC06-039",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the CI-only models cannot be asked for by a frame: a download.start has no ciOnly member",
+   "input": {
+    "scenario": "decode-ui",
+    "frame": {
+     "t": "download.start",
+     "modelId": "qwen3-0.6b",
+     "bytes": 639446688,
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ciOnly": true
+    }
+   },
+   "expect": {
+    "reject": "UNKNOWN_FIELD"
+   }
+  },
+  {
+   "id": "UTC06-040",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a CI-only model (stories15m) is not offered or downloadable through the profile frames",
+   "input": {
+    "scenario": "session",
+    "engine": "none",
+    "ciModel": true,
+    "steps": [
+     {
+      "send": {
+       "t": "catalogue.list"
+      }
+     },
+     {
+      "await": "catalogue"
+     },
+     {
+      "send": {
+       "t": "download.start",
+       "modelId": "t-ci",
+       "bytes": "$CI_BYTES",
+       "sha256": "$CI_SHA"
+      }
+     },
+     {
+      "await": "download.done"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "seen": [
+      "catalogue",
+      "download.done:unknown_model"
+     ],
+     "networkCalls": 0,
+     "bodyBytesRead": 0,
+     "ledger": [],
+     "catalogueOmits": [
+      "t-ci"
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -17,6 +17,26 @@ POLICIES = {"auto", "cheapest", "fastest", "best-reasoning", "local-only"}
 PEERS = [("fake-deck", {"fake", "fake-interrupt"}, False), ("fake-cooling-peer", {"fake-cooling"}, True)]
 MAX_LINE = 1 << 20
 
+# S2 (s2-ubuntu-touch): the scripted model services; mirrors FakeModels in FakeNode.kt (check_fake_nodes.py compares the frames).
+REVISION = "0123456789abcdef0123456789abcdef01234567"
+SHA = "a" * 64
+INTERRUPTED_TEXT = "the app was paused, so the answer was cut"
+INSTALLED = []
+
+
+def model_row(model_id, size, fit, reasons, need, starter):
+    return {"id": model_id, "bytes": size, "licence": "Apache-2.0", "publisher": "fake-publisher", "revision": REVISION, "sha256": SHA,
+            "shaSource": "hashed", "hosts": ["huggingface.co", "*.hf.co"], "fitOk": fit, "fitReasons": reasons, "needRamBytes": need,
+            "starter": starter, "ciOnly": False, "state": "verified" if model_id in INSTALLED else "absent", "partialBytes": 0}
+
+
+def local_record(rid, model):
+    rec = {"ts": 3000, "requestId": rid, "requestedModel": model, "servedProvider": "local", "servedModel": model, "egress": "local",
+           "reach": "local", "servedClass": "local", "peerNode": None, "peerAlias": None, "peerPath": None, "routeReason": None,
+           "status": 200, "latencyMs": 12, "tokensIn": 3, "tokensOut": 5, "terminal": True, "meshCode": None}
+    rec["provenance"] = "served by this device/" + model
+    return rec
+
 
 def out(obj):
     sys.stdout.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -134,6 +154,62 @@ def main():
                 else:
                     out({"t": "chunk", "rid": rid, "delta": "from the fake node."})
                     out({"t": "end", "rid": rid, "record": record(rid, model)})
+        elif t == "catalogue.list":
+            out({"t": "catalogue", "profile": {"class": "phone", "os": "ubuntu-touch", "arch": "aarch64", "totalRamBytes": 6000000000,
+                                                "availableAppBytes": 3000000000, "freeStorageBytes": 20000000000},
+                 "models": [model_row("fake-small", 1000, True, [], 500000000, True),
+                            model_row("fake-big", 9000000000, False, ["needs 9400000000 bytes of RAM, limit is 4200000000 (700 permille of total)"],
+                                      9400000000, False)]})
+        elif t == "engine.status":
+            out({"t": "engine.status", "status": {"present": True, "backend": "CPU", "commit": "fake", "reason": "", "nCtx": 2048,
+                                                   "installed": list(INSTALLED)}})
+        elif t == "download.start":
+            mid = f["modelId"]
+            if not ui_active or state == "interrupted":
+                out({"t": "download.done", "modelId": mid, "result": "interrupted", "detail": INTERRUPTED_TEXT})
+            else:
+                if state == "idle":
+                    set_state("active")
+                if mid != "fake-small":
+                    out({"t": "download.done", "modelId": mid, "result": "unknown_model", "detail": "this model is not in the one-click list"})
+                elif f["bytes"] != 1000 or f["sha256"] != SHA:
+                    out({"t": "download.done", "modelId": mid, "result": "consent_mismatch",
+                         "detail": "the size or checksum shown to you is not the one this node would fetch"})
+                elif "fake-small" in INSTALLED:
+                    out({"t": "download.done", "modelId": mid, "result": "ok", "detail": "already installed; nothing was fetched"})
+                else:
+                    out({"t": "download.progress", "modelId": mid, "bytes": 500, "total": 1000})
+                    out({"t": "download.progress", "modelId": mid, "bytes": 1000, "total": 1000})
+                    INSTALLED.append("fake-small")
+                    out({"t": "download.done", "modelId": mid, "result": "ok", "detail": "verified 1000 bytes, sha256 matches"})
+        elif t == "engine.verify":
+            mid = f["modelId"]
+            if not ui_active or state == "interrupted":
+                out({"t": "engine.verified", "modelId": mid, "ok": False, "checks": [], "tokPerSecX10": None, "reason": INTERRUPTED_TEXT})
+            else:
+                if state == "idle":
+                    set_state("active")
+                if mid not in INSTALLED:
+                    out({"t": "engine.verified", "modelId": mid, "ok": False, "checks": [], "tokPerSecX10": None, "reason": "this model is not installed"})
+                else:
+                    out({"t": "engine.verified", "modelId": mid, "ok": True,
+                         "checks": [{"id": "C1", "status": "PASS", "detail": "model installed"}], "tokPerSecX10": 123, "reason": ""})
+        elif t == "generate.start":
+            rid, mid = f["rid"], f["modelId"]
+            if not ui_active or state == "interrupted":
+                out({"t": "error", "rid": rid, "code": "INTERRUPTED_BY_SUSPEND"})
+            else:
+                if state == "idle":
+                    set_state("active")
+                if mid not in INSTALLED:
+                    out({"t": "error", "rid": rid, "code": "MODEL_UNKNOWN"})
+                else:
+                    out({"t": "generate.token", "rid": rid, "delta": "Hello "})
+                    out({"t": "generate.token", "rid": rid, "delta": "from the local engine."})
+                    out({"t": "generate.end", "rid": rid, "record": local_record(rid, mid),
+                         "usage": {"promptTokens": 3, "completionTokens": 5}, "tokPerSecX10": 456, "finish": "stop"})
+        elif t in ("download.cancel", "generate.cancel"):
+            pass
         elif t in ("pair", "revoke", "export"):
             out({"t": "error", "rid": None, "code": "UNSUPPORTED_BY_DRIVER"})
         elif t == "ledger":
