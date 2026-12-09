@@ -87,7 +87,8 @@ fun ModelsScreen() {
     consentFor?.let { item ->
         ConsentSheet(item, onDismiss = { consentFor = null }) { wifiOnly ->
             consentFor = null
-            manager.download(item.entry.id, wifiOnly)
+            // download() writes the queue row through Room, which refuses the main thread (emulator crash 2026-12-09)
+            ServiceLocator.scope.launch { manager.download(item.entry.id, wifiOnly) }
         }
     }
 }
@@ -189,7 +190,7 @@ private fun ModelCard(item: OneClickItem, state: ModelDownloadEntity?, manager: 
 
             Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                 when {
-                    active -> OutlinedButton(onClick = { manager.cancel(model.id) }, modifier = Modifier.testTag("cancel_${model.id}")) { Text("Cancel") }
+                    active -> OutlinedButton(onClick = { ServiceLocator.scope.launch { manager.cancel(model.id) } }, modifier = Modifier.testTag("cancel_${model.id}")) { Text("Cancel") }
                     installed -> {
                         Button(
                             onClick = {

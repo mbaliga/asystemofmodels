@@ -6,7 +6,11 @@ import android.os.Build
 import android.os.StatFs
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import xyz.mdhv.asom.catalogue.Catalogue
 import xyz.mdhv.asom.catalogue.DeviceProfile
 import xyz.mdhv.asom.catalogue.OneClickCatalogue
@@ -34,6 +38,8 @@ import xyz.mdhv.asom.wear.models.WearPresentation
  * server and no port. Downloads go through the same `:storage` worker and fail-closed per-hop ledger as the phone.
  */
 object WearServiceLocator {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private lateinit var appContext: Context
 
     /** True only on a debug build run with `asom.ci.allowCiOnly=true` (never in release). */
@@ -126,8 +132,9 @@ object WearServiceLocator {
         }
 
         override fun states(): Flow<List<ModelDownloadEntity>> = manager.observeAll()
-        override fun download(modelId: String, wifiOnly: Boolean) = manager.download(modelId, wifiOnly)
-        override fun cancel(modelId: String) = manager.cancel(modelId)
-        override fun evict(modelId: String) { manager.evict(modelId) }
+        // Room and the file system refuse (or should not run on) the main thread: every action runs on the IO scope.
+        override fun download(modelId: String, wifiOnly: Boolean) { ioScope.launch { manager.download(modelId, wifiOnly) } }
+        override fun cancel(modelId: String) { ioScope.launch { manager.cancel(modelId) } }
+        override fun evict(modelId: String) { ioScope.launch { manager.evict(modelId) } }
     }
 }
