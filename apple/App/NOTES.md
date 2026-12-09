@@ -32,7 +32,7 @@ XcodeGen, every `xcodebuild`, every simulator, every Swift compile, the install 
   launch. Whether watchOS honours `UIAppFonts` is unverified. The About screen prints "font not loaded" per weight
   rather than falling back silently. `CTFontManager*` availability on watchOS is from memory; if it does not
   compile, drop the fallback and keep the About line.
-- **Watch app.** Independent (`WKApplication`, `WKRunsIndependentlyOfCompanionApp`), not embedded in the iPhone app.
+- **Watch app.** Watch-only (`WKApplication`, `WKWatchOnly`; the installer refuses `WKRunsIndependentlyOfCompanionApp` alongside it), not embedded in the iPhone app.
   Hosted unit tests on a watchOS simulator (`TEST_HOST` for a watch app) are unproven.
 - **XCUITest navigation** is best-effort (tab bar, sidebar row, More list) and may need adjusting after the first run.
   On iPhone the tab bar shows Status, Models, Devices, Bench and More (Ledger, About), so that no system overflow
