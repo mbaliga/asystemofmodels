@@ -59,7 +59,9 @@ def w01_expected(inp):
     sp, sm = inp.get("servedProvider"), inp.get("servedModel")
     cost, basis = inp.get("costEst"), inp["costBasis"]
     h = {}
-    if sp is not None and sm is not None:
+    if inp["egress"] == "local" and sm is not None:  # S2 contract addition 2: local serves echo local:<model>
+        h["x-asom-served-by"] = f"local:{sm}"
+    elif sp is not None and sm is not None:
         h["x-asom-served-by"] = f"{sp}/{sm}"
     h["x-asom-egress"] = inp["egress"]
     if cost is not None and basis != "none":

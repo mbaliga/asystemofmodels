@@ -18,8 +18,8 @@ def main():
     block = js_text[js_text.index("var MESSAGES"):js_text.index("var FALLBACK")]
     js = dict(re.findall(r"^\s*\"([A-Z_]+)\":\s*\"([^\"]*)\",?\s*$", block, re.M))
     bad = []
-    if len(kotlin) != 10:
-        bad.append(f"expected 10 UiErrorCode values in ErrorMapping.kt, parsed {len(kotlin)}")
+    if len(kotlin) != 12:  # 10 at v1 + CONTEXT_OVERFLOW and MODEL_OOM (S2 contract addition 5)
+        bad.append(f"expected 12 UiErrorCode values in ErrorMapping.kt, parsed {len(kotlin)}")
     for code in sorted(set(kotlin) | set(js)):
         if code not in js:
             bad.append(f"{code}: in the node, missing from ErrorText.js")
