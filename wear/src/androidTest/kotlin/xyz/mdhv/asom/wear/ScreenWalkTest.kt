@@ -6,9 +6,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,7 +63,7 @@ class ScreenWalkTest {
             rule.onNodeWithTag("screen_${dest.id}").assertExists()
             // The header is item 0 of a ScalingLazyColumn: on a small round screen with a long list it may be off-screen
             // and not composed (Models since S2), so scroll the list to it before asserting.
-            rule.onNodeWithTag("screen_${dest.id}").performScrollToNode(hasTestTag("title_${dest.id}"))
+            rule.onNodeWithTag("screen_${dest.id}").performScrollToIndex(0) // the header is item 0; its title lives only in the unmerged tree
             rule.waitForIdle()
             rule.onNodeWithTag("title_${dest.id}", useUnmergedTree = true).assertExists()
             screenshot(dest.id)
