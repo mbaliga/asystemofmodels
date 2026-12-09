@@ -112,6 +112,9 @@ final class LoopbackServer: @unchecked Sendable {
             if !send(client, body.subdata(in: offset..<end)) { return }
             offset = end
         }
+        // A killed transfer: let the client consume what was sent before the connection drops, as on a real network
+        // (Darwin's URLSession reported the early close before delivering the buffered body; CI 2026-12-09).
+        if response.closeAfter != nil { Thread.sleep(forTimeInterval: 0.5) }
     }
 
     @discardableResult

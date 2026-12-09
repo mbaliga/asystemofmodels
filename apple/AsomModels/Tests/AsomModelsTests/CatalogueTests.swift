@@ -65,7 +65,7 @@ final class CatalogueTests: XCTestCase {
     }
 
     func testRejectionReasons() throws {
-        let bad = try TestEntries.entry(url: "http://example.com/x/resolve/main/f.gguf", sha256: "zz", bytes: 0, hosts: [])
+        let bad = try TestEntries.entry(url: "http://example.com/x/resolve/main/f.gguf", sha256: "zz", bytes: 0, hosts: [], format: "safetensors")
         let reasons = OneClickCatalogue.reasonsFor(bad)
         XCTAssertTrue(reasons.contains { $0.contains("licence") })
         XCTAssertTrue(reasons.contains { $0.contains("url must be https") })

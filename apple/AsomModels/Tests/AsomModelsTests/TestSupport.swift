@@ -21,11 +21,11 @@ enum TestPaths {
 
 enum TestEntries {
     /// A ModelEntry for the downloader tests, built from JSON so the real decoder is exercised.
-    static func entry(id: String = "m1", url: String, sha256: String, bytes: Int, hosts: [String]) throws -> ModelEntry {
+    static func entry(id: String = "m1", url: String, sha256: String, bytes: Int, hosts: [String], format: String = "gguf") throws -> ModelEntry {
         let hostList = hosts.map { "\"\($0)\"" }.joined(separator: ",")
         let json = """
         {"id":"\(id)","family":"f","kind":"chat","files":[{"url":"\(url)","sha256":"\(sha256)","bytes":\(bytes),
-        "revision":"\(String(repeating: "a", count: 40))","format":"gguf","hosts":[\(hostList)]}]}
+        "revision":"\(String(repeating: "a", count: 40))","format":"\(format)","hosts":[\(hostList)]}]}
         """
         return try JSONDecoder().decode(ModelEntry.self, from: Data(json.utf8))
     }
