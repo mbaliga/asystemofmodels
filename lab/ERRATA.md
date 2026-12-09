@@ -60,6 +60,7 @@ add their own rows below, with their own ids.
 | 2026-12-09 | 8df36d63 | 6a3c6224 | S2 wave 2 (`s2-engine-jvm`): `engine/` (on the PROTECTED list since wave 1) gains the llama.cpp shim, JNI binding, Android AAR module and tools. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | 6a3c6224 | e782a40a | `engine/tools/build_native.ps1`: Windows x64 uses MSVC cl through Ninja (the hosted windows-2025 image has no VS 2022 generator). Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | e782a40a | 8ef4366a | S2 wave 3 (`s2-android-wear`): `:app`, `:wear`, `:storage` and root `settings.gradle.kts` change (one-click models, the llama.cpp AAR behind `-Pasom.engine.native=true`, Wear INTERNET). Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-09 | 8ef4366a | ba3618bb | `wear/src/androidTest` only: the S1 screen walk scrolls the ScalingLazyColumn to its header before asserting it. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
