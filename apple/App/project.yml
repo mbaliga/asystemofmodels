@@ -84,7 +84,7 @@ targets:
         # WKWatchOnly or WKCompanionAppBundleIdentifier (MIInstallerErrorDomain InvalidCompanionAppBundleIdentifier, CI
         # run 2026-12-08). The iPhone companion relation (OD-12, WatchConnectivity) replaces this key in S3.
         WKWatchOnly: true
-        WKRunsIndependentlyOfCompanionApp: true
+        # not WKRunsIndependentlyOfCompanionApp: the installer refuses an app that defines both keys (CI run 2026-12-08)
         UIAppFonts:
           - HyleGroteskClassic-Regular.ttf
           - HyleGroteskClassic-Medium.ttf

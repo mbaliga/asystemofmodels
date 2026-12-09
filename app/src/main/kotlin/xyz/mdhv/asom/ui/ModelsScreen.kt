@@ -13,9 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +38,9 @@ fun ModelsScreen() {
 
     Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S4), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3)) {
         // Walks every model directory — never on the composition thread.
-        val totalBytes by produceState(0L, states) {
-            value = withContext(Dispatchers.IO) { manager.totalBytesOnDisk() }
+        var totalBytes by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(states) {
+            totalBytes = withContext(Dispatchers.IO) { manager.totalBytesOnDisk() }
         }
         Text("Total storage: ${formatBytes(totalBytes)}", color = AsomTokens.OnSurfaceDim)
 
