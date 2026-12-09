@@ -91,14 +91,22 @@ jobs:
       - name: Test on the iPhone simulator
         run: |
           mkdir -p out
+          # boot first and wait: a cold simulator made the UI test's launch time out on a hosted runner (2026-12-09)
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b
           xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
             -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -retry-tests-on-failure -test-iterations 2 \
             -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
           grep -F '** TEST SUCCEEDED **' out/iphone.log
       - name: Test on the iPad simulator
         run: |
+          # boot first and wait: a cold simulator made the UI test's launch time out on a hosted runner (2026-12-09)
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b
           xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
             -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -retry-tests-on-failure -test-iterations 2 \
             -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
           grep -F '** TEST SUCCEEDED **' out/ipad.log
       - name: Export screenshots from the result bundles
