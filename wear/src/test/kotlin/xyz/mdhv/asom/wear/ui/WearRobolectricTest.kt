@@ -92,8 +92,10 @@ class WearRobolectricTest {
         rule.onNodeWithTag("try_open").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("try_send").performClick()
-        rule.waitUntil(5_000) { engine.calls > 0 }
-        rule.waitForIdle()
+        // the answer streams in after the first engine call: wait for the text itself, not for the call
+        rule.waitUntil(5_000) {
+            runCatching { rule.onNodeWithTag("try_text").assertTextContains("hello from the watch", substring = true) }.isSuccess
+        }
         rule.onNodeWithTag("try_text").assertTextContains("hello from the watch", substring = true)
     }
 
