@@ -20,6 +20,8 @@ dependencies {
     api(project(":core:routing"))
     api(project(":core:inference-api"))
     api(project(":server"))
+    // S2: the llama.cpp JNI engine (pure JVM). With no native library present the node wires NoopEngine.
+    api(project(":engine:jni"))
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1,38 +1,71 @@
 package xyz.mdhv.asom.desktop.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import java.io.File
 import java.io.PrintStream
-import xyz.mdhv.asom.desktop.NodeEnv
 import kotlin.system.exitProcess
 import org.jetbrains.skia.EncodedImageFormat
+import xyz.mdhv.asom.desktop.NodeEnv
 
 const val UI_VERSION = "asom-ui 0.0.0-scaffold (UNSIGNED, not for release)"
 
-/** Renders every screen offscreen into <dir>/<name>.png at 1280x800. Proves the Skiko natives load on this OS and arch. */
-fun renderScreens(dir: File, out: PrintStream, err: PrintStream): Int {
-    dir.mkdirs()
-    for (s in Screen.entries) {
-        val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) { AsomApp(initial = s) }
-        try {
-            // The first frames settle layout and font loading; render a few times and keep the last.
-            var image = scene.render(0L)
-            for (i in 1..3) image = scene.render(i * 16_000_000L)
-            val data = image.encodeToData(EncodedImageFormat.PNG) ?: run {
-                err.println("asom-ui: PNG encode failed for ${s.title}")
-                return 1
-            }
-            val png = File(dir, "${s.name.lowercase()}.png")
-            png.writeBytes(data.bytes)
-            out.println("rendered ${png.path} (${png.length()} bytes)")
-        } finally {
-            scene.close()
+/** Renders [content] offscreen to a 1280x800 PNG. The first frames settle layout and font loading; the last is kept. */
+internal fun renderPng(file: File, out: PrintStream, err: PrintStream, content: @Composable () -> Unit): Boolean {
+    val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f)) { content() }
+    try {
+        var image = scene.render(0L)
+        for (i in 1..3) image = scene.render(i * 16_000_000L)
+        val data = image.encodeToData(EncodedImageFormat.PNG) ?: run {
+            err.println("asom-ui: PNG encode failed for ${file.name}")
+            return false
         }
+        file.writeBytes(data.bytes)
+        out.println("rendered ${file.path} (${file.length()} bytes)")
+        return true
+    } finally {
+        scene.close()
+    }
+}
+
+/**
+ * Renders the six S1 screens into <dir>/<name>.png (exactly six: the S1 workflow counts them). Proves the Skiko natives load on
+ * this OS and arch. Uses throw-away services in a temp dir, so nothing of the owner's is read or written.
+ */
+fun renderScreens(dir: File, out: PrintStream, err: PrintStream, services: AppServices = AppServices.temporary()): Int {
+    dir.mkdirs()
+    for (s in Screen.S1) {
+        if (!renderPng(File(dir, "${s.name.lowercase()}.png"), out, err) { AsomApp(services, initial = s) }) return 1
     }
     return 0
+}
+
+/** S2 screens: models.png, consent.png (the consent panel open), try.png, ledger.png, status.png. */
+fun renderS2Screens(dir: File, out: PrintStream, err: PrintStream, services: AppServices): Int {
+    dir.mkdirs()
+    val consentId = services.models.items.firstOrNull { it.fit.ok }?.entry?.id
+    val shots: List<Triple<String, Screen, String?>> = listOf(
+        Triple("models", Screen.MODELS, null),
+        Triple("consent", Screen.MODELS, consentId),
+        Triple("try", Screen.TRY, null),
+        Triple("ledger", Screen.LEDGER, null),
+        Triple("status", Screen.STATUS, null),
+    )
+    for ((name, screen, consent) in shots) {
+        services.models.decline()
+        if (!renderPng(File(dir, "$name.png"), out, err) { AsomApp(services, initial = screen, initialConsent = consent) }) return 1
+    }
+    services.models.decline()
+    return 0
+}
+
+fun engineStatusLine(services: AppServices): String {
+    val w = services.wiring
+    return if (w.engine.hasLocalEngine) "engine: ${w.info.name} ${w.info.engineCommit} ${w.info.backend}"
+    else "engine: none (${ModelsController.NO_ENGINE})" + (w.unavailableReason?.let { ": $it" } ?: "")
 }
 
 fun main(args: Array<String>) {
@@ -40,15 +73,25 @@ fun main(args: Array<String>) {
     val env = NodeEnv.system()
     when {
         args.contains("--version") -> { env.out.println(UI_VERSION); return }
+        args.contains("--engine-status") -> {
+            val services = AppServices.temporary()
+            env.out.println(engineStatusLine(services))
+            services.close()
+            exitProcess(0)
+        }
         args.contains("--render-screens") -> {
             val i = args.indexOf("--render-screens")
             val dir = args.getOrNull(i + 1)
-            if (dir == null) { env.err.println("usage: asom-ui --render-screens <dir>"); exitProcess(2) }
-            exitProcess(renderScreens(File(dir), env.out, env.err))
+            if (dir == null) { env.err.println("usage: asom-ui --render-screens <dir> [--s2]"); exitProcess(2) }
+            val services = AppServices.temporary()
+            val code = if (args.contains("--s2")) renderS2Screens(File(dir), env.out, env.err, services) else renderScreens(File(dir), env.out, env.err, services)
+            services.close()
+            exitProcess(code)
         }
         args.isNotEmpty() -> { env.err.println("asom-ui: unknown argument: ${args[0]}"); exitProcess(2) }
     }
+    val services = AppServices.create(AppDirs.resolve())
     application {
-        Window(onCloseRequest = ::exitApplication, title = "asom") { AsomApp() }
+        Window(onCloseRequest = { services.close(); exitApplication() }, title = "asom") { AsomApp(services) }
     }
 }

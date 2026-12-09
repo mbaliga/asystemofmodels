@@ -1,10 +1,13 @@
 package xyz.mdhv.asom.desktop
 
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Comparator
+import xyz.mdhv.asom.catalogue.download.ModelLayout
 import xyz.mdhv.asom.contract.Egress
 import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.desktop.engine.EngineWiring
 import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
 
 /**
@@ -13,7 +16,13 @@ import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
  * not true is a FAIL, so the report cannot flatter the host. Nothing is bound and no directory outside a deleted temp
  * dir is created. Evidence label: LAB when run in CI or a container, never device evidence.
  */
-class SelfTest(private val platform: DesktopPlatform, private val env: NodeEnv, private val mode: HostMode = HostMode.FOREGROUND) {
+class SelfTest(
+    private val platform: DesktopPlatform,
+    private val env: NodeEnv,
+    private val mode: HostMode = HostMode.FOREGROUND,
+    /** S2: how the engine is detected (the real native loader by default). Tests inject a fake runtime. */
+    private val engineDetector: (ModelLayout) -> EngineWiring = { EngineWiring.detect(it) },
+) {
     private enum class Status(val tag: String) { OK("ok"), NYI("not-yet-implemented"), FAIL("FAIL") }
     private class Result(val name: String, val status: Status, val detail: String)
 
@@ -56,9 +65,9 @@ class SelfTest(private val platform: DesktopPlatform, private val env: NodeEnv, 
             if (platform.gpuContention() == null) "rule off: no attributable GPU counter (asom doctor says so)" else "present"
         }
         check("engine") {
-            val e = xyz.mdhv.asom.desktop.engine.EngineWiring()
-            require(!e.engine.hasLocalEngine)
-            "NoopEngine (hasLocalEngine=false; local-only answers 501 LOCAL_ENGINE_ABSENT)"
+            // S2: a real engine iff the native library loaded, else NoopEngine. Only paths are computed; no model is read or loaded.
+            val root = paths?.let { EngineWiring.modelsRoot(it.dataDir) } ?: File(System.getProperty("java.io.tmpdir"), "asom-selftest-models")
+            engineDetector(ModelLayout(root)).describeLine()
         }
         check("config-defaults") {
             val c = NodeConfig.parse("{}")

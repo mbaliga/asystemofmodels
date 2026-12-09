@@ -4,6 +4,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import kotlin.system.exitProcess
+import xyz.mdhv.asom.catalogue.download.ModelLayout
+import xyz.mdhv.asom.desktop.engine.EngineWiring
 
 /**
  * `asom-node`. Modes: `--mode=system|user|foreground|selftest` (aliases `--foreground`, `--self-test`); no default, so a
@@ -61,8 +63,10 @@ object NodeMain {
         if (selftest) return SelfTest(platform, env).run()
 
         val rt = try {
-            platform.paths(mode)
-            NodeRuntime(platform, mode, config)
+            val paths = platform.paths(mode)
+            // S2: the real engine iff the native library loads (in-process only; no listener), else NoopEngine.
+            val wiring = EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir)))
+            NodeRuntime(platform, mode, config, engine = wiring)
         } catch (e: HostRefusedException) {
             env.err.println("asom-node: ${e.message}")
             return ExitCodes.REFUSED

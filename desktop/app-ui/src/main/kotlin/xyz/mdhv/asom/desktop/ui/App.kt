@@ -19,10 +19,17 @@ import androidx.compose.ui.platform.testTag
 enum class Screen(val title: String) {
     STATUS("Status"),
     MODELS("Models"),
+    TRY("Try"),
     DEVICES("Devices"),
     BENCH("Bench"),
     LEDGER("Ledger"),
     ABOUT("About"),
+    ;
+
+    companion object {
+        /** The six screens of S1: `--render-screens` still writes exactly these six PNGs (the S1 workflow counts them). */
+        val S1: List<Screen> = listOf(STATUS, MODELS, DEVICES, BENCH, LEDGER, ABOUT)
+    }
 }
 
 @Composable
@@ -34,8 +41,9 @@ fun AsomTheme(content: @Composable () -> Unit) {
 
 /** NavigationRail plus the selected screen. No glyph icons: the label is the control, so nothing depends on colour or an icon font. */
 @Composable
-fun AsomApp(initial: Screen = Screen.STATUS) {
+fun AsomApp(services: AppServices, initial: Screen = Screen.STATUS, initialConsent: String? = null) {
     var current by remember { mutableStateOf(initial) }
+    remember(initialConsent) { if (initialConsent != null) services.models.requestConsent(initialConsent); initialConsent }
     AsomTheme {
         Row(Modifier.fillMaxSize()) {
             NavigationRail(containerColor = HyleSeam.surface) {
@@ -51,12 +59,13 @@ fun AsomApp(initial: Screen = Screen.STATUS) {
                 }
             }
             when (current) {
-                Screen.STATUS -> StatusScreen()
-                Screen.MODELS -> ModelsScreen()
+                Screen.STATUS -> StatusScreen(services)
+                Screen.MODELS -> ModelsScreen(services)
+                Screen.TRY -> TryScreen(services)
                 Screen.DEVICES -> DevicesScreen()
                 Screen.BENCH -> BenchScreen()
-                Screen.LEDGER -> LedgerScreen()
-                Screen.ABOUT -> AboutScreen()
+                Screen.LEDGER -> LedgerScreen(services)
+                Screen.ABOUT -> AboutScreen(services)
             }
         }
     }

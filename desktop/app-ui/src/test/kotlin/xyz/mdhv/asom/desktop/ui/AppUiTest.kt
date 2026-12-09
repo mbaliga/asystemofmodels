@@ -11,6 +11,8 @@ import org.junit.Test
 class AppUiTest {
     @get:Rule val rule = createComposeRule()
 
+    private val services = Support.noopServices(allowCiOnly = true)
+
     private fun open(s: Screen) {
         rule.onNodeWithTag("nav-${s.name}").performClick()
         rule.waitForIdle()
@@ -18,27 +20,27 @@ class AppUiTest {
     }
 
     @Test fun everyScreenIsReachableAndTitled() {
-        rule.setContent { AsomApp() }
+        rule.setContent { AsomApp(services) }
         rule.onNodeWithTag("title").assertTextEquals("Status")
         Screen.entries.forEach { open(it) }
     }
 
-    @Test fun statusShowsNoEngineAndHostFacts() {
-        rule.setContent { AsomApp() }
-        rule.onNodeWithTag("no-engine").assertTextEquals("No local engine yet")
+    @Test fun statusShowsNoEngineInANoopBuildAndHostFacts() {
+        rule.setContent { AsomApp(services) }
+        rule.onNodeWithTag("no-engine").assertTextEquals("No local engine in this build")
         rule.onNodeWithText("Architecture").assertExists()
         rule.onNodeWithText("Host module").assertExists()
+        rule.onNodeWithTag("device-class").assertExists()
     }
 
-    @Test fun placeholderScreensSayWhichStepBringsThem() {
-        rule.setContent { AsomApp() }
-        open(Screen.MODELS); rule.onNodeWithText("One-click models arrive in step 2").assertExists()
+    @Test fun benchAndLedgerPlaceholdersAndAnEmptyLedger() {
+        rule.setContent { AsomApp(services) }
         open(Screen.BENCH); rule.onNodeWithText("The benchmark arrives in step 4").assertExists()
-        open(Screen.LEDGER); rule.onNodeWithText("No network events yet").assertExists()
+        open(Screen.LEDGER); rule.onNodeWithTag("ledger-empty").assertTextEquals("No network events yet")
     }
 
     @Test fun devicesShowsTheThreeBadgesWithLabels() {
-        rule.setContent { AsomApp() }
+        rule.setContent { AsomApp(services) }
         open(Screen.DEVICES)
         rule.onNodeWithText("Pairing and the mesh arrive in step 3").assertExists()
         rule.onNodeWithText("this device").assertExists()
@@ -47,11 +49,13 @@ class AppUiTest {
         ProvenanceKind.entries.forEach { rule.onNodeWithTag("badge-${it.name}").assertExists() }
     }
 
-    @Test fun aboutShowsHyleCommitLicenceAndSpecimen() {
-        rule.setContent { AsomApp() }
+    @Test fun aboutShowsHyleCommitLicencesAndSpecimen() {
+        rule.setContent { AsomApp(services) }
         open(Screen.ABOUT)
         rule.onNodeWithText("f2d9d47").assertExists()
         rule.onNodeWithText("Hyle Grotesk Classic").assertExists()
         rule.onNodeWithTag("ofl").assertTextEquals("SIL Open Font License 1.1")
+        rule.onNodeWithTag("llama-licence").assertExists()
+        rule.onNodeWithText("llama.cpp (ggml-org), MIT licence", substring = true).assertExists()
     }
 }

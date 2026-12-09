@@ -71,6 +71,22 @@ class NodeMainTest {
     }
 
     @Test
+    fun `selftest says llama dot cpp with the commit and backend when the native library is wired`() {
+        val cap = Captured()
+        val detector = { layout: xyz.mdhv.asom.catalogue.download.ModelLayout ->
+            xyz.mdhv.asom.desktop.engine.EngineWiring.detect(
+                layout,
+                loader = { xyz.mdhv.asom.engine.LoadedNative(null, null, "backends=CPU") },
+                runtimeFactory = { l -> l(); xyz.mdhv.asom.desktop.engine.FakeRuntime() },
+            )
+        }
+        val code = SelfTest(FakePlatform(), cap.env(), engineDetector = detector).run()
+        assertEquals(ExitCodes.OK, code, cap.outText)
+        assertTrue("[ok] engine: llama.cpp 0123abc CPU+Metal" in cap.outText, cap.outText)
+        assertTrue("0 failed" in cap.outText, cap.outText)
+    }
+
+    @Test
     fun `a member declared not yet implemented that actually works is a selftest FAIL, not a pass`() {
         val lying = FakePlatform(extraNyi = listOf(NotYetImplementedFeature("keep-awake", "DL2") { /* works! */ }))
         val (code, out, _) = run("--mode=selftest", lookup = HostFinder.find(listOf(lying)))
