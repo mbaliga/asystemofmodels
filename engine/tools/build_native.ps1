@@ -7,7 +7,7 @@
 #   <repo>\engine\build\native\windows-<x86_64|aarch64>\   (every .dll + native-manifest.json)
 # and run engine/tools/check_native_layout.py (dumpbin /dependents against loadOrder). Last line: STAGE=<dir>.
 #
-#   windows x64   : Visual Studio 17 2022 generator, MSVC, profile dl (BACKEND_DL + ALL_VARIANTS).
+#   windows x64   : MSVC cl through Ninja (VS environment from vswhere), profile dl (BACKEND_DL + ALL_VARIANTS).
 #   windows arm64 : clang-cl ONLY (Ninja), profile windows-arm64 (no DL, armv8.2-a+dotprod). ERRATA ERR-ENG-1.
 #                   MSVC-on-ARM FATALs without GGML_NATIVE and the ALL_VARIANTS ARM branch FATALs on Windows.
 # STATUS: written in a container with no Windows and no PowerShell. UNVERIFIED until a hosted windows run has been seen.
@@ -82,7 +82,13 @@ if ($Profile -eq "windows-arm64") {
     $compilerNote = "clang-cl at $($clang.Source): $clangVersion"
     $cmakeArgs += @("-G", "Ninja", "-DCMAKE_BUILD_TYPE=$BuildType", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl")
 } else {
-    $cmakeArgs += @("-G", "Visual Studio 17 2022", "-A", $vsArch)
+    # MSVC through Ninja after importing whichever Visual Studio vswhere finds: the windows-2025 image no longer has a
+    # "Visual Studio 17 2022" generator instance (CI 2026-12-09), and a named VS generator would pin one VS release.
+    Import-VsEnvironment $vsArch
+    $cl = Get-Command cl -ErrorAction SilentlyContinue
+    if (-not $cl) { throw "cl.exe not found after importing the Visual Studio environment" }
+    $compilerNote = "MSVC cl at $($cl.Source)"
+    $cmakeArgs += @("-G", "Ninja", "-DCMAKE_BUILD_TYPE=$BuildType", "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl")
 }
 $cmakeArgs += $CMakeArg
 

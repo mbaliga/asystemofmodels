@@ -204,7 +204,14 @@ jobs:
       - name: Build native library (E1) with the no-network options, symbol check and library-resolution checks (unix)
         if: runner.os != 'Windows'
         shell: bash
-        run: bash engine/tools/build_native.sh
+        run: |
+          # ubuntu-24.04-arm's default gcc 13 rejects the '+sme' feature that llama.cpp's armv9.2 DL variant asks for
+          # (CI 2026-12-09); gcc 14 accepts it.
+          if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q gcc-14 g++-14
+            export CC=gcc-14 CXX=g++-14
+          fi
+          bash engine/tools/build_native.sh
 
       - name: Build native library (E1) with the no-network options, symbol check and library-resolution checks (windows)
         if: runner.os == 'Windows'
