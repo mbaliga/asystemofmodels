@@ -62,6 +62,7 @@ add their own rows below, with their own ids.
 | 2026-12-09 | e782a40a | 8ef4366a | S2 wave 3 (`s2-android-wear`): `:app`, `:wear`, `:storage` and root `settings.gradle.kts` change (one-click models, the llama.cpp AAR behind `-Pasom.engine.native=true`, Wear INTERNET). Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | 8ef4366a | ba3618bb | `wear/src/androidTest` only: the S1 screen walk scrolls the ScalingLazyColumn to its header before asserting it. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-09 | ba3618bb | 02cad977 | `app/src/androidTest` only: the S2 one-click E2E scrolls the lazy Models list to its row. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-09 | 02cad977 | 925371f2 | `wear/src/androidTest` only: the screen walk scrolls to item 0 before asserting the header. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
