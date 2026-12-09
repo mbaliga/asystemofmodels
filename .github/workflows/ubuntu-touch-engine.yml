@@ -318,8 +318,9 @@ jobs:
   click:
     name: arm64 click carries the engine, its manifest and RUNPATH (E1)
     needs: [runtime-jar, node-aarch64]
-    runs-on: ubuntu-24.04-arm
-    # The same image as the gating click job of ubuntu-touch.yml (arm64). This job runs it on a native arm64 runner.
+    # The clickable/ci-*-arm64 image is an x86_64 cross-build image (its host tools are amd64): on an arm64 runner the container
+    # exits at once (CI 2026-12-09). It runs on x86_64, as in the gating click job of ubuntu-touch.yml.
+    runs-on: ubuntu-24.04
     container:
       image: clickable/ci-ut24.04-1.x-arm64@sha256:cd92a2bb1708dd3d339b448c5c82adecf4fbee78e2f035ec4dd57fc2f40e612e
     env:
