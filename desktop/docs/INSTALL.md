@@ -17,15 +17,15 @@ What every OS has in common:
 ```
 sudo apt install ./asom-desktop_<ver>_<arch>.deb          # installs /opt/asom, /usr/bin/asom, the units (disabled), the `asom` service user
 sudo systemctl enable --now asom                            # the SYSTEM unit, User=asom, no output to the journal; lending stays OFF
-ssh -t <host> asom mesh enable                              # -t: a trust verb needs a terminal. Answer y.
-ssh -t <host> asom lan confirm                              # lists networks (ifindex:N); then:
-ssh -t <host> asom lan confirm ifindex:<N>
-ssh -t <host> asom pair show                                # prints the link and a QR; type the code shown on the other device when asked
-asom doctor                                                 # prints the nftables rule for the weak-host model and checks for it read-only
+ssh -t <host> asom --mode=system mesh enable                              # -t: a trust verb needs a terminal. Answer y.
+ssh -t <host> asom --mode=system lan confirm                              # lists networks (ifindex:N); then:
+ssh -t <host> asom --mode=system lan confirm ifindex:<N>
+ssh -t <host> asom --mode=system pair show                                # prints the link and a QR; type the code shown on the other device when asked
+asom --mode=system doctor                                   # prints the nftables rule for the weak-host model and checks for it read-only
 ```
 
-On a dedicated-user node (system unit) your login user must be in group `asom` to reach the control socket. The service user cannot be logged into. `asom doctor` NEVER applies the rule;
-apply it yourself: `asom doctor | grep -v '^IC-1\|^weak-host' | sudo nft -f -`, then `asom doctor` says `rule present`.
+Every `asom` command on a system-unit node needs `--mode=system` (the CLI defaults to the foreground node's socket under `$XDG_RUNTIME_DIR`; the system unit's is `/run/asom/ctl.sock`). On a dedicated-user node (system unit) your login user must be in group `asom` to reach the control socket. The service user cannot be logged into. `asom doctor` NEVER applies the rule;
+apply it yourself: `asom --mode=system doctor --rule-only | sudo nft -f -` (`--rule-only` prints nothing but the rule on stdout, so the pipe is the same one `c18-netns.py` runs), then `asom --mode=system doctor` says `rule present`.
 Remove: `sudo apt remove asom-desktop` (state in `/var/lib/asom` stays; `purge` does not delete your identity either, by design: delete it yourself if you mean to).
 
 ## Arch Linux with KDE (two machines)
@@ -44,7 +44,7 @@ chmod +x asom-<ver>-x86_64-UNSIGNED-not-for-release.AppImage
 ./asom-<ver>-x86_64-UNSIGNED-not-for-release.AppImage cli mesh enable
 ```
 
-The Compose app (Devices and Keys screens) is started from the desktop build (`./gradlew -p desktop :app-ui:run`); a KDE session is enough. The doctor rule, `asom doctor`, is the same as on Debian.
+The Compose app (Devices and Keys screens) is started from the desktop build (`./gradlew -p desktop :app-ui:run`); a KDE session is enough. The doctor rule is the same as on Debian, with `--mode=user` instead of `--mode=system`: `asom --mode=user doctor --rule-only | sudo nft -f -`.
 
 ## macOS on Apple silicon (the dmg or the pkg)
 

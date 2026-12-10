@@ -183,6 +183,7 @@ jobs:
         run: |
           python3 desktop/packaging/check-no-testkit.py --selftest
           python3 desktop/packaging/linux/test/check-units.py
+          python3 desktop/packaging/check-review-fixes.py
           bash desktop/packaging/linux/check-jlink-modules.sh
       - name: app image, tar.gz, deb, rpm
         run: |
@@ -415,6 +416,7 @@ jobs:
       - name: install the pkg and start the installed bundle
         run: |
           sudo installer -pkg "$(ls "$RUNNER_TEMP"/dist/*.pkg)" -target /
+          test -d /Applications/asom-node.app || { echo "the pkg did not write /Applications/asom-node.app"; exit 1; }
           bash desktop/packaging/macos/scripts/smoke-app.sh /Applications/asom-node.app "$RUNNER_TEMP/evidence-install.jsonl"
       - name: build the test-only node for macOS (never a package)
         run: ./gradlew -p desktop :packaging:macos:macplatform:testkitInstall --console=plain

@@ -52,7 +52,7 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
             env.err.println("asom: ${e.message}")
             return ExitCodes.USAGE
         }
-        if (plan === DOCTOR) return doctor()
+        if (plan === DOCTOR) return doctor(ruleOnly = "--rule-only" in w)
         if (plan === FIREWALL) return firewall(w)
         return execute(plan)
     }
@@ -241,8 +241,17 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         return ids to ((r["port"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 11436)
     }
 
-    private fun doctor(): Int {
+    private fun doctor(ruleOnly: Boolean = false): Int {
         val conf = confirmedInterfaces()
+        if (ruleOnly) {
+            // stdout carries ONLY the nftables rule (what `nft -f -` reads); every explanation goes to stderr, and without a rule nothing is printed on stdout.
+            if (conf == null || conf.first.isEmpty()) {
+                env.err.println(if (conf == null) "asom: node not running (or not reachable); no rule to print" else "asom: no confirmed network: nothing to protect yet (asom lan confirm <interface>)")
+                return ExitCodes.ERROR
+            }
+            env.out.print(WeakHost.nftRule(conf.second, conf.first))
+            return ExitCodes.OK
+        }
         if (conf == null) env.out.println("node: not running (or not reachable); showing no live state")
         else if (conf.first.isEmpty()) env.out.println("no confirmed network: nothing to protect yet (asom lan confirm <interface>)")
         else {

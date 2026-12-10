@@ -10,6 +10,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import xyz.mdhv.asom.desktop.Captured
+import xyz.mdhv.asom.desktop.ExitCodes
 import xyz.mdhv.asom.desktop.control.ControlCode
 import xyz.mdhv.asom.desktop.control.ControlCommand
 import xyz.mdhv.asom.desktop.control.ControlRequest
@@ -50,6 +51,17 @@ class MeshCliTest {
         assertTrue("rule absent" in run("doctor", nft = absent).second)
         val present = """{"nftables":[{"rule":{"family":"inet","table":"asom_mesh","chain":"input","expr":[{"match":{"op":"==","left":{"payload":{"protocol":"tcp","field":"dport"}},"right":11436}},{"drop":null}]}}]}"""
         assertTrue("rule present" in run("doctor", nft = present).second)
+    }
+
+    @Test
+    fun `doctor --rule-only prints nothing but the rule, even when the ruleset cannot be read, so it can be piped to nft -f -`() {
+        val (code, out, err) = run("doctor", "--rule-only", nft = null)
+        assertEquals(0, code)
+        assertTrue(out.lines().filter { it.isNotBlank() }.all { it.startsWith("#") || it.startsWith("table ") || it.startsWith("  ") || it.startsWith("}") }, out)
+        assertTrue("iifname != { \"eth0\" } tcp dport 11436 drop" in out && "weak-host exposure" !in out && "IC-1" !in out && "could not be read" !in out && err.isEmpty(), out + err)
+        val none = run("doctor", "--rule-only", transport = null)
+        assertEquals(ExitCodes.ERROR, none.first)
+        assertEquals("", none.second)
     }
 
     @Test

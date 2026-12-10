@@ -12,5 +12,11 @@ root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
 cp -R "$app" "$root/"
 pkg="$out/asom-desktop-$ver-macos-$(uname -m)-UNSIGNED-not-for-release.pkg"
 rm -f "$pkg"
-pkgbuild --root "$root" --identifier xyz.mdhv.asom.desktop.pkg --version "$appver" --install-location /Applications "$pkg" >/dev/null
+# the bundle must NOT be relocatable: otherwise `installer` updates any other copy with the same identifier (the CI image, a dmg copy) instead of writing /Applications/asom-node.app
+cplist="$root/../asom-components.$$.plist"; trap 'rm -rf "$root" "$cplist"' EXIT
+pkgbuild --analyze --root "$root" "$cplist" >/dev/null
+n="$(/usr/libexec/PlistBuddy -c "Print" "$cplist" | grep -c 'BundleIsRelocatable' || true)"
+[ "$n" -ge 1 ] || { echo "build-pkg: the component plist lists no bundle" >&2; exit 1; }
+i=0; while [ "$i" -lt "$n" ]; do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$cplist"; i=$((i+1)); done
+pkgbuild --root "$root" --component-plist "$cplist" --identifier xyz.mdhv.asom.desktop.pkg --version "$appver" --install-location /Applications "$pkg" >/dev/null
 echo "pkg: $pkg"

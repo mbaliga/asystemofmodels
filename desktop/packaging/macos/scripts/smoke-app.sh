@@ -26,7 +26,8 @@ line="$(grep "listeners=" "$err" | tail -1)"
 case "$line" in *listeners=none*) rec start 1 "$line" ;; *) rec start 0 "${line:-$(tail -c 200 "$err")}" ;; esac
 n="$(lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')"
 [ "$n" = 0 ] && rec no-listener 1 "0 TCP listeners while the mesh is off" || rec no-listener 0 "$n TCP listeners"
-HOME="$home" "$app/Contents/MacOS/asom" status --json >/dev/null 2>&1 </dev/null; rec status 1 "asom status ran (exit $?; with a not-yet-built control socket it answers from the local snapshot)"
+st="$(HOME="$home" "$app/Contents/MacOS/asom" status --json 2>&1 </dev/null)"; src=$?
+if [ "$src" = 0 ]; then rec status 1 "asom status --json exit 0 (with a not-yet-built control socket it answers from the local snapshot)"; else rec status 0 "asom status --json exit $src: $(printf '%s' "$st" | tail -c 160)"; fi
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 HOME="$home" "$app/Contents/MacOS/asom-node" --mode=user --interactive </dev/null >/dev/null 2>"$home/ierr.txt"; rc=$?
 [ "$rc" = 78 ] && rec interactive-needs-terminal 1 "refused with 78 without a terminal" || rec interactive-needs-terminal 0 "exit $rc: $(tail -c 160 "$home/ierr.txt")"

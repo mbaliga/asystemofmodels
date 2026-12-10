@@ -67,8 +67,18 @@ app="$work/dest/asom-node.app"
 [ -d "$app/Contents/MacOS" ] || die "jpackage did not produce asom-node.app" 1
 if [ -n "$helper" ]; then install -m 0755 "$helper" "$app/Contents/MacOS/asom-mac-helper"; fi
 plist="$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Merge $here/../resources/Info.plist.template" "$plist" || die "could not merge Info.plist.template" 1
-/usr/libexec/PlistBuddy -c "Print :NSLocalNetworkUsageDescription" "$plist" >/dev/null || die "NSLocalNetworkUsageDescription missing after the merge" 1
+# PlistBuddy `Merge` never overwrites a key that exists (jpackage already wrote LSMinimumSystemVersion and CFBundleIdentifier), so Merge adds the missing keys and the keys whose
+# values must win are then SET from the template; every key of the template is checked by VALUE afterwards.
+tmpl="$here/../resources/Info.plist.template"
+/usr/libexec/PlistBuddy -c "Merge $tmpl" "$plist" || die "could not merge Info.plist.template" 1
+for k in LSMinimumSystemVersion CFBundleIdentifier; do
+  want="$(/usr/libexec/PlistBuddy -c "Print :$k" "$tmpl")"
+  /usr/libexec/PlistBuddy -c "Set :$k $want" "$plist" || die "could not set $k" 1
+done
+for k in NSLocalNetworkUsageDescription LSUIElement LSMinimumSystemVersion CFBundleIdentifier; do
+  want="$(/usr/libexec/PlistBuddy -c "Print :$k" "$tmpl")"; got="$(/usr/libexec/PlistBuddy -c "Print :$k" "$plist" 2>/dev/null || true)"
+  [ "$got" = "$want" ] || die "Info.plist $k is '$got' after the merge, the template says '$want'" 1
+done
 if /usr/libexec/PlistBuddy -c "Print :NSBonjourServices" "$plist" >/dev/null 2>&1; then die "NSBonjourServices is present: asom uses no Bonjour" 1; fi
 mkdir -p "$app/Contents/Resources/doc"
 printf 'asom-desktop %s (macOS, UNSIGNED, ad-hoc signed, not notarised, NOT FOR RELEASE).\nD-S3-13: the S-M3 hardened launcher is not built.\n' "$ver" > "$app/Contents/Resources/doc/NOTICE.txt"

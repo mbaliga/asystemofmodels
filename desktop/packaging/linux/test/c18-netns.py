@@ -5,13 +5,16 @@
 
 Three network namespaces are joined to the node's by two veth pairs: `lan` (10.77.1.0/24, the network the owner confirms) and `other` (10.77.2.0/24, not confirmed). The REAL
 packaged node and CLI run inside the node namespace as an unprivileged user:
+  0. QUIESCENCE (with --quiesce-seconds): in the node namespace (only lo and the two veths exist; IPv6 is off there so kernel autoconf cannot be mistaken for the node) an UNFILTERED
+     tcpdump runs once with the node started and the mesh OFF, and once with the mesh enabled and a network confirmed but nothing to do. Every packet on any port counts (UDP broadcast,
+     DNS, any outbound connection); a positive control proves the capture is not blind,
   1. `asom mesh enable` and `asom lan confirm ifindex:<lan veth>` (the real tty handoff, under a pty); only the lan veth is confirmed,
   2. `asom pair show` is held open (a pairing window is a reason to listen): `ss -ltn` in the node namespace shows exactly 10.77.1.1:<port>, never a wildcard or the other veth's address,
   3. a peer on `lan` can connect; a peer on `other`, given a route to the confirmed address (10.77.1.1/32 via 10.77.2.1), CAN ALSO connect: the weak host model exposure, printed,
-  4. `asom doctor` prints the nftables rule and reports `weak-host exposure: rule absent` (read with CAP_NET_ADMIN; `unknown` without it) -- the rule is applied by THIS TEST, as the
+  4. `asom doctor --rule-only` prints the nftables rule (the documented INSTALL.md pipeline: `asom doctor --rule-only | nft -f -`) and `asom doctor`  reports `weak-host exposure: rule absent` (read with CAP_NET_ADMIN; `unknown` without it) -- the rule is applied by THIS TEST, as the
      owner would, never by asom,
   5. after the rule: `other` can no longer connect, `lan` still can, and `asom doctor` reports `rule present`.
-The node never edits a firewall; the test applies the rule printed by `asom doctor` verbatim (comment lines included).
+The node never edits a firewall; the test applies the rule through exactly `asom doctor --rule-only | nft -f -`.
 LAB evidence: VIRTUALIZED, NOT DEVICE EVIDENCE.
 """
 import argparse, json, os, platform, pty, re, select, shlex, signal, socket, subprocess, sys, tempfile, time
@@ -118,6 +121,8 @@ def main():
         for ns in NS.values():
             sh(sudo + ["ip", "netns", "add", ns])
             sh(sudo + ["ip", "netns", "exec", ns, "ip", "link", "set", "lo", "up"])
+            for k in ("all", "default"):
+                sh(sudo + ["ip", "netns", "exec", ns, "sysctl", "-q", "-w", f"net.ipv6.conf.{k}.disable_ipv6=1"], check=False)
         for (n, peer, a_ip, b_ip, nn, pn) in (("c18vl0", "c18vl1", "10.77.1.1/24", "10.77.1.2/24", "node", "lan"), ("c18vo0", "c18vo1", "10.77.2.1/24", "10.77.2.2/24", "node", "other")):
             sh(sudo + ["ip", "link", "add", n, "type", "veth", "peer", "name", peer])
             sh(sudo + ["ip", "link", "set", n, "netns", NS[nn]]); sh(sudo + ["ip", "link", "set", peer, "netns", NS[pn]])
@@ -139,6 +144,25 @@ def main():
         cli = lambda *args: sudo + ["ip", "netns", "exec", NS["node"]] + shlex.split(a.user) + ["env", f"HOME={home}", f"XDG_RUNTIME_DIR={home}", f"XDG_STATE_HOME={home}/s", f"XDG_DATA_HOME={home}/d",
                                                                                                       os.path.join(a.prefix, "bin/asom"), "--mode=foreground", *args]
 
+        def capture(label, seconds, probe_fn=None):
+            """Unfiltered tcpdump in the node namespace (any interface, any port). Returns the packet count, or -1 when tcpdump did not say."""
+            pcap = os.path.join(home, label + ".pcap")
+            cap = subprocess.Popen(sudo + ["ip", "netns", "exec", NS["node"], "tcpdump", "-i", "any", "-n", "-U", "-w", pcap], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            time.sleep(2)
+            if probe_fn:
+                probe_fn()
+            time.sleep(seconds)
+            cap.send_signal(signal.SIGINT)
+            err = cap.communicate(timeout=60)[1].decode("utf-8", "replace")
+            m = re.search(r"(\d+) packets? captured", err)
+            return int(m.group(1)) if m else -1
+
+        if a.quiesce_seconds:
+            n_off = capture("off", a.quiesce_seconds)
+            ss_off = ipns("node", "ss", "-ltnH").stdout
+            tcp_off = [l.split()[3] for l in ss_off.splitlines() if len(l.split()) > 3]
+            rec("quiescence-mesh-off", n_off == 0, f"{a.quiesce_seconds} s with the node started and the mesh OFF: unfiltered tcpdump -i any in the node namespace captured {n_off} packets (any port); TCP listeners in the namespace = {tcp_off}")
+
         def yes(*args, prompt):
             p = Pty(cli(*args), env)
             p.expect(prompt); p.write("y\n")
@@ -155,25 +179,13 @@ def main():
             # QUIESCENCE: mesh enabled, a network confirmed, nothing to do (no pairing window, no lending, no borrowing). No probe is sent during the capture.
             ss0 = ipns("node", "ss", "-ltnH").stdout
             idle_listeners = [l.split()[3] for l in ss0.splitlines() if l.split()[3].endswith(f":{port}")]
-            pcap = os.path.join(home, "idle.pcap")
-            cap = subprocess.Popen(sudo + ["ip", "netns", "exec", NS["node"], "tcpdump", "-i", "any", "-n", "-U", "-w", pcap, f"port {port}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            time.sleep(2)
-            time.sleep(a.quiesce_seconds)
-            cap.send_signal(signal.SIGINT)
-            err = cap.communicate(timeout=60)[1].decode("utf-8", "replace")
-            m = re.search(r"(\d+) packets? captured", err)
-            n = int(m.group(1)) if m else -1
-            rec("quiescence-no-packets", n == 0 and not idle_listeners, f"{a.quiesce_seconds} s idle with the mesh enabled and a network confirmed: tcpdump -i any 'port {port}' captured {n} packets; mesh-port listeners = {idle_listeners}")
+            n = capture("idle", a.quiesce_seconds)
+            rec("quiescence-no-packets", n == 0 and not idle_listeners, f"{a.quiesce_seconds} s idle with the mesh enabled and a network confirmed: unfiltered tcpdump -i any captured {n} packets (any port); mesh-port listeners = {idle_listeners}")
             probe = ("import socket\ns=socket.socket(); s.settimeout(3)\ntry:\n s.connect(('10.77.1.1',%d)); print('CONNECTED')\nexcept ConnectionRefusedError:\n print('REFUSED')\nexcept Exception as e:\n print('OTHER', type(e).__name__)\n" % port)
             refused = "REFUSED" in ipns("lan", "python3", "-c", probe, check=False).stdout
-            # positive control: the same capture command sees the refusal packets of one probe, so "0 packets" above was not a blind capture
-            cap2 = subprocess.Popen(sudo + ["ip", "netns", "exec", NS["node"], "tcpdump", "-i", "any", "-n", "-U", "-w", os.path.join(home, "ctl.pcap"), f"port {port}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            time.sleep(2)
-            ipns("lan", "python3", "-c", probe, check=False)
-            time.sleep(1)
-            cap2.send_signal(signal.SIGINT)
-            m2 = re.search(r"(\d+) packets? captured", cap2.communicate(timeout=60)[1].decode("utf-8", "replace"))
-            rec("quiescence-positive-control", bool(m2) and int(m2.group(1)) > 0, f"the same capture saw {m2.group(1) if m2 else '?'} packets during one probe")
+            # positive control: the same unfiltered capture sees the refusal packets of one probe, so "0 packets" above was not a blind capture
+            n2 = capture("ctl", 1, lambda: ipns("lan", "python3", "-c", probe, check=False))
+            rec("quiescence-positive-control", n2 > 0, f"the same unfiltered capture saw {n2} packets during one probe")
             rec("idle-connect-refused", refused, "after the capture, a connect to the confirmed address on the mesh port is refused (no listener)")
 
         # the pairing window is a reason to listen; the pty session stays open for the rest of the test
@@ -195,22 +207,21 @@ def main():
         rec("exposure-proven", exposed, "a host on the NOT confirmed network, with a route to the confirmed address, %s connect to 10.77.1.1:%d (weak host model; IC-1: asom does not change the firewall)" % ("CAN" if exposed else "can NOT", port))
 
         doc = subprocess.run(cli("doctor"), capture_output=True, text=True, env=env).stdout
-        rule_lines = [l for l in doc.splitlines() if l.startswith("#") or l.startswith("table ") or l.startswith("  ") or l.startswith("}")]
-        rule = "\n".join(rule_lines) + "\n"
-        print("--- the rule `asom doctor` printed ---\n" + rule + "--- end ---")
-        before_cap = subprocess.run(sudo + ["ip", "netns", "exec", NS["node"]] + shlex.split(a.user) + ["--inh-caps=+net_admin", "--ambient-caps=+net_admin", "--bounding-set=+net_admin", "env", f"HOME={home}", f"XDG_RUNTIME_DIR={home}", f"XDG_STATE_HOME={home}/s", f"XDG_DATA_HOME={home}/d",
-                                    os.path.join(a.prefix, "bin/asom"), "--mode=foreground", "doctor"], capture_output=True, text=True, env=env).stdout
+        ruleonly = subprocess.run(cli("doctor", "--rule-only"), capture_output=True, text=True, env=env)
+        rule = ruleonly.stdout
+        print("--- the rule `asom doctor --rule-only` printed ---\n" + rule + "--- end ---")
+        before_cap = subprocess.run(sudo + ["ip", "netns", "exec", NS["node"]] + shlex.split(a.user) + ["--inh-caps=+net_admin", "--ambient-caps=+net_admin", "--bounding-set=+net_admin", "env", f"HOME={home}", f"XDG_RUNTIME_DIR={home}", f"XDG_STATE_HOME={home}/s", f"XDG_DATA_HOME={home}/d", os.path.join(a.prefix, "bin/asom"), "--mode=foreground", "doctor"], capture_output=True, text=True, env=env).stdout
         rec("doctor-prints-rule", "iifname != { \"c18vl0\" } tcp dport %d drop" % port in doc and "weak-host exposure: rule unknown" in doc, "doctor printed the rule for the confirmed adapter by NAME; without CAP_NET_ADMIN it says `unknown`")
         rec("doctor-absent", "weak-host exposure: rule absent" in before_cap, "with CAP_NET_ADMIN the read-only check says: " + ([l for l in before_cap.splitlines() if l.startswith("weak-host exposure")] or ["?"])[0])
 
-        rf = os.path.join(home, "asom-mesh.nft")
-        open(rf, "w").write(rule)
-        ipns("node", "nft", "-f", rf)
+        # the documented pipeline: `asom doctor --rule-only | nft -f -` (nft in the node namespace; the asom side unprivileged, as the owner runs it)
+        rec("rule-only-pure", ruleonly.returncode == 0 and all(l.startswith(("#", "table ", "  ", "}")) for l in rule.splitlines() if l.strip()) and "weak-host exposure" not in rule, "doctor --rule-only printed only rule lines and exited 0")
+        piped = subprocess.run(sudo + ["ip", "netns", "exec", NS["node"], "nft", "-f", "-"], input=rule, capture_output=True, text=True)
+        rec("rule-applied-by-pipeline", piped.returncode == 0, f"`asom doctor --rule-only | nft -f -` exit {piped.returncode} {piped.stderr.strip()[:150]}")
         blocked = not can_connect("other")
         rec("rule-blocks-other", blocked, "after the owner applies the printed rule (nft -f), the `other` host can no longer connect")
         rec("lan-still-connects", can_connect("lan"), "the confirmed network still reaches the port")
-        after = subprocess.run(sudo + ["ip", "netns", "exec", NS["node"]] + shlex.split(a.user) + ["--inh-caps=+net_admin", "--ambient-caps=+net_admin", "--bounding-set=+net_admin", "env", f"HOME={home}", f"XDG_RUNTIME_DIR={home}", f"XDG_STATE_HOME={home}/s", f"XDG_DATA_HOME={home}/d",
-                               os.path.join(a.prefix, "bin/asom"), "--mode=foreground", "doctor"], capture_output=True, text=True, env=env).stdout
+        after = subprocess.run(sudo + ["ip", "netns", "exec", NS["node"]] + shlex.split(a.user) + ["--inh-caps=+net_admin", "--ambient-caps=+net_admin", "--bounding-set=+net_admin", "env", f"HOME={home}", f"XDG_RUNTIME_DIR={home}", f"XDG_STATE_HOME={home}/s", f"XDG_DATA_HOME={home}/d", os.path.join(a.prefix, "bin/asom"), "--mode=foreground", "doctor"], capture_output=True, text=True, env=env).stdout
         rec("doctor-present", "weak-host exposure: rule present" in after, "doctor now says: " + ([l for l in after.splitlines() if l.startswith("weak-host exposure")] or ["?"])[0])
     except Exception as e:
         rec("error", False, str(e)[:400])
