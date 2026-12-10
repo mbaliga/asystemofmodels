@@ -81,6 +81,11 @@ final class OneClickE2EUITests: XCTestCase {
         let row = any("model.\(model)")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the CI-only model is listed with -asomAllowCiOnly YES")
         row.tap()
+        if !any("download.\(model)").waitForExistence(timeout: 10) {
+            // Diagnostics for the iPad split view: print the tree, then retry once with a centre tap.
+            print("ASOM-UI-TREE after model tap:\n\(app.debugDescription)")
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     func testOneClickDownloadVerifyLoadTry() throws {

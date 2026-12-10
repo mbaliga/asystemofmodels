@@ -21,17 +21,22 @@ struct ModelsView: View {
                 BodyText(err)
             }
             ForEach(controller.items, id: \.entry.id) { item in
-                NavigationLink {
-                    ModelDetailView(modelId: item.entry.id)
-                } label: {
+                // Value-based link: in the iPad split view a destination-closure link inside the detail column's stack
+                // did not push (CI 2026-12-10); navigationDestination below resolves it in whichever stack hosts us.
+                NavigationLink(value: ModelRoute(id: item.entry.id)) {
                     ModelRow(item: item, state: controller.state(item.entry.id))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("model.\(item.entry.id)")
             }
         }
+        .navigationDestination(for: ModelRoute.self) { ModelDetailView(modelId: $0.id) }
         .onAppear { controller.refresh() }
     }
+}
+
+struct ModelRoute: Hashable {
+    let id: String
 }
 
 struct ModelRow: View {
