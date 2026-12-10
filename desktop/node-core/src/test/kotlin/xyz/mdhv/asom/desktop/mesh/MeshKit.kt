@@ -38,30 +38,14 @@ object MeshKit {
 
     fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
-    /** A lender engine that "generates" `max_tokens` tokens, and offers [MODEL] with the catalogue's real hash. */
-    class CatalogueScripted(decodeTps: Double = 200.0, ttftMs: Long = 20, failAfterTokens: Int = -1) : EnginePort {
-        private val inner = ScriptedEngine(setOf(MODEL), decodeTps, ttftMs, failAfterTokens)
-        override fun offered(model: String): ModelOffer? = inner.offered(model)?.let { ModelOffer(it.servedModel, SHA) }
-        override fun open(request: EngineRequest): EngineRun = inner.open(request)
-    }
-
-    /** A requester's own engine, used when no peer can serve (the failover target). */
-    class FakeLocal(private val queueMs: Long? = null) : LocalEngine {
-        override fun occupancy() = xyz.mdhv.asom.inference.EngineOccupancy(if (queueMs == null) 0 else 3, false, MODEL, queueMs)
-        override val hasLocalEngine = true
-        override fun installedModels() = listOf(LocalModel(MODEL, 1_000_000, true))
-        override suspend fun chatCompletion(rawRequest: JsonObject): JsonObject = buildJsonObject { put("id", "local"); put("model", MODEL) }
-        override fun streamChatCompletion(rawRequest: JsonObject): Flow<JsonObject> = flow {
-            for (i in 0 until 3) { delay(5); emit(buildJsonObject { put("id", "local-$i"); put("delta", JsonPrimitive("loc$i ")) }) }
-        }
-    }
-
+    fun CatalogueScripted(decodeTps: Double = 200.0, ttftMs: Long = 20, failAfterTokens: Int = -1) = xyz.mdhv.asom.desktop.testkit.TestEngines.CatalogueScripted(decodeTps, ttftMs, failAfterTokens)
+    fun FakeLocal(queueMs: Long? = null) = xyz.mdhv.asom.desktop.testkit.TestEngines.FakeLocal(queueMs)
     class Machine(val name: String, val dir: Path, val svc: MeshService, val rt: NodeRuntime, val ledger: JsonlLedgerSink) : AutoCloseable {
         val ledgerFile: Path get() = svc.paths.ledgerDir.resolve("ledger.jsonl")
         override fun close() { svc.close(); ledger.close() }
     }
 
-    fun machine(name: String, lender: EnginePort?, local: LocalEngine = xyz.mdhv.asom.inference.NoopEngine, held: Boolean = lender != null, config: NodeConfig = fastConfig()): Machine {
+    fun machine(name: String, lender: EnginePort?, local: LocalEngine = xyz.mdhv.asom.inference.NoopEngine, held: Boolean = lender != null, config: NodeConfig = fastConfig(), advisorFactory: ((String) -> LocalEngine?)? = null): Machine {
         val dir = Files.createTempDirectory("asom-mesh-$name-")
         val paths = NodePaths(HostMode.FOREGROUND, dir.resolve("state"), dir.resolve("data"), dir.resolve("state/ledger"), dir.resolve("data/identity"), dir.resolve("run"), dir.resolve("run/ctl.sock"))
         for (d in listOf(paths.stateDir, paths.dataDir, paths.ledgerDir, paths.identityDir, paths.runtimeDir)) Files.createDirectories(d)
@@ -78,7 +62,7 @@ object MeshKit {
         val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve("ledger.jsonl"))
         val hooks = MeshHooks(
             interfaces = StaticInterfaces(listOf(NodeKit.loopbackIface())), lenderEngine = lender, heldShas = if (held) ({ listOf(SHA) }) else null, borrowLingerMs = 300,
-            deviceName = name,
+            deviceName = name, advisorEngineFactory = advisorFactory,
         )
         val svc = MeshService(paths, platform, config, rt, QueueCountingEngine(local), ledger, FileKeyVault(paths.dataDir.resolve("keys.vault")), hooks)
         return Machine(name, dir, svc, rt, ledger)

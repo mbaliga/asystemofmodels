@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-test-fixtures`
 }
 
 java {
@@ -32,6 +33,10 @@ dependencies {
     // S3 (s3-desktop): the pairing QR is rendered as UTF-8 half blocks in the terminal. zxing-core is pure Java (the version is the repo catalogue's).
     implementation(libs.zxing.core)
 
+    // S3 test kit (D-S3-6): the launcher the real-process tests start, the scripted lender engine and the frame tap. testFixtures only: never in the shipped jar.
+    testFixturesApi(testFixtures(project(":core:mesh")))
+    testFixturesImplementation(libs.kotlin.test)
+
     testImplementation(libs.kotlin.test)
     // the loopback sentinel, scripted lender engine and in-memory ports of the mesh testkit (test only; never in a shipped jar)
     testImplementation(testFixtures(project(":core:mesh")))
@@ -54,4 +59,23 @@ tasks.test {
     // A report file per run; the aggregate desktopTest task prints it.
     doFirst { layout.buildDirectory.file("reports/desktop/report.txt").get().asFile.apply { parentFile.mkdirs(); delete() } }
     maxParallelForks = 1
+}
+
+// :node-core:testkitInstall / :node-core:testkitDist. The test-only node launcher (NodeTestLauncher) with the mesh testkit (loopback sentinel, frame tap, scripted lender engine) as
+// plain jars. It is NOT part of any package: the packaging check refuses a testkit, FrameTap or sentinel class in a shipped artifact, and the launchers have no classpath hook.
+val testkitInstall = tasks.register<Sync>("testkitInstall") {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into(layout.buildDirectory.dir("testkit"))
+    from(tasks.named<Jar>("jar")) { into("lib") }
+    from(tasks.named<Jar>("testFixturesJar")) { into("lib") }
+    from(configurations.named("testFixturesRuntimeClasspath")) { into("lib") }
+    from(layout.projectDirectory.dir("src/testkit-bin")) { into("bin"); filePermissions { unix("rwxr-xr-x") } }
+}
+tasks.register<Zip>("testkitDist") {
+    group = "distribution"
+    description = "asom-node-testkit-UNSIGNED-not-for-release.zip: the test-only node launcher and mesh testkit (never shipped)"
+    archiveFileName.set("asom-node-testkit-UNSIGNED-not-for-release.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("testkit-dist"))
+    from(testkitInstall.map { it.destinationDir })
+    doLast { println("testkitDist: ${archiveFile.get().asFile.name} (UNSIGNED, not for release)") }
 }

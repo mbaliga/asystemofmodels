@@ -248,6 +248,29 @@ class MeshBorrow(
         res
     }
 
+    /**
+     * Why a request for [model] would go where it would: the plan (tier, node tag, score reason) and every exclusion with its filter code (`F4_MODEL`, `F9_AVAILABILITY`, ...).
+     * Local reads only: it builds the snapshot the router would use (which may ask a peer for its banded state, as any request does) and sends no content.
+     */
+    fun explain(model: String): List<String> = svc.withBorrowLease {
+        val body = buildJsonObject { put("model", model); put("max_tokens", 16) }
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        val app = AppPolicy("local-uid:explain", meshAllowed = true, cloudBanned = false, deviceOnly = false, allowMeshOnMetered = true, neverCloudWhenDevicesCanAnswer = false)
+        val q = xyz.mdhv.asom.meshrouter.MeshQuery(xyz.mdhv.asom.routing.RouteQuery(model, null, emptyList(), false), "chat", true, (bytes.size / 4).coerceAtLeast(1), bytes.size.toLong(), 16, app, 60_000)
+        val snap = snapshot()
+        val out = ArrayList<String>()
+        try {
+            val plan = xyz.mdhv.asom.meshrouter.MeshRouter().plan(q, snap)
+            plan.attempts.forEachIndexed { i, a -> out += "attempt $i: ${a.tier} ${a.nodeId?.let { id -> snap.peers.firstOrNull { it.nodeId == id }?.nodeTag } ?: "-"} usable=${a.usable} ${a.reason}" }
+            plan.excluded.forEach { out += "excluded: ${it.tier} ${snap.peers.firstOrNull { p -> p.nodeId == it.nodeId }?.nodeTag ?: "self"} ${it.code} ${it.detail ?: ""}".trim() }
+        } catch (e: xyz.mdhv.asom.meshrouter.MeshPlanException) {
+            out += "no plan: ${e.code}: ${e.message}"
+            e.excluded.forEach { out += "excluded: ${it.tier} ${it.code} ${it.detail ?: ""}".trim() }
+        }
+        out += "peers considered: ${snap.peers.size} (routable paired peers whose state could be read)"
+        out
+    }
+
     /** The last [limit] terminal rows this node's pipeline wrote (decisions), newest last, as JSONL. */
     fun routeLog(limit: Int = 20): List<String> =
         pipeline.written.filter { it.terminal == true }.takeLast(limit).map { JsonlLedgerSink.JSON.encodeToString(RouteRecord.serializer(), it) }
@@ -264,7 +287,9 @@ class MeshBorrow(
      * stays `unavailable` and nothing is shared with the serving engine.
      */
     @Synchronized fun advisorOn(model: String): JsonObject {
-        val dedicated = AdvisorEngine.dedicated(engine, { true }) { hooks.advisorEngineFactory(model) }
+        // the advisor's engine is never the serving engine, nor the engine the serving wrapper counts (the same native handle under another object)
+        val serving = (engine as? QueueCountingEngine)?.inner
+        val dedicated = AdvisorEngine.dedicated(engine, { true }) { svc.advisorFactory()(model)?.takeIf { it !== serving && it.hasLocalEngine } }
         if (dedicated.engine() == null) {
             advisor = null
             advisorModel = model

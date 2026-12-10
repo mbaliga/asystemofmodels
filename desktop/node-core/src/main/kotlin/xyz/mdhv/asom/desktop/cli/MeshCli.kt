@@ -126,7 +126,8 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
                 val prompt = w.drop(2).filterNot { it.startsWith("--") }.joinToString(" ").ifEmpty { throw IllegalArgumentException("the prompt is required") }
                 Plan(ControlCommand.CHAT, obj("model" to JsonPrimitive(model), "prompt" to JsonPrimitive(prompt), "stream" to JsonPrimitive(true)), sink = Sink.Stdout)
             }
-            "route-log" -> Plan(ControlCommand.ROUTE_LOG, sink = w.getOrNull(1)?.let { Sink.File(Path.of(it)) } ?: Sink.Stdout)
+            "route-log" -> if (w.getOrNull(1) == "--explain") Plan(ControlCommand.ROUTE_LOG, obj("explain" to JsonPrimitive(need(2, "the model"))))
+                else Plan(ControlCommand.ROUTE_LOG, sink = w.getOrNull(1)?.let { Sink.File(Path.of(it)) } ?: Sink.Stdout)
             "ledger" -> if (w.getOrNull(1) == "export") Plan(ControlCommand.LEDGER_EXPORT, sink = Sink.File(Path.of(need(2, "the output path")))) else throw IllegalArgumentException("usage: asom ledger export <path>")
             "doctor" -> DOCTOR
             "shutdown" -> Plan(ControlCommand.SHUTDOWN)
@@ -219,6 +220,10 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         append(renderPeers(buildJsonObject { put("peers", r["peers"] ?: JsonArray(emptyList())) }))
         appendLine("advisor:     ${(r["advisor"] as? JsonObject)?.let { s(it, "state") + (s(it, "model").takeIf { m -> m != "null" }?.let { m -> " ($m)" } ?: "") }}")
         appendLine("trace:       ${s(r, "trace")}")
+        if (System.getProperty("os.name").orEmpty().startsWith("Linux")) {
+            val port = (r["port"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 11436
+            appendLine(WeakHost.statusLine(WeakHost.check(nftJson(), port)))
+        }
     }
 
     private fun s(o: JsonObject, k: String): String = (o[k] as? JsonPrimitive)?.content ?: "-"

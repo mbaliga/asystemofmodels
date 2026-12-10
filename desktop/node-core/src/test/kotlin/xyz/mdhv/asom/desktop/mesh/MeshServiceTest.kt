@@ -169,12 +169,23 @@ class MeshServiceTest {
     }
 
     @Test
-    fun `the lender-side advisor stays unavailable without a second engine, and is on with one that is not the serving engine`() {
-        val a = MeshKit.machine("adv", null, local = MeshKit.FakeLocal())
+    fun `the advisor stays unavailable without a second engine, is refused the serving engine itself, and is on with its own`() {
+        val serving = MeshKit.FakeLocal()
+        val a = MeshKit.machine("adv", null, local = serving)
         a.use {
             a.svc.meshEnable()
-            val off = a.svc.borrow.advisorOn(MeshKit.MODEL)
-            assertEquals("unavailable", (off["state"] as JsonPrimitive).content)
+            assertEquals("unavailable", (a.svc.borrow.advisorOn(MeshKit.MODEL)["state"] as JsonPrimitive).content, "no factory: unavailable (BLOCKED(advisor engine) until a second native handle exists)")
+        }
+        val shared = MeshKit.machine("adv2", null, local = serving, advisorFactory = { serving })
+        shared.use {
+            shared.svc.meshEnable()
+            assertEquals("unavailable", (shared.svc.borrow.advisorOn(MeshKit.MODEL)["state"] as JsonPrimitive).content, "the serving engine is never the advisor's")
+        }
+        val own = MeshKit.machine("adv3", null, local = serving, advisorFactory = { MeshKit.FakeLocal() })
+        own.use {
+            own.svc.meshEnable()
+            assertEquals("on", (own.svc.borrow.advisorOn(MeshKit.MODEL)["state"] as JsonPrimitive).content)
+            assertEquals("off", (own.svc.borrow.advisorOff()["state"] as JsonPrimitive).content)
         }
     }
 }

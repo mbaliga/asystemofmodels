@@ -97,7 +97,7 @@ cp "$app_lib"/*.jar "$work/input/"
 # differs per mode (SYSTEM /var/lib/asom, USER $XDG_STATE_HOME/asom) and a jpackage launcher expands no environment
 # variable; a wrong path would make the JVM fall back to the working directory or /tmp, where an hs_err file (environment,
 # registers, stack fragments) would sit world-readable. See desktop/packaging/linux/ERRATA.md ERR-DL3-3.
-jvm_opts=(-Dfile.encoding=UTF-8 -XX:-CreateCoredumpOnCrash -XX:ErrorFile=/dev/null -Xmx384m)
+jvm_opts=(-Dfile.encoding=UTF-8 -XX:-CreateCoredumpOnCrash -XX:ErrorFile=/dev/null -Xmx384m --add-opens=java.base/sun.nio.ch=ALL-UNNAMED)
 jp_opts=()
 for o in "${jvm_opts[@]}"; do jp_opts+=(--java-options "$o"); done
 

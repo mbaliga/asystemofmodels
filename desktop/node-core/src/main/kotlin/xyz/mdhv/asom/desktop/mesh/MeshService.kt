@@ -63,8 +63,10 @@ class MeshHooks(
     val catalogue: () -> Catalogue = { StarterCatalogue.load() },
     val clock: Clock = Clock.SYSTEM,
     /** Builds the advisor's OWN engine instance for a model; null means it cannot (the advisor then stays `unavailable`). Never the serving engine. */
-    val advisorEngineFactory: (modelId: String) -> LocalEngine? = { null },
+    val advisorEngineFactory: ((modelId: String) -> LocalEngine?)? = null,
     val deviceName: String? = null,
+    /** Test seam: a stand-in for the node's own engine (a real node uses the engine the native library provides, or NoopEngine). */
+    val localEngine: LocalEngine? = null,
     /** How long the node stays enabled after a borrow ended, so that a burst of requests reuses its sessions. */
     val borrowLingerMs: Long = 3_000,
 )
@@ -89,7 +91,11 @@ class MeshService(
     private val ledger: JsonlLedgerSink,
     val vault: FileKeyVault,
     private val hooks: MeshHooks = MeshHooks(),
+    /** What the node builds an advisor's own engine with when the hooks give none: a second engine instance over the same native runtime (see NodeMain). */
+    val defaultAdvisorFactory: (modelId: String) -> LocalEngine? = { null },
 ) : AutoCloseable {
+    internal fun advisorFactory(): (String) -> LocalEngine? = hooks.advisorEngineFactory ?: defaultAdvisorFactory
+
     val stateFile = MeshStateFile(paths.stateDir.resolve("mesh-state.json"))
     private val registryStore = FileRegistryStore(paths.stateDir.resolve("mesh-registry.json"))
     private val baseEnginePort: EnginePort = hooks.lenderEngine ?: LocalEnginePort(engine, hooks.catalogue)
@@ -116,6 +122,8 @@ class MeshService(
     val borrow: MeshBorrow by lazy { MeshBorrow(this, engine, hooks, shaOf) }
 
     init {
+        // a node the owner enabled earlier opens its identity again at start (never creates one: that is the first mesh-enable's act)
+        if (stateFile.read().enabled) runCatching { openNode(create = false) }
         scheduler.scheduleWithFixedDelay({ runCatching { housekeeping() } }, 250, 250, TimeUnit.MILLISECONDS)
     }
 

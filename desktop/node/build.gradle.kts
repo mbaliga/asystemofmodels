@@ -27,6 +27,7 @@ dependencies {
     // No third-party runtime dependency beyond what :node-core and :server already bring.
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":node-core")))
 }
 
 // The second launcher, `asom` (the owner CLI), shares the runtime classpath of `asom-node`.
@@ -45,6 +46,24 @@ distributions {
     }
 }
 
+// The test-only node: :node-core's testkit (launcher, scripted engine, frame tap, loopback sentinel) plus this module's Linux host. Never part of a package (D-S3-6).
+val nodeTestkit = tasks.register<Sync>("testkitInstall") {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn(":node-core:testkitInstall")
+    into(layout.buildDirectory.dir("testkit"))
+    from(project(":node-core").layout.buildDirectory.dir("testkit"))
+    from(tasks.named<Jar>("jar")) { into("lib") }
+    from(configurations.named("runtimeClasspath")) { into("lib") }
+}
+tasks.register<Zip>("testkitDist") {
+    group = "distribution"
+    description = "asom-node-testkit-linux-UNSIGNED-not-for-release.zip: the test-only node with the Linux host (never shipped)"
+    archiveFileName.set("asom-node-testkit-linux-UNSIGNED-not-for-release.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("testkit-dist"))
+    from(nodeTestkit.map { it.destinationDir })
+    doLast { println("testkitDist: ${archiveFile.get().asFile.name} (UNSIGNED, not for release)") }
+}
+
 tasks.test {
     useJUnitPlatform()
     jvmArgs("--add-opens=java.base/sun.nio.ch=ALL-UNNAMED")
@@ -54,7 +73,8 @@ tasks.test {
     val cp = sourceSets.test.get().runtimeClasspath
     doFirst { systemProperty("asom.testClasspath", cp.asPath) }
     // The launcher test runs the REAL installed scripts (asom-node, asom), so the distribution must exist first.
-    dependsOn(tasks.named("installDist"))
+    dependsOn(tasks.named("installDist"), nodeTestkit)
+    systemProperty("asom.testkitDir", layout.buildDirectory.dir("testkit").get().asFile.absolutePath)
     systemProperty("asom.installDir", layout.buildDirectory.dir("install/asom-node").get().asFile.absolutePath)
     outputs.upToDateWhen { false }
     outputs.cacheIf { false }

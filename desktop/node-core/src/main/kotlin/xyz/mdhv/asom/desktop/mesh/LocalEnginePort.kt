@@ -30,7 +30,7 @@ import xyz.mdhv.asom.mesh.wire.Terminal
  * [LocalEngine.occupancy]. The count is of calls this decorator has let in: [queued] is calls waiting behind the running one. It never shares state with
  * the advisor's engine, which is a different instance.
  */
-class QueueCountingEngine(private val inner: LocalEngine, private val estMsPerQueued: Long = 20_000) : LocalEngine {
+class QueueCountingEngine(val inner: LocalEngine, private val estMsPerQueued: Long = 20_000) : LocalEngine {
     private val running = AtomicInteger()
     private val waiting = AtomicInteger()
     private val gate = kotlinx.coroutines.sync.Semaphore(1)

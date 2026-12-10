@@ -2,11 +2,17 @@ name: desktop-mesh
 
 # S3 s3-desktop. Hosted runs are VIRTUALIZED - NOT DEVICE EVIDENCE. Owner device rows stay NEEDS-DEVICE-VALIDATION.
 #
-# WHAT THIS FILE RUNS TODAY (E0): the node-core tests (control command set, trust gate, tty rule, vault, weak-host and firewall
-# rule helpers) on every runner, and the Linux node tests (LinuxNikStore, leaf-not-on-disk) on the Linux runners.
-# WHAT IT DOES NOT RUN YET: UNSIGNED packages (E1), screenshots (E2), real-process pairing/borrow/failover/revoke/W08, the Linux
-# tcpdump quiescence capture and C18 netns test, the Windows firewall gate, the macOS network-change close, the advisor second engine
-# (E5). Those parts of the package are not built (see docs/s3/DESKTOP.md "Not built"); this workflow does not pretend otherwise.
+# WHAT THIS FILE RUNS TODAY (E0): the node-core tests on every runner (control command set, trust gate, tty rule, vault, weak-host and
+# firewall rule helpers, MeshService with two real mesh nodes in one JVM, the control handler and the key/passphrase leak grep, exports
+# O_EXCL/NOFOLLOW, CLI goldens), and on the Linux runners the node tests: the tty handoff against REAL processes (raw client, non-tty
+# descriptor, no-tty CLI, pty-driven CLI, cross-uid SO_PEERCRED via the test-only socket directory, production directory 0700) and
+# `MeshProcessIT` (two real asom-node processes on loopback: pairing by link and typed code with a wrong code refused, three streamed
+# borrowed requests, kill and failover, restart, revoke, key and passphrase leak grep with the vault as positive control). The Linux
+# runners also build the UNSIGNED test-only testkit zip (never a package).
+# WHAT IT DOES NOT RUN YET: UNSIGNED packages (E1), screenshots (E2), the llama.cpp-backed borrow/lend, W08 against the packaged node,
+# the Linux tcpdump quiescence capture and C18 netns test, the Windows firewall gate, the macOS network-change close and tty handoff,
+# the advisor second engine (E5), the Windows in-process verbs. Those parts of the package are not built (see docs/s3/DESKTOP.md
+# "Not built"); this workflow does not pretend otherwise.
 on:
   push:
     branches: [main]
@@ -81,7 +87,22 @@ jobs:
       - name: node-core tests
         shell: bash
         run: ./gradlew -p desktop :node-core:test --console=plain
-      - name: node (Linux host) tests
+      - name: desktop law (module table, no wildcard bind, no listener but the control socket)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: python3 desktop/tools/check_law.py
+      - name: node (Linux host) tests incl. the real-process tests
         if: matrix.os == 'Linux'
         shell: bash
         run: ./gradlew -p desktop :node:test --console=plain
+      - name: test-only testkit zip (UNSIGNED, not for release, never a package)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :node:testkitDist --console=plain
+      - name: upload testkit
+        if: matrix.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-node-testkit-${{ matrix.arch }}-UNSIGNED-not-for-release
+          path: desktop/node/build/testkit-dist/*.zip
+          retention-days: 7

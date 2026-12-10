@@ -127,7 +127,7 @@ class MeshControlHandler(
             ControlCommand.TRACE_ON -> { svc.borrow.traceOn(); emit(ok(id, buildJsonObject { put("trace", true) })) }
             ControlCommand.TRACE_OFF -> { svc.borrow.traceOff(); emit(ok(id, buildJsonObject { put("trace", false) })) }
             ControlCommand.TRACE_EXPORT -> streamLines(id, svc.borrow.traceLines(), emit)
-            ControlCommand.ROUTE_LOG -> streamLines(id, svc.borrow.routeLog(), emit)
+            ControlCommand.ROUTE_LOG -> streamLines(id, a.str("explain")?.let { svc.borrow.explain(it) } ?: svc.borrow.routeLog(), emit)
             ControlCommand.LEDGER_EXPORT -> streamLines(id, ledgerLines(), emit)
             ControlCommand.CHAT, ControlCommand.INFER -> infer(r, caller, emit)
             ControlCommand.KEYS_ADD -> keysAdd(r, caller, emit)

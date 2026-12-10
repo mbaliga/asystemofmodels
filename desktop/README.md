@@ -4,8 +4,10 @@ A **separate Gradle build** (its own `settings.gradle.kts`) holding the JVM node
 (`:node-core`), the Linux host (`:node`) and, under `packaging/`, the Windows and macOS hosts and the Linux packaging.
 **Status (corrected 2026-10-07, see the PROGRESS entry "Corrections to the record, 2026-10-07 (fix-docs)"): built through
 DL0 to DL3 (Linux), W0 to W2 (Windows) and MC1 and MC2 (macOS), as LAB and CI evidence only. It ships nothing signed and
-holds no engine. `asom-node` binds no socket: the control socket is built and tested but is not started by `asom-node`
-until the owner rules D23 and D25. The Linux host's key store (`nikStore`) is still `NotYetImplemented`.** Authority: acting
+holds no engine unless the native library loads. **S3 (s3-desktop, stage A, 2026-12-10): `asom-node` now starts the owner control socket (AF_UNIX,
+the tty handoff for trust-raising verbs on Linux) and owns the `MeshService`; the mesh listener (TCP, the confirmed interface only) opens only while
+lending, pairing or borrowing. The Linux key store is the core file NIK. What is built and what is not: [`docs/s3/DESKTOP.md`](../docs/s3/DESKTOP.md); the
+commands: [`docs/MESH_CLI.md`](docs/MESH_CLI.md).** Authority: acting
 decisions AD-3 (placement), AD-5 (verification honesty) and roadmap section 14 item 7; plan:
 `docs/design/mesh/PLATFORM_PLAN.md` sections 2 to 5 (steps **DL0** skeleton and isolation, **DL1** probes and governor,
 **DL2** host integration, **DL3** Linux packaging, **W0** to **W2**, **MC1** and **MC2**). Spec defects met and the reading

@@ -92,6 +92,16 @@ object ProcKit {
             return Pty.start(cmd, env = { env(it) }, chownTty = if (isRoot()) OTHER_UID else null)
         }
 
+        /** The CLI under a pty, with a recording proxy between it and the daemon (the proxy is a child of the same terminal session). The capture goes to [log]. */
+        fun cttyViaProxy(log: Path, vararg args: String): Pty {
+            val proxyRun = home.resolve("run-proxy")
+            val cli = listOf(installDir.resolve("bin/asom").toString(), "--mode=foreground") + args
+            val cmd = asNodeUser(listOf("python3", pythonDir.resolve("uds_proxy.py").toString(), proxyRun.resolve("asom/ctl.sock").toString(), socket.toString(), log.toString(), "--") + cli)
+            Files.createDirectories(proxyRun)
+            Files.setPosixFilePermissions(proxyRun, PosixFilePermissions.fromString("rwxrwxrwx"))
+            return Pty.start(cmd, env = { pb -> env(pb).also { it.environment()["XDG_RUNTIME_DIR"] = proxyRun.toString() } }, chownTty = if (isRoot()) OTHER_UID else null)
+        }
+
         override fun close() {
             if (::process.isInitialized && process.isAlive) {
                 process.destroy()

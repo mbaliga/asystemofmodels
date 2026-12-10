@@ -85,18 +85,26 @@ object NodeMain {
             // S2: the real engine iff the native library loads (in-process only; no listener), else NoopEngine.
             val wiring = EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir)))
             rt = NodeRuntime(platform, mode, config, engine = wiring)
-            val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
-            rt.closers += ledger
-            val serving = QueueCountingEngine(wiring.engine)
-            val vault = FileKeyVault(paths.dataDir.resolve("keys.vault"))
-            val svc = MeshService(paths, platform, config, rt, serving, ledger, vault, hooks)
-            rt.closers += svc
-            val handler = TrustGate(platform.socketKind, MeshControlHandler(svc, paths.ledgerDir.resolve(LEDGER_FILE)) { Thread({ Runtime.getRuntime().exit(0) }, "asom-shutdown").start() })
-            controlLine = try {
-                rt.closers += platform.controlSocket(paths).start(handler)
-                "control-socket=${paths.controlSocket}"
-            } catch (e: NotYetImplementedException) {
-                "control-socket=NOT_YET_IMPLEMENTED(${e.track})"
+            val socket = platform.controlSocket(paths)
+            if (socket is PartiallyImplemented && socket.notYetImplemented.any { it.feature.startsWith("control-socket") }) {
+                // a host without a control socket yet (Windows, macOS in this stage) has no CLI transport and no mesh runtime: nothing is created
+                controlLine = "control-socket=NOT_YET_IMPLEMENTED(DL2)"
+            } else {
+                val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
+                rt.closers += ledger
+                val serving = QueueCountingEngine(hooks.localEngine ?: wiring.engine)
+                val vault = FileKeyVault(paths.dataDir.resolve("keys.vault"))
+                // the advisor (S3_PLAN 4.5) runs on a SECOND engine instance, never the serving one; without a native runtime the second instance is a NoopEngine and the advisor stays unavailable
+                val advisorFactory: (String) -> xyz.mdhv.asom.inference.LocalEngine? = { _ -> EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir))).engine.takeIf { it.hasLocalEngine } }
+                val svc = MeshService(paths, platform, config, rt, serving, ledger, vault, hooks, advisorFactory)
+                rt.closers += svc
+                val handler = TrustGate(platform.socketKind, MeshControlHandler(svc, paths.ledgerDir.resolve(LEDGER_FILE)) { Thread({ Runtime.getRuntime().exit(0) }, "asom-shutdown").start() })
+                controlLine = try {
+                    rt.closers += socket.start(handler)
+                    "control-socket=${paths.controlSocket}"
+                } catch (e: NotYetImplementedException) {
+                    "control-socket=NOT_YET_IMPLEMENTED(${e.track})"
+                }
             }
         } catch (e: HostRefusedException) {
             env.err.println("asom-node: ${e.message}")
