@@ -66,10 +66,11 @@ class Utc04ErrorsTest {
     }
 
     @Test
-    fun everyUiErrorCodeIsTheV1EnumPlusThreeUiOnlyValues() {
+    fun everyUiErrorCodeIsTheContractEnumPlusTwoUiOnlyValues() {
+        // S3 A7 (AD-8) promoted LEDGER_UNAVAILABLE into the contract enum; two values stay UI-only.
         val v1 = AsomErrorCode.entries.map { it.name }.toSet()
         val ui = UiErrorCode.entries.map { it.name }.toSet()
-        assertEquals(setOf("LEDGER_UNAVAILABLE", "MESH_STREAM_INTERRUPTED", "INTERRUPTED_BY_SUSPEND"), ui - v1)
-        assertEquals(v1, ui - setOf("LEDGER_UNAVAILABLE", "MESH_STREAM_INTERRUPTED", "INTERRUPTED_BY_SUSPEND"))
+        assertEquals(setOf("MESH_STREAM_INTERRUPTED", "INTERRUPTED_BY_SUSPEND"), ui - v1)
+        assertEquals(v1, ui - setOf("MESH_STREAM_INTERRUPTED", "INTERRUPTED_BY_SUSPEND"))
     }
 }
