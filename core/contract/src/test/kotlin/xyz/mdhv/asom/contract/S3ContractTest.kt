@@ -157,8 +157,9 @@ class S3ContractTest {
 
     private fun str(o: JsonObject, k: String) = o[k]!!.jsonPrimitive.content
 
-    /** Additions made by S3 to otherwise frozen constant sets. W00-001..007 are normative for v1/S2; S3 adds exactly these. */
-    private val s3HeaderAdditions = setOf("FAILOVER")
+    // The lab W00 vectors carry the S3 additions since the integration of s3-mesh-core (AD-8): the lab runner asserts the
+    // exact sets, so the vectors are the current contract and this test checks the code against them as they stand,
+    // and separately that S3 added exactly these three constants (A1, A6, A7).
 
     @Test
     fun `W00 normative vectors hold modulo exactly the S3 additions`() {
@@ -175,21 +176,23 @@ class S3ContractTest {
                     assertEquals(expect.jsonArray.map { it.jsonPrimitive.content }, fields.map { consts[it] })
                     if (input["exhaustiveWith"]!!.jsonPrimitive.boolean) {
                         val union = fields + input["otherGroupFields"]!!.jsonArray.map { it.jsonPrimitive.content }
-                        assertEquals(union.toSet() + s3HeaderAdditions, consts.keys, v["id"].toString())
+                        assertEquals(union.toSet(), consts.keys, v["id"].toString())
+                        assertTrue("FAILOVER" in union, "S3 A6 header in ${v["id"]}")
                     }
                 }
                 "errorCodes" -> {
                     val names = AsomErrorCode.entries.map { it.name }
                     val expected = expect.jsonArray.map { str(it.jsonObject, "name") }
-                    assertEquals(expected + "LEDGER_UNAVAILABLE", names)
+                    assertEquals(expected, names)
+                    assertEquals("LEDGER_UNAVAILABLE", names.last(), "S3 A7 is the last code")
                     expect.jsonArray.forEachIndexed { i, e ->
                         assertEquals(e.jsonObject["http"]!!.jsonPrimitive.content.toInt(), AsomErrorCode.entries[i].httpStatus)
                         assertEquals(str(e.jsonObject, "type"), AsomErrorCode.entries[i].openAiType)
                     }
                 }
                 "egress" -> assertEquals(
-                    expect.jsonArray.map { it.jsonPrimitive.content } + "peer", Egress.entries.map { it.wire },
-                )
+                    expect.jsonArray.map { it.jsonPrimitive.content }, Egress.entries.map { it.wire },
+                ).also { assertEquals("peer", Egress.entries.last().wire, "S3 A1 is the last egress value") }
                 "costBasis" -> assertEquals(expect.jsonArray.map { it.jsonPrimitive.content }, CostBasis.entries.map { it.wire })
                 "virtualModels" -> assertEquals(expect.jsonArray.map { it.jsonPrimitive.content }.toSet(), Policy.VIRTUAL_MODELS)
                 "bind" -> {
