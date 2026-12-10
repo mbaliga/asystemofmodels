@@ -20,6 +20,15 @@ final class OneClickE2EUITests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
         app = XCUIApplication()
+        // Typing into the Try prompt can raise the system "Enable Dictation?" alert; the default handler picked the
+        // wrong button and left the app covered (CI 2026-12-10). Decline system prompts explicitly.
+        addUIInterruptionMonitor(withDescription: "system prompts") { alert in
+            for label in ["Not Now", "Cancel", "Don\u{2019}t Allow", "Don't Allow", "OK"] {
+                let b = alert.buttons[label]
+                if b.exists { b.tap(); return true }
+            }
+            return false
+        }
     }
 
     private func launch(extra: [String] = []) {
@@ -117,6 +126,8 @@ final class OneClickE2EUITests: XCTestCase {
         expectation(for: nonEmpty, evaluatedWith: output)
         waitForExpectations(timeout: 120)
         attach("try-" + model)
+        // put the keyboard away (it covers the tab bar) before leaving Try
+        if app.keyboards.firstMatch.exists { any("try.output").tap() }
 
         // The ledger has the real hops, written before any body byte: huggingface.co 302, then a *.hf.co 200.
         open("Ledger")
