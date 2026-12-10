@@ -52,3 +52,8 @@ anything unless the signing key's fingerprint equals the pinned one. Once the ow
 
 aarch64 images (need an aarch64 runner), signing, attestations, a reproducibility check, SteamOS itself, a systemd run of
 `systemd-vm.sh` against the packaged image, `lib/native` (DL4), `asom upgrade/rollback/uninstall` CLI commands.
+
+## S3 stage C (2026-12-10): packages for the mesh node
+
+The node ships in UNSIGNED packages on this OS with the jlink module list its jars need (`jlink-modules.txt`, checked against jdeps by `linux/check-jlink-modules.sh`) and the package check (`../check-package.sh`).
+Scripts: `build-app-image.sh`, `build-packages.sh` (tar.gz, deb, rpm), `build-appimage.sh` (+ `fetch-appimagetool.sh`, pinned sums), `build-arch-pkg.sh` (+ `arch/PKGBUILD.in`), tests under `test/` (`check-units.py`, `packaged-node-smoke.py`, `c18-netns.py`, `container-leg.sh`). Owner steps: `../../docs/INSTALL.md`.

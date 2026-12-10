@@ -100,3 +100,8 @@ The Apple Developer account type and Team ID (M-D10, fixes the group container a
 policy (M-D3), the launcher hardening (M-D4), distribution (M-D5), overlay guidance (M-D6), the OS floor and Intel (M-D7), `ProcessType`
 (M-D8), the UI (M-D9), and the registry rows this section adds (M-D11 under D23). An Apple-silicon Mac and its RAM decide whether a Mac lends in
 M1 (M-D1, D28). The device checklist is [`docs/DEVICE_CHECKLIST_MACOS.md`](docs/DEVICE_CHECKLIST_MACOS.md).
+
+## S3 stage C (2026-12-10): packages for the mesh node
+
+The node ships in UNSIGNED packages on this OS with the jlink module list its jars need (`jlink-modules.txt`, checked against jdeps by `linux/check-jlink-modules.sh`) and the package check (`../check-package.sh`).
+Scripts: `scripts/build-app-image.sh`, `build-dmg.sh`, `build-pkg.sh`, `smoke-app.sh`, `smoke-two-node.sh`; `resources/Info.plist.template` is merged into the bundle (`NSLocalNetworkUsageDescription`; no `NSBonjourServices`). **Not run on a Mac in this session.** The scripts that stay stubs: `build-runtime.sh`, `sign.sh`, `notarize.sh`, `verify-signing.sh`, `collect-evidence.sh`, `probe-container-denial.sh`, `smoke-env-injection.sh`. Owner steps: `../../docs/INSTALL.md`.

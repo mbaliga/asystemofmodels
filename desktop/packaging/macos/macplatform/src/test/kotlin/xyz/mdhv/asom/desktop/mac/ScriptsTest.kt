@@ -111,7 +111,7 @@ class ScriptsTest {
     @Test
     fun `every not-yet-implemented script fails on purpose with exit 3 and says what is missing`() {
         val stubs = scripts.listFiles { f -> f.extension == "sh" }!!.filter { "NOT-YET-IMPLEMENTED" in it.readText() }
-        assertTrue(stubs.size >= 12, "expected the twelve stubs, found ${stubs.map { it.name }}")
+        assertTrue(stubs.size >= 7, "expected the seven stubs that are still not built, found ${stubs.map { it.name }}")
         for (s in stubs) {
             val o = run(listOf("bash", s.absolutePath))
             assertEquals(3, o.code, "${s.name} must fail on purpose: ${o.text}")
@@ -119,7 +119,7 @@ class ScriptsTest {
             assertTrue(s.readText().lines().first().startsWith("#!"), s.name)
         }
         val real = scripts.listFiles { f -> f.extension == "sh" }!!.filter { "NOT-YET-IMPLEMENTED" !in it.readText() }.map { it.name }.sorted()
-        assertEquals(listOf("check-protocol-lanes.sh", "demo-keychain-cli-weakness.sh"), real)
+        assertEquals(listOf("build-app-image.sh", "build-dmg.sh", "build-pkg.sh", "check-protocol-lanes.sh", "demo-keychain-cli-weakness.sh", "smoke-app.sh", "smoke-two-node.sh"), real)
         laws.hit("stubs-fail", stubs.size.toLong())
     }
 

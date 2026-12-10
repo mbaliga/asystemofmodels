@@ -101,3 +101,7 @@ JDK 17 and 21 are both gates (the build targets Java 17 bytecode; CI runs both).
   the durability contract, not of a disk.
 - That the thresholds are good choices: every threshold is PROVISIONAL (D-v2 calibration, `NEEDS-OWNER-VALIDATION`).
 - Anything about hardware: hosted-runner results (cited in `PROGRESS.md`) are `CI (hosted VM) evidence`, not device evidence.
+
+**S3 stage C (delivery, 2026-12-10).** The node ships in UNSIGNED packages on every desktop OS (Linux: tar.gz, deb, rpm, AppImage, Arch PKGBUILD; macOS: app bundle, dmg, pkg; Windows: per-user MSI), each with the
+jlink module list its jars need and the package check (`packaging/check-package.sh`). `asom-node --interactive` hosts the owner verbs on the node's own console (the only place trust verbs run on Windows and macOS).
+Install and run steps per owner OS: [`docs/INSTALL.md`](docs/INSTALL.md). What the CI legs run and prove: [`docs/CI_MESH.md`](docs/CI_MESH.md).

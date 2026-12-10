@@ -84,3 +84,8 @@ docs/                            WINDOWS_NODE.md, DEVICE_CHECKLIST_WINDOWS.md (W
 
 The Dell's OS and GPU (W-D1), the owner's country (signing route, W-D4), whether WiX's maintenance fee applies (W-D7), the D22 signing
 ruling, D23 for JNA, D27/D28 for what Windows may do in mesh-1, and one Windows machine with a TPM 2.0 for W8.
+
+## S3 stage C (2026-12-10): packages for the mesh node
+
+The node ships in UNSIGNED packages on this OS with the jlink module list its jars need (`jlink-modules.txt`, checked against jdeps by `linux/check-jlink-modules.sh`) and the package check (`../check-package.sh`).
+Scripts: `scripts/build-app-image.ps1`, `build-msi.ps1` (WiX 3), `smoke-install.ps1`, `smoke-two-node.ps1`. **Not run on Windows in this session.** The scripts that stay stubs: `sign.ps1`, `verify-signatures.ps1`, `collect-evidence.ps1`, the WiX sources and the winget template (jpackage writes the MSI). Owner steps: `../../docs/INSTALL.md`.

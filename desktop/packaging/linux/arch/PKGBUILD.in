@@ -1,0 +1,30 @@
+# PKGBUILD for asom-desktop (S3 stage C). UNSIGNED, not for release. Generated from PKGBUILD.in by ../build-arch-pkg.sh, which fills the @...@ values.
+# It repackages the SAME jlink app image as the tarball, the deb, the rpm and the AppImage (build-app-image.sh): nothing is compiled here and no test kit is in it.
+# Nothing is enabled or started: the units ship disabled and lending is OFF. pacman's sysusers hook creates the `asom` user from /usr/lib/sysusers.d/asom.conf.
+pkgname=asom-desktop
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='asom node: sovereign model routing for your own devices (UNSIGNED scaffold, not for release)'
+arch=('@CARCH@')
+url='https://asom.invalid/'
+license=('Apache-2.0')
+depends=('glibc' 'gcc-libs' 'zlib')
+optdepends=('vulkan-icd-loader: GPU inference where the engine uses it')
+options=('!strip' '!debug' '!emptydirs')
+source=('@TARBALL@' 'package-user-unit.sh')
+sha256sums=('@SHA256@' '@UNITSUM@')
+
+package() {
+  local _img="$srcdir/@IMGDIR@"
+  install -dm0755 "$pkgdir/opt/asom"
+  cp -a "$_img" "$pkgdir/opt/asom/@IMGVER@"
+  rm -f "$pkgdir/opt/asom/@IMGVER@/install.sh" "$pkgdir/opt/asom/@IMGVER@/uninstall.sh"
+  ln -s '@IMGVER@' "$pkgdir/opt/asom/current"
+  install -dm0755 "$pkgdir/usr/bin"
+  ln -s /opt/asom/current/bin/asom "$pkgdir/usr/bin/asom"
+  install -Dm0644 "$_img/share/systemd/asom.service" "$pkgdir/usr/lib/systemd/system/asom.service"
+  bash "$srcdir/package-user-unit.sh" "$_img/share/systemd/asom-user.service" "$srcdir/asom-user.package.service"
+  install -Dm0644 "$srcdir/asom-user.package.service" "$pkgdir/usr/lib/systemd/user/asom.service"
+  install -Dm0644 "$_img/share/sysusers.d/asom.conf" "$pkgdir/usr/lib/sysusers.d/asom.conf"
+  install -Dm0644 "$_img/share/polkit/50-asom-inhibit.rules" "$pkgdir/usr/share/polkit-1/rules.d/50-asom-inhibit.rules"
+}

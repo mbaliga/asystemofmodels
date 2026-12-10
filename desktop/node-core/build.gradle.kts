@@ -49,6 +49,10 @@ tasks.test {
     systemProperty("asom.mesh.testLoopback", "true")
     systemProperty("asom.repoRoot", rootProject.projectDir.parentFile.absolutePath)
     systemProperty("asom.moduleDir", projectDir.absolutePath)
+    // The native-engine tests (the advisor's second engine, E5) run only where the native library was built (engine/tools/build_native.sh) and a model was fetched
+    // (engine/tools/fetch_ci_model.py): ASOM_ENGINE_LIB_DIR is the staged library directory and ASOM_ENGINE_MODELS a ModelLayout root. Absent: those tests are SKIPPED (the count shows it).
+    System.getenv("ASOM_ENGINE_LIB_DIR")?.takeIf { it.isNotBlank() }?.let { systemProperty("asom.engine.lib.dir", it) }
+    System.getenv("ASOM_ENGINE_MODELS")?.takeIf { it.isNotBlank() }?.let { systemProperty("asom.engine.models", it) }
     systemProperty("asom.report", layout.buildDirectory.file("reports/desktop/report.txt").get().asFile.absolutePath)
     // The forked-JVM harnesses need the test runtime classpath as a plain string.
     val cp = sourceSets.test.get().runtimeClasspath

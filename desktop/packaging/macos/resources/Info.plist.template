@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- NOT-YET-IMPLEMENTED: PLATFORM_PLAN step MC4 (D-v2; entry criteria D21, D22, D23, D25, D27 and D28 not met: design 9.3, R3-CONFORMANCE-10, R3-CLOSURE-8). Will hold the bundle Info.plist (macos.md 3.2): CFBundleIdentifier xyz.mdhv.asom.desktop, LSUIElement true, LSMinimumSystemVersion 15.0, and NSLocalNetworkUsageDescription (macos.md 4.2). NSBonjourServices stays absent: asom uses no Bonjour.
-     This file is a placeholder and is not used by any build. It is deliberately not a valid launchd or bundle file. -->
-<placeholder/>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The keys build-app-image.sh MERGES into the Info.plist that jpackage wrote (PlistBuddy "Merge"). Not a complete bundle plist on its own.
+     NSLocalNetworkUsageDescription: macOS asks the owner once, in its own words, before the app may talk to devices on the local network (macos.md 4.2). The text states the
+     purpose and the limit. NSBonjourServices is deliberately ABSENT: asom uses no Bonjour or mDNS; devices are paired by link and typed code and found by a stored address.
+     LSUIElement: no Dock icon; the node is a background agent started by the owner. UNSIGNED build: ad-hoc signed by build-app-image.sh, not notarised. -->
+<plist version="1.0">
+<dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>asom talks to your own paired devices on the network you confirmed, to lend or borrow model compute. It sends nothing to anyone else and does not search the network.</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>LSMinimumSystemVersion</key>
+  <string>15.0</string>
+  <key>CFBundleIdentifier</key>
+  <string>xyz.mdhv.asom.desktop</string>
+</dict>
+</plist>

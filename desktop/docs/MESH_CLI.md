@@ -44,3 +44,16 @@ No daemon is running: the command says so and exits 1. Exit codes: 0 ok, 1 error
   linger (3 s). It is closed otherwise. See docs/s3/DESKTOP.md ERR-S3-DK-2.
 - Borrowing plans with DECLARED class priors and the peer's banded STATE; the cloud tier is empty (no provider has a key the node can use yet).
 - `asom pair show --name` is refused: the device name is the host name.
+
+## `asom-node --interactive` (stage C, D-S3-14): the owner console of the node itself
+
+`asom-node --mode=user --interactive` (any OS) runs the node and, in the same process, a read-eval loop on the node's OWN terminal. Each line is one of the verbs above, without the leading `asom`
+(`mesh enable`, `lan confirm ifindex:3`, `pair join "<link>"`, `peers grant <tag> --scopes infer,state`, `lend on`, `chat <model> "<prompt>"`, `keys add <name>`, ...; `help`, `exit`). It is parsed by the same
+`MeshCli` and answered by the same `MeshControlHandler` as the control socket; the difference is the caller: the console of the process that owns the mesh. The y/N, the typed code, the key and the
+passphrase are read from that console (echo off for secrets) and never become frames or log lines. Output goes to the console, never to stdout of the launcher.
+
+- It needs a real terminal (`System.console()`, and `Console.isTerminal()` where the JDK has it). From a pipe, a service or a script it exits 78: `--interactive needs a real console`.
+- On Windows it is the only place trust-raising verbs run (the socket refuses them). On macOS it is the only one until the tty handoff is built. On Linux both exist; the socket path stays the default for services.
+- The trust gate is not in front of it, because there is no socket: a process that can type at this console IS the owner. A same-uid process that allocates its own pty can start its own node and do the same
+  (the T17(g) limit, unchanged); it cannot reach an already running node's console.
+- A node started with `--interactive` still binds the control socket where the host has one, so `asom status` and the exports work beside the console.

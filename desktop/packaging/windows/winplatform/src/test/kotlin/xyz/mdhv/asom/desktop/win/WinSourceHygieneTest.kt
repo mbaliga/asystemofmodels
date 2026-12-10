@@ -102,8 +102,11 @@ class WinSourceHygieneTest {
     @Test
     fun `the module depends on node-core and JNA only, and JNA is pinned`() {
         val text = File(moduleDir, "build.gradle.kts").readText(Charsets.UTF_8)
-        val projects = Regex("project\\(\"(:[^\"]+)\"\\)").findAll(text).map { it.groupValues[1] }.toList()
+        val projects = Regex("project\\(\"(:[^\"]+)\"\\)").findAll(text).map { it.groupValues[1] }.distinct().toList()
         assertEquals(listOf(":node-core"), projects)
+        // the shipped dependency is `api(project(":node-core"))`; the other mentions are test-only (testFixtures for the test launcher) or the testkit task's source directory
+        val shipped = Regex("(api|implementation|runtimeOnly)\\(project\\(\"(:[^\"]+)\"\\)\\)").findAll(text).map { it.groupValues[2] }.toList()
+        assertEquals(listOf(":node-core"), shipped)
         assertTrue("net.java.dev.jna:jna:\$jnaVersion" in text && "net.java.dev.jna:jna-platform:\$jnaVersion" in text)
         assertTrue(Regex("val jnaVersion = \"5\\.\\d+\\.\\d+\"").containsMatchIn(text), "the JNA version is a literal 5.x pin")
         assertTrue(Regex("(implementation|api)\\(\"[^\"]+\"\\)").findAll(text).none { !it.value.contains("jna") }, "no other third-party dependency")

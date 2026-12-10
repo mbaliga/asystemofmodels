@@ -45,7 +45,7 @@ object MeshKit {
         override fun close() { svc.close(); ledger.close() }
     }
 
-    fun machine(name: String, lender: EnginePort?, local: LocalEngine = xyz.mdhv.asom.inference.NoopEngine, held: Boolean = lender != null, config: NodeConfig = fastConfig(), advisorFactory: ((String) -> LocalEngine?)? = null, dir: Path = Files.createTempDirectory("asom-mesh-$name-")): Machine {
+    fun machine(name: String, lender: EnginePort?, local: LocalEngine = xyz.mdhv.asom.inference.NoopEngine, held: Boolean = lender != null, config: NodeConfig = fastConfig(), advisorFactory: ((String) -> LocalEngine?)? = null, dir: Path = Files.createTempDirectory("asom-mesh-$name-"), interfaces: xyz.mdhv.asom.mesh.net.InterfaceProvider = StaticInterfaces(listOf(NodeKit.loopbackIface()))): Machine {
         val paths = NodePaths(HostMode.FOREGROUND, dir.resolve("state"), dir.resolve("data"), dir.resolve("state/ledger"), dir.resolve("data/identity"), dir.resolve("run"), dir.resolve("run/ctl.sock"))
         for (d in listOf(paths.stateDir, paths.dataDir, paths.ledgerDir, paths.identityDir, paths.runtimeDir)) Files.createDirectories(d)
         val platform = FakePlatform(nikFactory = { p ->
@@ -60,7 +60,7 @@ object MeshKit {
         val rt = NodeRuntime(platform, HostMode.FOREGROUND, config)
         val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve("ledger.jsonl"))
         val hooks = MeshHooks(
-            interfaces = StaticInterfaces(listOf(NodeKit.loopbackIface())), lenderEngine = lender, heldShas = if (held) ({ listOf(SHA) }) else null, borrowLingerMs = 300,
+            interfaces = interfaces, lenderEngine = lender, heldShas = if (held) ({ listOf(SHA) }) else null, borrowLingerMs = 300,
             deviceName = name, advisorEngineFactory = advisorFactory,
         )
         val svc = MeshService(paths, platform, config, rt, QueueCountingEngine(local), ledger, FileKeyVault(paths.dataDir.resolve("keys.vault")), hooks)

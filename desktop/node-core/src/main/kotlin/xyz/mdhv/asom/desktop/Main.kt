@@ -8,10 +8,13 @@ import xyz.mdhv.asom.catalogue.download.ModelLayout
 import xyz.mdhv.asom.desktop.control.TrustGate
 import xyz.mdhv.asom.desktop.engine.EngineWiring
 import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
+import xyz.mdhv.asom.desktop.mesh.InteractiveConsole
+import xyz.mdhv.asom.desktop.mesh.InteractiveHost
 import xyz.mdhv.asom.desktop.mesh.MeshControlHandler
 import xyz.mdhv.asom.desktop.mesh.MeshHooks
 import xyz.mdhv.asom.desktop.mesh.MeshService
 import xyz.mdhv.asom.desktop.mesh.QueueCountingEngine
+import xyz.mdhv.asom.desktop.mesh.SystemInteractiveConsole
 import xyz.mdhv.asom.desktop.vault.FileKeyVault
 
 /**
@@ -24,7 +27,7 @@ import xyz.mdhv.asom.desktop.vault.FileKeyVault
  */
 object NodeMain {
     const val LEDGER_FILE = "ledger.jsonl"
-    private const val USAGE = "usage: asom-node --mode=system|user|foreground|selftest [--config=<file>]"
+    private const val USAGE = "usage: asom-node --mode=system|user|foreground|selftest [--interactive] [--config=<file>]"
 
     fun run(args: List<String>, env: NodeEnv, lookup: HostLookup, awaitShutdown: (NodeRuntime) -> Unit): Int =
         runWith(args, env, lookup, MeshHooks(), awaitShutdown)
@@ -39,8 +42,10 @@ object NodeMain {
     ): Int {
         var modeName: String? = null
         var configPath: String? = null
+        var interactive = false
         for (a in args) {
             when {
+                a == "--interactive" -> interactive = true
                 a.startsWith("--mode=") -> modeName = a.removePrefix("--mode=")
                 a == "--foreground" -> modeName = "foreground"
                 a == "--self-test" -> modeName = "selftest"
@@ -77,8 +82,20 @@ object NodeMain {
 
         if (selftest) return SelfTest(platform, env).run()
 
+        // D-S3-14: `--interactive` serves the owner verbs from this process's OWN terminal. It needs a real console (a pipe or a service has none) and is the way to
+        // pair, lend and add keys on a host whose control socket refuses trust-raising verbs (Windows) or is not built yet (macOS).
+        var console: InteractiveConsole? = null
+        if (interactive) {
+            console = (hooks.console ?: SystemInteractiveConsole::open)()
+            if (console == null) {
+                env.err.println("asom-node: --interactive needs a real console (stdin and stdout are not a terminal); run it from a terminal, or use the desktop app")
+                return ExitCodes.REFUSED
+            }
+        }
+
         val rt: NodeRuntime
         var controlLine: String
+        var interactiveHandler: MeshControlHandler? = null
         try {
             val paths = platform.paths(mode)
             platform.prepare(paths)
@@ -86,8 +103,9 @@ object NodeMain {
             val wiring = EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir)))
             rt = NodeRuntime(platform, mode, config, engine = wiring)
             val socket = platform.controlSocket(paths)
-            if (socket is PartiallyImplemented && socket.notYetImplemented.any { it.feature.startsWith("control-socket") }) {
-                // a host without a control socket yet (Windows, macOS in this stage) has no CLI transport and no mesh runtime: nothing is created
+            val socketBuilt = !(socket is PartiallyImplemented && socket.notYetImplemented.any { it.feature.startsWith("control-socket") })
+            if (!socketBuilt && console == null) {
+                // a host without a control socket yet (Windows, macOS in this stage) has no CLI transport: with no console either, no mesh runtime is created
                 controlLine = "control-socket=NOT_YET_IMPLEMENTED(DL2)"
             } else {
                 val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
@@ -99,12 +117,15 @@ object NodeMain {
                 val svc = MeshService(paths, platform, config, rt, serving, ledger, vault, hooks, advisorFactory)
                 rt.closers += svc
                 val handler = TrustGate(platform.socketKind, MeshControlHandler(svc, paths.ledgerDir.resolve(LEDGER_FILE)) { Thread({ Runtime.getRuntime().exit(0) }, "asom-shutdown").start() })
-                controlLine = try {
+                controlLine = if (!socketBuilt) {
+                    "control-socket=NOT_YET_IMPLEMENTED(DL2) console=interactive"
+                } else try {
                     rt.closers += socket.start(handler)
-                    "control-socket=${paths.controlSocket}"
+                    "control-socket=${paths.controlSocket}" + if (console != null) " console=interactive" else ""
                 } catch (e: NotYetImplementedException) {
-                    "control-socket=NOT_YET_IMPLEMENTED(${e.track})"
+                    "control-socket=NOT_YET_IMPLEMENTED(${e.track})" + if (console != null) " console=interactive" else ""
                 }
+                if (console != null) interactiveHandler = MeshControlHandler(svc, paths.ledgerDir.resolve(LEDGER_FILE)) { Thread({ Runtime.getRuntime().exit(0) }, "asom-shutdown").start() }
             }
         } catch (e: HostRefusedException) {
             env.err.println("asom-node: ${e.message}")
@@ -118,6 +139,13 @@ object NodeMain {
         }
         env.err.println(NodeVersion.BANNER)
         env.err.println("mode=${mode.cliName} host=${mode.label} fsm=${rt.fsm.state} listeners=none $controlLine")
+        val ih = interactiveHandler
+        if (console != null && ih != null) {
+            Runtime.getRuntime().addShutdownHook(Thread({ rt.shutdown() }, "asom-drain"))
+            val code = InteractiveHost.run(ih, console, env)
+            rt.shutdown()
+            return code
+        }
         awaitShutdown(rt)
         return ExitCodes.OK
     }

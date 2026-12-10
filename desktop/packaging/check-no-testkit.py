@@ -45,10 +45,14 @@ def scan_path(p, out):
     parent = os.path.basename(os.path.dirname(p))
     if parent == "bin" or LAUNCHER.search(base):
         try:
-            text = open(p, encoding="utf-8", errors="replace").read()
+            raw = open(p, "rb").read()
         except OSError:
             return 0
         scanned += 1
+        if b"\0" in raw[:8192]:
+            # a native launcher or tool (ELF, Mach-O, PE: jpackage's own launchers, the jlink runtime's java and keytool) is not a script: there is no text to expand a variable in
+            return scanned
+        text = raw.decode("utf-8", errors="replace")
         for i, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith("#") or line.lstrip().lower().startswith(("rem ", "@rem")):
                 continue
@@ -88,6 +92,11 @@ def main(argv):
         open(os.path.join(ok, "bin", "asom.bat"), "w").write('"%JAVA_EXE%" %DEFAULT_JVM_OPTS%  -classpath x\n')
         out = []
         assert scan_path(ok, out) == 2 and not out, out
+        # a native binary under bin/ is counted and never read as a script (a jlink runtime has ELF files there)
+        nb = os.path.join(d, "native"); os.makedirs(os.path.join(nb, "bin"))
+        open(os.path.join(nb, "bin", "java"), "wb").write(b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 64 + b"CLASSPATH=$CLASSPATH JAVA_TOOL_OPTIONS")
+        out = []
+        assert scan_path(nb, out) == 1 and not out, out
         out = []
         assert scan_path(os.path.join(d, "nothing"), out) == 0
         print("check-no-testkit selftest: OK (clean passes, 3 violations found, option-variable hooks found, empty scan is 0)")

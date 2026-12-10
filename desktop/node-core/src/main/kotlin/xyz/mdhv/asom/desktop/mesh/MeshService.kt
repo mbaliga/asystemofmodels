@@ -71,6 +71,8 @@ class MeshHooks(
     val localEngine: LocalEngine? = null,
     /** How long the node stays enabled after a borrow ended, so that a burst of requests reuses its sessions. */
     val borrowLingerMs: Long = 3_000,
+    /** Test seam for `--interactive`: a scripted console. Null in production: the node's own real terminal ([SystemInteractiveConsole]) or a refusal. */
+    val console: (() -> InteractiveConsole?)? = null,
 )
 
 class MeshRefused(val code: String, message: String) : IllegalStateException(message)
@@ -462,7 +464,7 @@ class MeshService(
         val states = confirmationStates()
         put("networks", buildJsonArray {
             for (i in listInterfaces()) add(buildJsonObject {
-                put("id", i.id); put("kind", i.kind.name); put("confirmation", states[i.id] ?: "NONE")
+                put("id", i.id); put("name", i.name); put("kind", i.kind.name); put("confirmation", states[i.id] ?: "NONE")
             })
         })
         put("peers", buildJsonArray {

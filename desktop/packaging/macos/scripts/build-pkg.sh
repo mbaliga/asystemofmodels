@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# NOT-YET-IMPLEMENTED: PLATFORM_PLAN step MC5 (D-v2). This stub does nothing and fails on purpose, so that no job can mistake it for the real script.
-# Entry criteria not met: D-v2 needs D21, D22, D23, D25, D27 and D28 (design 9.3; R3-CONFORMANCE-10, R3-CLOSURE-8).
-# What it will do (macos.md 10.1): pkgbuild and productbuild (hostArchitectures arm64, no scripts) with the Developer ID Installer signature.
-echo "NOT-YET-IMPLEMENTED: build-pkg.sh belongs to step MC5 of the macOS track (D-v2); it has not been built" >&2
-exit 3
+# build-pkg.sh: an UNSIGNED component installer package (pkgbuild) that installs asom-node.app into /Applications and runs no script (mode A: no pre or post install). Not for release.
+#   build-pkg.sh --app <asom-node.app> [--out <dir>] [--version <ver>]
+set -euo pipefail
+app=""; out=""; ver="0.0.0-scaffold"
+while [ "$#" -gt 0 ]; do case "$1" in --app) app="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --version) ver="$2"; shift 2 ;; -h|--help) sed -n '2,4p' "$0"; exit 0 ;; *) echo "build-pkg: unknown argument $1" >&2; exit 2 ;; esac; done
+[ "$(uname -s)" = Darwin ] && [ -d "$app/Contents/MacOS" ] || { echo "build-pkg: needs macOS and --app <asom-node.app>" >&2; exit 2; }
+[ -n "$out" ] || out="$(dirname "$app")"
+mkdir -p "$out"; out="$(cd "$out" && pwd)"
+appver="$(printf '%s' "$ver" | sed -n 's/^\([0-9]\{1,\}\(\.[0-9]\{1,\}\)\{0,2\}\).*/\1/p')"; [ -n "$appver" ] || appver="0.0.0"
+root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
+cp -R "$app" "$root/"
+pkg="$out/asom-desktop-$ver-macos-$(uname -m)-UNSIGNED-not-for-release.pkg"
+rm -f "$pkg"
+pkgbuild --root "$root" --identifier xyz.mdhv.asom.desktop.pkg --version "$appver" --install-location /Applications "$pkg" >/dev/null
+echo "pkg: $pkg"

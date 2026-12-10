@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 import xyz.mdhv.asom.desktop.ExitCodes
 import xyz.mdhv.asom.desktop.HostFinder
+import xyz.mdhv.asom.desktop.HostLookup
 import xyz.mdhv.asom.desktop.NodeEnv
 import xyz.mdhv.asom.desktop.NodeMain
 import xyz.mdhv.asom.desktop.blockUntilSignalled
@@ -22,9 +23,26 @@ import xyz.mdhv.asom.mesh.testkit.StaticInterfaces
  */
 object NodeTestLauncher {
     @JvmStatic fun main(args: Array<String>) {
+        exitProcess(launch(args, HostFinder.find()))
+    }
+
+    /**
+     * TEST ONLY: a console over stdin and stdout, so a test driver on any operating system (Windows has no pty and no socket for trust-raising verbs) can run the owner
+     * verbs in the node's own process (`--interactive`, D-S3-14). A prompt is written without a newline and the answer is the next stdin line; a secret is read the same way
+     * (the driver never echoes it). The production console is [xyz.mdhv.asom.desktop.mesh.SystemInteractiveConsole], which refuses a pipe.
+     */
+    class StdioConsole : xyz.mdhv.asom.desktop.mesh.InteractiveConsole {
+        private val inp = java.io.BufferedReader(java.io.InputStreamReader(System.`in`, Charsets.UTF_8))
+        override val out: java.io.PrintStream = java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8")
+        override fun readLine(prompt: String): String? { out.print(prompt); out.flush(); return inp.readLine() }
+        override fun readSecret(prompt: String): CharArray? = readLine(prompt)?.toCharArray()
+    }
+
+    /** The launcher body; [lookup] is the host (a platform test launcher passes its own, for example a macOS host with the file key tier). Returns the exit code. */
+    fun launch(args: Array<String>, lookup: xyz.mdhv.asom.desktop.HostLookup): Int {
         if (System.getProperty(LoopbackPolicy.FLAG) != "true" || !LoopbackPolicy.allowed()) {
             System.err.println("REFUSED: NodeTestLauncher is TEST-ONLY; it needs -D${LoopbackPolicy.FLAG}=true and the testkit on the class path")
-            exitProcess(2)
+            return 2
         }
         val kv = HashMap<String, String>()
         val flags = HashSet<String>()
@@ -33,7 +51,7 @@ object NodeTestLauncher {
             val a = args[i]
             require(a.startsWith("--")) { "unexpected argument $a" }
             val k = a.removePrefix("--")
-            if (k in setOf("lender", "local-fake", "local-busy")) flags += k else kv[k] = args.getOrElse(++i) { error("--$k needs a value") }
+            if (k in setOf("lender", "local-fake", "local-busy", "interactive")) flags += k else kv[k] = args.getOrElse(++i) { error("--$k needs a value") }
             i++
         }
         val name = kv["name"] ?: "testnode"
@@ -45,8 +63,9 @@ object NodeTestLauncher {
         val hooks = MeshHooks(
             interfaces = StaticInterfaces(listOf(NodeKit.loopbackIface())), decorate = { c, label -> tap.wrap(c, label) }, lenderEngine = lender,
             heldShas = if (lender != null) ({ listOf(TestEngines.SHA) }) else null, deviceName = name, localEngine = local, borrowLingerMs = kv["linger-ms"]?.toLong() ?: 1_500,
+            console = if ("interactive" in flags) ({ StdioConsole() }) else null,
         )
-        val nodeArgs = listOf("--foreground") + (kv["config"]?.let { listOf("--config=$it") } ?: emptyList())
-        exitProcess(NodeMain.runWith(nodeArgs, NodeEnv.system(), HostFinder.find(), hooks, ::blockUntilSignalled).also { if (it != ExitCodes.OK) System.err.println("node exited with $it") })
+        val nodeArgs = listOf("--foreground") + (if ("interactive" in flags) listOf("--interactive") else emptyList()) + (kv["config"]?.let { listOf("--config=$it") } ?: emptyList())
+        return NodeMain.runWith(nodeArgs, NodeEnv.system(), lookup, hooks, ::blockUntilSignalled).also { if (it != ExitCodes.OK) System.err.println("node exited with $it") }
     }
 }

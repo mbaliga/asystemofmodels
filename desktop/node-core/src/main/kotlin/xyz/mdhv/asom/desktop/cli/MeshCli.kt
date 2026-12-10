@@ -237,7 +237,7 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         val t = transport ?: return null
         val st = try { t.call(ControlRequest(1, ControlCommand.MESH_STATUS)) {} } catch (_: IOException) { return null }
         val r = st.result ?: return null
-        val ids = (r["networks"] as? JsonArray).orEmpty().map { it as JsonObject }.filter { s(it, "confirmation") == "MATCH" }.map { s(it, "id") }
+        val ids = (r["networks"] as? JsonArray).orEmpty().map { it as JsonObject }.filter { s(it, "confirmation") == "MATCH" }.map { n -> s(n, "name").let { nm -> if (nm == "-") s(n, "id") else nm } }
         return ids to ((r["port"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 11436)
     }
 

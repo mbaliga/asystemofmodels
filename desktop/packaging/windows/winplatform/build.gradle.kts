@@ -26,6 +26,7 @@ dependencies {
     implementation("net.java.dev.jna:jna-platform:$jnaVersion")
 
     testImplementation(libs.kotlin.test)
+    testImplementation(testFixtures(project(":node-core")))
 }
 
 tasks.test {
@@ -53,4 +54,34 @@ tasks.test {
             )
         }
     }))
+}
+
+// :testkitInstall (S3 stage C): the test-only node for the two-process mesh test on this operating system. node-core's testkit (NodeTestLauncher, frame tap, scripted lender engine, the
+// loopback sentinel), this host's jars, and the host's own test launcher (the file key tier injected by the constructor). Never part of a package; the UNSIGNED-not-for-release name says so.
+val hostTestkitJar = tasks.register<Jar>("testkitJar") {
+    archiveClassifier.set("testkit")
+    from(sourceSets.test.get().output) { include("xyz/mdhv/asom/desktop/testkit/**") }
+    dependsOn(tasks.named("testClasses"))
+}
+tasks.register<Sync>("testkitInstall") {
+    group = "distribution"
+    description = "build/testkit: the test-only node (NodeTestLauncher and this host's test launcher) with every jar it needs (UNSIGNED, not for release; never shipped)"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn(":node-core:testkitInstall")
+    into(layout.buildDirectory.dir("testkit"))
+    from(project(":node-core").layout.buildDirectory.dir("testkit")) { into("") }
+    from(tasks.named<Jar>("jar")) { into("lib") }
+    from(hostTestkitJar) { into("lib") }
+    from(configurations.named("runtimeClasspath")) { into("lib") }
+}
+
+// :appLib (S3 stage C): the jars a package of this operating system ships (this host module, :node-core, :server, their runtime dependencies), never a testkit class. jpackage and
+// jdeps read this directory; packaging/check-no-testkit.py scans the result.
+tasks.register<Sync>("appLib") {
+    group = "distribution"
+    description = "build/app/lib: the shipped jars of this host"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into(layout.buildDirectory.dir("app/lib"))
+    from(tasks.named<Jar>("jar"))
+    from(configurations.named("runtimeClasspath"))
 }
