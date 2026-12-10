@@ -26,6 +26,12 @@ class WinSourceHygieneTest {
     }
 
     @Test
+    fun `no property or variable selects the key tier in production code`() {
+        val v = offenders("key tier from the environment") { _, t -> Regex("asom\\.key\\.tier|ASOM_KEY_TIER").containsMatchIn(t) }
+        assertTrue(v.isEmpty(), v.toString())
+    }
+
+    @Test
     fun `nothing prints outside the injected streams, nothing listens, nothing binds a wildcard, no Android`() {
         val bare = Regex("(?<![\\w.])(?<!fun )(println|print)\\(")
         val v = offenders("bare print or System.out/err") { _, t -> bare.containsMatchIn(t) || Regex("System\\.(out|err)").containsMatchIn(t) } +

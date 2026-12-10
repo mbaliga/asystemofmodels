@@ -208,4 +208,14 @@ class MeshServiceTest {
             assertEquals("off", (own.svc.borrow.advisorOff()["state"] as JsonPrimitive).content)
         }
     }
+
+    @Test
+    fun `a second mesh service on the same state directory is refused until the first is closed`() {
+        val a = MeshKit.machine("alpha", null)
+        val e = assertFailsWith<MeshRefused> { MeshKit.machine("again", null, dir = a.dir) }
+        assertEquals("NODE_ALREADY_RUNNING", e.code)
+        assertTrue("already running" in (e.message ?: ""), e.message)
+        a.close()
+        MeshKit.machine("after", null, dir = a.dir).close()
+    }
 }

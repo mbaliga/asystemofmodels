@@ -33,6 +33,8 @@ data class WinOptions(
     val peerPort: Int = DEFAULT_PEER_PORT,
     val serviceName: String = SERVICE_NAME,
     val installDir: String? = null,
+    /** Constructor-injected by test code only: no system property, environment variable or launcher option reaches it, so nothing can downgrade the tier (T2 then T1). */
+    val keyTier: xyz.mdhv.asom.desktop.win.keys.KeyTierRequest = xyz.mdhv.asom.desktop.win.keys.KeyTierRequest.AUTO,
 ) {
     init {
         require(peerPort in 1024..65535) { "peer port out of range" }

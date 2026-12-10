@@ -100,6 +100,9 @@ class MeshService(
 
     private val interfaceProvider: InterfaceProvider = hooks.interfaces ?: platform.interfaceProvider() ?: JvmInterfaceProvider()
 
+    /** One mesh service per state directory: a second holder (another process, or this one twice) is refused before it reads or writes any state. */
+    private val instanceLock: java.nio.channels.FileChannel = acquireInstanceLock(paths)
+
     val stateFile = MeshStateFile(paths.stateDir.resolve("mesh-state.json"))
     private val registryStore = FileRegistryStore(paths.stateDir.resolve("mesh-registry.json"))
     private val baseEnginePort: EnginePort = hooks.lenderEngine ?: LocalEnginePort(engine, hooks.catalogue)
@@ -126,11 +129,17 @@ class MeshService(
     val borrow: MeshBorrow by lazy { MeshBorrow(this, engine, hooks, shaOf) }
 
     init {
+      try {
         // a trace sink and an advisor are per-run: nothing reopens them at start, so the state file must not claim them
         runCatching { if (stateFile.read().let { it.trace || it.advisorModel != null }) stateFile.update { it.copy(trace = false, advisorModel = null) } }
         // a node the owner enabled earlier opens its identity again at start (never creates one: that is the first mesh-enable's act)
         if (stateFile.read().enabled) runCatching { openNode(create = false) }
         scheduler.scheduleWithFixedDelay({ runCatching { housekeeping() } }, 250, 250, TimeUnit.MILLISECONDS)
+      } catch (t: Throwable) {
+        runCatching { scheduler.shutdownNow() }
+        runCatching { instanceLock.close() }
+        throw t
+      }
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------------ node
@@ -311,10 +320,16 @@ class MeshService(
 
     // ------------------------------------------------------------------------------------------------------------------------------------ pairing
 
+    /** Pairing never bypasses the host's gate: a closed gate refuses with its code, and nothing is bound. */
+    private fun requireHostGate() {
+        (hostGate() as? MeshListenerCheck.Closed)?.let { throw MeshRefused(it.code, it.detail) }
+    }
+
     fun openPairing(): xyz.mdhv.asom.mesh.node.PairingWindow {
         val n = nodeRef ?: throw MeshRefused("MESH_OFF", "enable the mesh first (asom mesh enable)")
         if (!stateFile.read().enabled) throw MeshRefused("MESH_OFF", "the mesh is not enabled")
         if (n.confirmations.all().isEmpty()) throw MeshRefused("NO_CONFIRMED_NETWORK", "no confirmed network: run `asom lan confirm <iface>`")
+        requireHostGate()
         // the window needs the listener bound; the 120 s clock starts when the window opens
         leases.incrementAndGet()
         try {
@@ -331,6 +346,7 @@ class MeshService(
         val n = nodeRef ?: throw MeshRefused("MESH_OFF", "enable the mesh first (asom mesh enable)")
         if (!stateFile.read().enabled) throw MeshRefused("MESH_OFF", "the mesh is not enabled")
         if (n.confirmations.all().isEmpty()) throw MeshRefused("NO_CONFIRMED_NETWORK", "no confirmed network: run `asom lan confirm <iface>`")
+        requireHostGate()
         val h = n.join(qr)
         reconcile()
         return h
@@ -467,7 +483,31 @@ class MeshService(
         nodeRef?.close()
         runCatching { borrow.close() }
         (baseEnginePort as? LocalEnginePort)?.close()
+        runCatching { instanceLock.close() }
     }
+}
+
+internal const val NODE_ALREADY_RUNNING = "NODE_ALREADY_RUNNING"
+
+private fun acquireInstanceLock(paths: NodePaths): java.nio.channels.FileChannel {
+    java.nio.file.Files.createDirectories(paths.stateDir)
+    val ch = java.nio.channels.FileChannel.open(
+        paths.stateDir.resolve("node.lock"),
+        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+    )
+    val held = try {
+        ch.tryLock() != null
+    } catch (e: java.nio.channels.OverlappingFileLockException) {
+        false
+    } catch (e: java.io.IOException) {
+        runCatching { ch.close() }
+        throw e
+    }
+    if (!held) {
+        runCatching { ch.close() }
+        throw MeshRefused(NODE_ALREADY_RUNNING, "a node is already running for this user; use asom or stop it")
+    }
+    return ch
 }
 
 private const val GATE_TTL_MS = 2_000L

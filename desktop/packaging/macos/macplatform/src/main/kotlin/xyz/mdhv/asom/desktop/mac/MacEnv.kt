@@ -47,6 +47,8 @@ class MacEnv(
 data class MacOptions(
     val teamId: String? = MacBuildInfo.teamId(),
     val serviceLabel: String = SERVICE_LABEL,
+    /** Constructor-injected by test code only: no system property, environment variable or launcher option reaches it, so nothing can downgrade the tier. */
+    val keyTier: xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest = xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest.AUTO,
 ) {
     init {
         require(teamId == null || TEAM_ID.matches(teamId)) { "a Team ID is exactly ten upper-case letters and digits" }

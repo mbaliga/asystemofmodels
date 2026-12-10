@@ -50,13 +50,13 @@ class LauncherProcessTest {
     private fun processBuilder(script: String, args: List<String>, javaOpts: String? = null, home: Path = nodeHome()): ProcessBuilder {
         val pb = ProcessBuilder(command(script, args))
         val env = pb.environment()
-        env.remove("JAVA_TOOL_OPTIONS") // the container's proxy settings are printed by the JVM itself and are not asom output
+        env.remove("JAVA_TOOL_OPTIONS") // (set again below for a test that needs a JVM option) the container's proxy settings are printed by the JVM itself and are not asom output
         env["HOME"] = home.toString()
         env["XDG_STATE_HOME"] = home.resolve("state").toString()
         env["XDG_DATA_HOME"] = home.resolve("data").toString()
         env["XDG_RUNTIME_DIR"] = home.resolve("run").toString()
         env.putAll(secretEnv)
-        if (javaOpts != null) env["JAVA_OPTS"] = javaOpts
+        if (javaOpts != null) env["JAVA_TOOL_OPTIONS"] = javaOpts // the launchers carry no JAVA_OPTS hook; the JVM itself reads this one
         return pb
     }
 

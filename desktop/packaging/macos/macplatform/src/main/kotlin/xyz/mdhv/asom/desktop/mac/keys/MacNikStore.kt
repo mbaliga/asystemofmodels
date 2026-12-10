@@ -24,7 +24,7 @@ class MacNikStore(
     private val paths: NodePaths,
     private val client: HelperClient,
     private val guard: MigrationGuard?,
-    /** AUTO is the Secure Enclave where it works, else the file; FILE (`-Dasom.key.tier=file`, CI and headless tests only) is the file tier. */
+    /** AUTO is the Secure Enclave where it works, else the file; FILE (`MacOptions.keyTier`, injected by test code only) is the file tier. */
     private val tierRequest: KeyTierRequest = KeyTierRequest.AUTO,
     private val ownUid: () -> Int?,
 ) : NikStore {

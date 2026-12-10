@@ -102,7 +102,7 @@ class WinPlatform(
     override fun nikStore(paths: NodePaths): NikStore =
         WinNikStore(
             paths, WinNikBackends(natives.cng, natives.dpapi, natives.acl), env.userSid, options.serviceName,
-            if (System.getProperty("asom.key.tier") == "file") KeyTierRequest.FILE else KeyTierRequest.AUTO,
+            options.keyTier,
         )
 
     /** DPAPI, user scope (OD-S3-2). Keys are entered only in-process here: the control socket refuses every trust-raising verb on Windows. */

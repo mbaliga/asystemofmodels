@@ -123,7 +123,7 @@ class MacPlatform(
 
     override fun nikStore(paths: NodePaths): NikStore =
         MacNikStore(paths, client, MigrationGuard(paths.identityDir.resolve("binding.json"), { client.platformDigest() }),
-            if (System.getProperty("asom.key.tier") == "file") xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest.FILE else xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest.AUTO,
+            options.keyTier,
             env.ownUid,
         )
 

@@ -30,6 +30,23 @@ dependencies {
     testImplementation(testFixtures(project(":node-core")))
 }
 
+// The shipped launchers carry no option-variable hook: Gradle's stock scripts append $JAVA_OPTS and $<APP>_OPTS to the JVM command line, which would let the environment
+// add -javaagent:, -Xbootclasspath/a: or -Dasom.* switches (packaging/check-no-testkit.py flags exactly that). Their default JVM options stay; the variables go.
+fun CreateStartScripts.stripOptionHooks() {
+    doLast {
+        val sh = Regex("""\s[$]JAVA_OPTS\s[$][A-Z_]+_OPTS""")
+        val bat = Regex("""\s%JAVA_OPTS%\s+%[A-Z_]+_OPTS%""")
+        val s = unixScript.readText().let { t -> sh.replace(t, "") }
+            .lineSequence().filterNot { it.trimStart().startsWith("#") && it.contains("_OPTS") }.joinToString("\n")
+        val b = windowsScript.readText().let { t -> bat.replace(t, "") }
+            .lineSequence().filterNot { it.trimStart().startsWith("@rem") && it.contains("_OPTS") }.joinToString("\n")
+        check(!Regex("""[$%][{]?JAVA_OPTS""").containsMatchIn(s + b)) { "a launcher still expands JAVA_OPTS" }
+        unixScript.writeText(s)
+        windowsScript.writeText(b)
+    }
+}
+tasks.named<CreateStartScripts>("startScripts") { stripOptionHooks() }
+
 // The second launcher, `asom` (the owner CLI), shares the runtime classpath of `asom-node`.
 val cliStartScripts = tasks.register<CreateStartScripts>("cliStartScripts") {
     applicationName = "asom"
@@ -37,6 +54,7 @@ val cliStartScripts = tasks.register<CreateStartScripts>("cliStartScripts") {
     outputDir = layout.buildDirectory.dir("cliScripts").get().asFile
     classpath = tasks.named<CreateStartScripts>("startScripts").get().classpath
     defaultJvmOpts = listOf("-Dfile.encoding=UTF-8", "-XX:-CreateCoredumpOnCrash", "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED")
+    stripOptionHooks()
 }
 distributions {
     main {

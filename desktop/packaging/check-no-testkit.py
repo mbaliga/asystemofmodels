@@ -4,13 +4,15 @@
 usage: check-no-testkit.py <dir-or-zip-or-jar>...   |   check-no-testkit.py --selftest
 Scans every .jar/.zip (recursively, also inside a directory tree) for entries under xyz/mdhv/asom/desktop/testkit/ or xyz/mdhv/asom/mesh/testkit/
 or any entry named *FrameTap*, and every launcher script (bin/*, *.sh, *.bat, *.cmd) for a hook that lets the environment extend the class path or
-turn the test kit on (CLASSPATH=, JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS, ASOM_TESTKIT, -Dasom.mesh.testLoopback). Exit 0 only when nothing is found AND
+turn the test kit on (CLASSPATH=, JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS, ASOM_TESTKIT, -Dasom.mesh.testLoopback, -Dasom.key.tier, and any expansion of
+JAVA_OPTS or an <APP>_OPTS variable, in .sh and in .bat form: those reach the JVM command line, so -javaagent: or -Xbootclasspath/a: could ride in). Exit 0 only when nothing is found AND
 something was scanned (an empty scan is a failure, not a pass).
 """
 import io, os, re, sys, tempfile, zipfile
 
 BAD_ENTRY = re.compile(r"(^|/)xyz/mdhv/asom/(desktop|mesh)/testkit/|FrameTap")
-BAD_HOOK = re.compile(r"(?<![A-Za-z_])(CLASSPATH\s*=[^\n]*\$\{?CLASSPATH(?![^\n]*cygpath)|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|ASOM_TESTKIT|asom\.mesh\.testLoopback)")
+BAD_HOOK = re.compile(r"(?<![A-Za-z_])(CLASSPATH\s*=[^\n]*\$\{?CLASSPATH(?![^\n]*cygpath)|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|ASOM_TESTKIT|asom\.mesh\.testLoopback|asom\.key\.tier)"
+                      r"|[$%]\{?(?!DEFAULT_JVM_OPTS)(?:JAVA_OPTS|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_OPTS)\b")
 LAUNCHER = re.compile(r"(\.sh|\.bat|\.cmd)$")
 
 
@@ -48,7 +50,7 @@ def scan_path(p, out):
             return 0
         scanned += 1
         for i, line in enumerate(text.splitlines(), 1):
-            if line.lstrip().startswith("#") or line.lstrip().lower().startswith("rem "):
+            if line.lstrip().startswith("#") or line.lstrip().lower().startswith(("rem ", "@rem")):
                 continue
             if "cygpath" in line:  # the Gradle launcher's own Cygwin path conversion, not an environment hook
                 continue
@@ -74,9 +76,21 @@ def main(argv):
         out = []
         scan_path(bad, out)
         assert len(out) == 3, out
+        # a Gradle-style launcher that expands JAVA_OPTS and <APP>_OPTS is a hook (sh and bat), the DEFAULT_JVM_OPTS expansion alone is not
+        gr = os.path.join(d, "gradle"); os.makedirs(os.path.join(gr, "bin"))
+        open(os.path.join(gr, "bin", "asom-node"), "w").write('DEFAULT_JVM_OPTS=\'"-Dx=1"\'\n# JAVA_OPTS in a comment\nprintf \'%s\\n\' "$DEFAULT_JVM_OPTS $JAVA_OPTS $ASOM_NODE_OPTS" |\n')
+        open(os.path.join(gr, "bin", "asom-node.bat"), "w").write('@rem JAVA_OPTS\n"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %ASOM_NODE_OPTS%  -classpath x\n')
+        out = []
+        scan_path(gr, out)
+        assert len(out) == 2, out
+        ok = os.path.join(d, "okl"); os.makedirs(os.path.join(ok, "bin"))
+        open(os.path.join(ok, "bin", "asom"), "w").write('DEFAULT_JVM_OPTS=\'"-Dx=1"\'\nprintf \'%s\\n\' "$DEFAULT_JVM_OPTS" |\n')
+        open(os.path.join(ok, "bin", "asom.bat"), "w").write('"%JAVA_EXE%" %DEFAULT_JVM_OPTS%  -classpath x\n')
+        out = []
+        assert scan_path(ok, out) == 2 and not out, out
         out = []
         assert scan_path(os.path.join(d, "nothing"), out) == 0
-        print("check-no-testkit selftest: OK (clean passes, 3 violations found, empty scan is 0)")
+        print("check-no-testkit selftest: OK (clean passes, 3 violations found, option-variable hooks found, empty scan is 0)")
         return 0
     if not argv:
         print(__doc__); return 2

@@ -147,4 +147,22 @@ class MeshFacadeTest {
             MeshKit.await(10_000, "listener closes when the gate closes") { a.svc.listenerReason() == null && !a.svc.node!!.enabled }
         }
     }
+
+    @Test
+    fun `a closed host gate refuses pairing with its code and binds nothing`() {
+        val a = MeshKit.machine("alpha", MeshKit.CatalogueScripted())
+        a.use {
+            val f = MeshFacade(a.svc)
+            a.platform.meshGate = MeshListenerCheck.Closed("RULE_MISSING", "no rule with the printed scopes")
+            f.enable(); f.confirmNetwork(f.snapshot().networks.single().id)
+            Thread.sleep(2_300) // the gate answer is cached for two seconds
+            val e = kotlin.runCatching { f.pairShow() }.exceptionOrNull()
+            assertTrue(e is MeshRefused, "pairShow must be refused, got $e")
+            assertEquals("RULE_MISSING", (e as MeshRefused).code)
+            assertFalse(a.svc.node!!.enabled, "the listener must stay unbound")
+            val j = kotlin.runCatching { a.svc.joinPairing("asom-pair://x") }.exceptionOrNull()
+            assertTrue(j is MeshRefused && j.code == "RULE_MISSING", "join must be refused, got $j")
+            assertFalse(a.svc.node!!.enabled)
+        }
+    }
 }

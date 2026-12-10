@@ -24,7 +24,7 @@ class WinNikStore(
     private val backends: WinNikBackends,
     private val ownerSid: () -> String?,
     private val serviceName: String = "asom",
-    /** AUTO is T2 then T1; FILE (`-Dasom.key.tier=file`, CI and headless tests only) is the DPAPI-wrapped T0 file. */
+    /** AUTO is T2 then T1; FILE (`WinOptions.keyTier`, injected by test code only) is the DPAPI-wrapped T0 file. */
     private val tierRequest: KeyTierRequest = KeyTierRequest.AUTO,
 ) : NikStore {
     private val service = paths.mode == HostMode.SYSTEM
