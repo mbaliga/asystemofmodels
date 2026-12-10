@@ -346,6 +346,31 @@ public final class MeshClient: @unchecked Sendable {
         }
     }
 
+    // MARK: owner controls added for s3-apple-app (a manual endpoint, the borrow switch, a read of the endpoint list)
+
+    /// The owner types an address for a peer. It goes through the same destination test as every other source (source `user`: RFC 1918, link-local, `fc00::/7`,
+    /// `fe80::/10`; never public, wildcard, DNS or a literal that is not an address) and is stored only when it passes. Returns whether it was stored.
+    @discardableResult
+    public func addEndpoint(_ pin: Pin, hostPort: String) -> Bool {
+        guard let ep = Endpoints.parse(hostPort.trimmingCharacters(in: .whitespaces)) else { return false }
+        return endpoints.add(pin, endpoint: ep, source: .user)
+    }
+
+    /// The endpoints known for a peer, as `host:port` text with the source that named them (`qr`, `hello`, `user`, `lastKnown`).
+    public func endpointList(_ pin: Pin) -> [(endpoint: String, source: String)] {
+        endpoints.endpoints(pin).map { ($0.endpoint.description, $0.source.rawValue) }
+    }
+
+    /// The borrow switch of one peer: whether this device may send that peer its own requests. Turning it off closes an open session to it.
+    @discardableResult
+    public func setRouting(_ pin: Pin, enabled: Bool) -> RegistryResult {
+        q.sync {
+            let r = registry.setRoute(pin, enabled: enabled, ceiling: .d1)
+            if !enabled { sessions[pin.nodeId]?.close(); sessions[pin.nodeId] = nil }
+            return r
+        }
+    }
+
     // MARK: chat
 
     public func chat(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {

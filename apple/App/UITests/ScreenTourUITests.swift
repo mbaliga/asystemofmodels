@@ -9,7 +9,7 @@ final class ScreenTourUITests: XCTestCase {
         ("Status", "Local engine"),
         ("Models", "One-click models"),
         ("Try", "Try a local model"),
-        ("Devices", "Pairing and the mesh arrive in step 3"),
+        ("Devices", "Use my devices lets this device borrow your other devices"),
         ("Bench", "The benchmark arrives in step 4"),
         ("Ledger", "Ledger of network events"),
         ("About", "Hyle commit f2d9d47"),

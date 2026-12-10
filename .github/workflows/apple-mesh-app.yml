@@ -1,0 +1,339 @@
+# S3 package s3-apple-app: the iPhone and iPad REQUESTER UI (apple/App over apple/AsomMesh). Requester only: iOS never lends, never listens, never browses, holds no key for
+# anyone else. NO Apple Watch relay and NO WatchConnectivity (OD-S3-12). Foreground-only dialling. UNSIGNED, not for release.
+#
+# EVIDENCE LABELS. guard and linux-model are E0 (hosted VM, no Apple toolchain). bridge-dry-run is a Linux LAB run of the host-side harness against two real desktop nodes (E0,
+# labelled): it proves the harness, not the app. device-build is E1 (an unsigned generic iOS device slice). e2e is E3 SIMULATOR: the app, in the iPhone and then the iPad
+# simulator, as a SEPARATE process under the production address policy (no loopback path), against two REAL desktop nodes (llama.cpp stories15m) listening on the macOS runner's
+# own en0 RFC 1918 address. If en0 is not RFC 1918 the e2e is BLOCKED(runner network) with the address recorded; there is no loopback fallback. A cancelled macOS job is
+# BLOCKED(runner capacity), never a pass.
+# NEVER EXERCISED BY ANY JOB HERE (NEEDS-DEVICE-VALIDATION, OD-2): the camera scan, the Secure Enclave key, the system Local Network prompt, real Wi-Fi, a real iPhone or iPad.
+#
+# This file was written in a container with a Linux Swift toolchain and no Xcode, no macOS and no GitHub Actions: it was only parsed as YAML, and its Linux-capable commands were run by
+# hand. EVERY macos job below is UNVERIFIED until a hosted run has been seen. CI status: CI not yet run.
+#
+# Existing workflows (apple-app, apple-models, apple-engine, apple-ios, apple-mesh) are untouched. apple-app.yml and apple-models.yml build this same project, so the AsomMesh package
+# must compile for iOS: their first green run with this change is part of this package's acceptance.
+#
+# Action pins are copied from apple-mesh.yml and apple-app.yml (checkout v4.3.1, setup-java v4.9.1, setup-gradle v4.4.3, upload-artifact v4.6.2).
+
+name: apple-mesh-app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/App/**"
+      - "apple/AsomMesh/**"
+      - ".github/workflows/apple-mesh-app.yml"
+  pull_request:
+    paths:
+      - "apple/App/**"
+      - "apple/AsomMesh/**"
+      - ".github/workflows/apple-mesh-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-mesh-app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # E0. No Apple toolchain: the source guard (no WatchConnectivity or WCSession in apple/App or apple/AsomMesh, no listener or browser, no loopback path, plist keys), the
+  # existing Hyle and networking guard, and the self-tests of every helper.
+  guard:
+    name: guard (no WatchConnectivity, no listener, no loopback path, plist keys)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Self-tests with negative controls
+        run: |
+          python3 -I apple/App/ci/check_mesh_app.py --selftest
+          python3 -I apple/App/ci/check_apple_hyle.py --selftest
+          python3 -I apple/App/ci/evidence_mesh.py --selftest
+          python3 -I apple/App/ci/pick_sim.py --selftest
+      - name: No WatchConnectivity or WCSession in apple/App or apple/AsomMesh (the grep the brief asks for, over every source and plist, ci/ excluded because the guards name the words)
+        run: |
+          if grep -rnE "WatchConnectivity|WCSession" apple/App apple/AsomMesh --exclude-dir=ci --exclude-dir=build --exclude-dir=.build; then echo "WatchConnectivity found"; exit 1; fi
+          echo "no WatchConnectivity, no WCSession"
+      - name: Guards on the real tree
+        run: |
+          python3 -I apple/App/ci/check_mesh_app.py
+          python3 -I apple/App/ci/check_apple_hyle.py
+          ./apple/AsomMesh/ci/guards.sh
+      - name: The bridge and its harness parse (no Python 3 syntax error)
+        run: python3 -I -m py_compile apple/App/ci/mesh_bridge.py apple/App/ci/test_mesh_bridge.py
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence_mesh.py --out evidence.jsonl --platform apple --level E0 --job guard --artifact evidence-apple-mesh-app-guard --runner ubuntu-24.04 --arch x86_64 --label "source guards"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-mesh-app-guard
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E0 on Linux (Swift 6.1, the same pinned image as apple-mesh.yml): the pure requester logic of the app (iOS/MeshModel.swift) with its unit tests, and the AsomMesh client tests
+  # (the package gained addEndpoint, endpointList and setRouting for this app).
+  linux-model:
+    name: linux-model (MeshModel unit tests, AsomMesh client tests) E0
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: swift:6.1-noble@sha256:3991e5dd5c40b04580c1e56f1ad6042f3173829b1995ffa53b84957371c25876
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: MeshModel and its tests on Linux
+        run: |
+          swift --version
+          bash apple/App/ci/typecheck_mesh_model.sh 2>&1 | tee model.log
+          grep -E "Executed [0-9]+ tests, with 0 failures" model.log
+      - name: AsomMesh client tests (MeshClientTests, including the endpoint and borrow-switch tests)
+        run: swift test --package-path apple/AsomMesh --filter MeshClientTests 2>&1 | tee mesh.log && grep -E "Executed [0-9]+ tests, with 0 failures" mesh.log | tail -1
+      - name: Evidence line (printf, since the Swift image is not assumed to carry python3)
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"apple","step":"S3","level":"E0","sha":"%s","workflow":"apple-mesh-app","job":"linux-model","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-apple-mesh-app-linux-model","status":"pass","label":"pure logic on Linux"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-mesh-app-linux-model
+          path: |
+            evidence.jsonl
+            model.log
+            mesh.log
+          retention-days: 7
+
+  # LAB, Linux: the host-side harness of the simulator test, run without Xcode. A third desktop node plays the app and speaks the same file protocol. It proves that two real nodes
+  # listening on a private LAN address (not loopback) pair (a wrong code refused, the right code accepted), serve borrows, fail over when one is killed, and that every borrowed
+  # attempt id is an infer-served row on a lender's own ledger. It proves nothing about the iOS app.
+  bridge-dry-run:
+    name: bridge-dry-run (two real nodes on a private LAN address, Linux LAB)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: ""
+      ANDROID_SDK_ROOT: ""
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Build the desktop test node (the Linux testkit) and the En0 launcher
+        run: |
+          ./gradlew -p desktop :node:testkitInstall :packaging:macos:macplatform:testkitInstall --console=plain
+          ./gradlew -p apple/App/ci/lender jar -PtestkitLib="$PWD/desktop/packaging/macos/macplatform/build/testkit/lib" --console=plain
+          mkdir -p "$RUNNER_TEMP/lib"
+          cp desktop/node/build/testkit/lib/*.jar "$RUNNER_TEMP/lib/"
+          cp apple/App/ci/lender/build/libs/apple-ci-lender.jar "$RUNNER_TEMP/lib/"
+      - name: A private LAN address on this runner (10.77.0.2 on the loopback device; a documented stand-in for en0, Linux only)
+        run: sudo ip addr add 10.77.0.2/32 dev lo
+      - name: Harness
+        run: python3 -u apple/App/ci/test_mesh_bridge.py --lib "$RUNNER_TEMP/lib" --ip 10.77.0.2 2>&1 | tee bridge-dry-run.log
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence_mesh.py --out evidence.jsonl --platform linux --level E0 --job bridge-dry-run --artifact evidence-apple-mesh-app-bridge-dry-run \
+            --runner ubuntu-24.04 --arch x86_64 --label "LAB: harness against two real nodes on a private LAN address; not the app"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-apple-mesh-app-bridge-dry-run
+          path: |
+            evidence.jsonl
+            bridge-dry-run.log
+          retention-days: 7
+
+  # E1. The unsigned generic iOS device slice (no simulator, no signing identity) and a read of the built Info.plist.
+  device-build:
+    name: device-build (unsigned generic iOS device, E1)
+    needs: guard
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner, architecture (arm64 asserted) and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+      - name: Install pinned XcodeGen and generate the project
+        run: |
+          bash apple/App/ci/install_xcodegen.sh
+          xcodegen generate --spec apple/App/project.yml
+          # resolve AsomMesh's third-party packages to the versions its own Package.resolved pins
+          mkdir -p apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp apple/AsomMesh/Package.resolved apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Build for a generic iOS device, unsigned
+        run: |
+          mkdir -p out
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination 'generic/platform=iOS' -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee out/device-build.log
+          grep -F '** BUILD SUCCEEDED **' out/device-build.log
+      - name: The artefact is unsigned, and its Info.plist has the camera and Local Network strings and no Bonjour service list
+        run: |
+          app="$(find build/dd-device/Build/Products -maxdepth 2 -name 'AsomMobile.app' -type d | head -1)"
+          test -n "$app"
+          echo "app bundle: $app"
+          if codesign -dv "$app" 2>&1 | grep -q "not signed at all"; then echo "unsigned: yes"; else echo "the device build is signed"; exit 1; fi
+          plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
+          plutil -extract NSLocalNetworkUsageDescription raw "$app/Info.plist"
+          if plutil -extract NSBonjourServices raw "$app/Info.plist" 2>/dev/null; then echo "NSBonjourServices present"; exit 1; fi
+          ditto -c -k --keepParent "$app" out/asom-mobile-UNSIGNED-not-for-release.zip
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence_mesh.py --out evidence.jsonl --platform ios --level E1 --job device-build --artifact asom-mobile-UNSIGNED-not-for-release \
+            --runner macos-26 --arch arm64 --label "unsigned generic iOS device build"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: asom-mobile-UNSIGNED-not-for-release
+          path: |
+            out/asom-mobile-UNSIGNED-not-for-release.zip
+            out/device-build.log
+            evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR. The requester UI end to end on the newest iPhone and iPad simulators against two real desktop nodes on the runner's en0 address.
+  e2e:
+    name: "e2e (macos-26, arm64): iPhone and iPad simulators against two real nodes on en0, SIMULATOR"
+    needs: guard
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner, architecture (arm64 asserted) and toolchain
+        run: |
+          mkdir -p out
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+      - name: The runner's en0 address. If it is not RFC 1918 the simulator test is BLOCKED(runner network); there is no loopback fallback
+        id: net
+        run: |
+          ip="$(ipconfig getifaddr en0 || true)"
+          echo "en0=${ip:-none}" | tee out/en0.txt
+          ifconfig en0 2>&1 | tee -a out/en0.txt || true
+          case "$ip" in
+            10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[0-1].*) echo "private=true" >> "$GITHUB_OUTPUT"; echo "ip=$ip" >> "$GITHUB_OUTPUT" ;;
+            *) echo "private=false" >> "$GITHUB_OUTPUT"; echo "ip=${ip:-none}" >> "$GITHUB_OUTPUT"
+               echo "BLOCKED(runner network): en0 is '${ip:-none}', not an RFC 1918 address. The production address policy refuses anything else, and no loopback path exists." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+          esac
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        if: steps.net.outputs.private == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: steps.net.outputs.private == 'true'
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Build the desktop node's test install for macOS, the Swift helper, and the En0 launcher (never a package)
+        if: steps.net.outputs.private == 'true'
+        run: |
+          ./gradlew -p desktop :packaging:macos:macplatform:testkitInstall --console=plain
+          swift build -c release --package-path desktop/packaging/macos/helper
+          ./gradlew -p apple/App/ci/lender jar -PtestkitLib="$PWD/desktop/packaging/macos/macplatform/build/testkit/lib" --console=plain
+          mkdir -p "$RUNNER_TEMP/lib"
+          cp desktop/packaging/macos/macplatform/build/testkit/lib/*.jar "$RUNNER_TEMP/lib/"
+          cp apple/App/ci/lender/build/libs/apple-ci-lender.jar "$RUNNER_TEMP/lib/"
+      - name: Build the native engine (llama.cpp by engine/llama.lock) and fetch stories15m (size and sha256 verified against the catalogue pin)
+        if: steps.net.outputs.private == 'true'
+        run: |
+          bash engine/tools/build_native.sh --jobs 4
+          python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$RUNNER_TEMP/models"
+          ls engine/build/native
+      - name: Install pinned XcodeGen and generate the project
+        if: steps.net.outputs.private == 'true'
+        run: |
+          bash apple/App/ci/install_xcodegen.sh
+          xcodegen generate --spec apple/App/project.yml
+          mkdir -p apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp apple/AsomMesh/Package.resolved apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Pick the simulators
+        if: steps.net.outputs.private == 'true'
+        run: |
+          xcrun simctl list devices available
+          echo "IPHONE=$(python3 -I apple/App/ci/pick_sim.py iphone)" >> "$GITHUB_ENV"
+          echo "IPAD=$(python3 -I apple/App/ci/pick_sim.py ipad)" >> "$GITHUB_ENV"
+      - name: Unit tests of the requester logic on the iPhone simulator (MeshModelTests)
+        if: steps.net.outputs.private == 'true'
+        run: |
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination "id=$IPHONE" -derivedDataPath build/dd \
+            -only-testing:AsomMobileTests/MeshModelTests -resultBundlePath out/unit.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/unit.log
+          grep -F '** TEST SUCCEEDED **' out/unit.log
+      - name: "iPhone simulator: pair (a wrong code refused, then the right code), borrow streamed and not, failover when the first lender is killed, revoke refused, joins on attemptId"
+        id: iphone
+        if: steps.net.outputs.private == 'true'
+        run: bash apple/App/ci/run_sim_e2e.sh iphone "$IPHONE" "${{ steps.net.outputs.ip }}"
+      - name: "iPad simulator: the same scenario with two fresh lenders"
+        id: ipad
+        if: steps.net.outputs.private == 'true' && (success() || failure())
+        run: bash apple/App/ci/run_sim_e2e.sh ipad "$IPAD" "${{ steps.net.outputs.ip }}"
+      - name: Export screenshots from the result bundles
+        if: always() && steps.net.outputs.private == 'true'
+        run: |
+          for d in iphone ipad; do
+            if [ -d "out/$d.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "out/$d.xcresult" --output-path "out/screenshots-$d" \
+                || echo "WARNING: screenshot export failed for $d (the .xcresult bundle is still uploaded)"
+            fi
+          done
+      - name: Evidence lines (E3 SIMULATOR). Only the scenarios that printed their own success marker get a pass line
+        if: always()
+        run: |
+          if [ "${{ steps.net.outputs.private }}" != "true" ]; then
+            python3 -I apple/App/ci/evidence_mesh.py --out out/evidence.jsonl --platform ios --level E3 --job e2e-iphone --artifact apple-mesh-app-e2e-iphone --status "BLOCKED(runner network)" --label "en0=${{ steps.net.outputs.ip }}"
+            python3 -I apple/App/ci/evidence_mesh.py --out out/evidence.jsonl --platform ipados --level E3 --job e2e-ipad --artifact apple-mesh-app-e2e-ipad --status "BLOCKED(runner network)" --label "en0=${{ steps.net.outputs.ip }}"
+          else
+            for d in iphone ipad; do
+              if [ -f "out/$d.PASS" ]; then
+                p=ios; [ "$d" = ipad ] && p=ipados
+                python3 -I apple/App/ci/evidence_mesh.py --out out/evidence.jsonl --platform "$p" --level E3 --job "e2e-$d" --artifact "apple-mesh-app-e2e-$d" --label "SIMULATOR; production address policy; two real nodes on en0 $(cat out/$d.ip)"
+              fi
+            done
+          fi
+          cat out/evidence.jsonl 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-mesh-app-e2e-SIMULATOR-UNSIGNED-not-for-release
+          path: |
+            out/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # A capacity cancel of the macOS runner is BLOCKED(runner capacity). It is recorded, never turned into a pass, and no fallback runner is substituted.
+  macos-blocked:
+    name: "macos-blocked (BLOCKED(runner capacity) if a macOS job was cancelled)"
+    needs: [device-build, e2e]
+    if: ${{ always() && (needs.device-build.result == 'cancelled' || needs.e2e.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "BLOCKED(runner capacity): a macos-26 job was cancelled (device-build: ${{ needs.device-build.result }}, e2e: ${{ needs.e2e.result }}). Nothing was verified on macOS. This is not a failure of the code and not a pass." | tee -a "$GITHUB_STEP_SUMMARY"

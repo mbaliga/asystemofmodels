@@ -221,6 +221,9 @@ struct TryView: View {
                     }
                 }
             }
+            #if os(iOS)
+            MeshTryPanel()
+            #endif
         }
     }
 }
@@ -243,6 +246,9 @@ struct LedgerView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("ledger.row.\(entry.offset)")
             }
+            #if os(iOS)
+            MeshLedgerSection()
+            #endif
         }
         .onAppear { controller.refresh() }
     }

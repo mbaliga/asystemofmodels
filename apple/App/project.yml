@@ -29,6 +29,10 @@ packages:
     path: ../AsomModels
   AsomEngine:
     path: ../AsomEngine
+  # S3 (s3-apple-app): the requester lane of asom-mesh/1. Requester only: it never listens, never lends, never browses. Its Package.swift pins its own dependencies
+  # exactly (swift-certificates, swift-asn1) and swift-crypto by range; CI copies apple/AsomMesh/Package.resolved next to the generated project so they resolve the same.
+  AsomMesh:
+    path: ../AsomMesh
 
 targets:
   AsomMobile:
@@ -46,6 +50,12 @@ targets:
     dependencies:
       - package: AsomModels
       - package: AsomEngine
+      - package: AsomMesh
+        product: AsomMeshCore
+      - package: AsomMesh
+        product: AsomMeshClient
+      - package: AsomMesh
+        product: AsomMeshTransport
     info:
       path: Generated/AsomMobile-Info.plist
       properties:
@@ -53,6 +63,10 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        # S3: asked only when the person taps Scan (the camera) or the first connection to a device on their own network is made (Local Network).
+        # No service-browse key is declared: this app never browses (OD-S3-3).
+        NSCameraUsageDescription: "The camera reads the pairing QR code shown on your other device. It is used only while the Scan screen is open, and nothing is recorded or sent."
+        NSLocalNetworkUsageDescription: "asom connects to your own devices on your local network when you pair them or send them a prompt. It does not search the network."
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -100,7 +114,7 @@ targets:
         WKApplication: true
         # S1: a watch-only app (no companion bundle id). The simulator refuses an independent app without either
         # WKWatchOnly or WKCompanionAppBundleIdentifier (MIInstallerErrorDomain InvalidCompanionAppBundleIdentifier, CI
-        # run 2026-12-08). The iPhone companion relation (OD-12, WatchConnectivity) replaces this key in S3.
+        # run 2026-12-08). The iPhone companion relation (OD-12) is deferred (OD-S3-12): the watch stays watch-only.
         WKWatchOnly: true
         # not WKRunsIndependentlyOfCompanionApp: the installer refuses an app that defines both keys (CI run 2026-12-08)
         UIAppFonts:
@@ -126,6 +140,10 @@ targets:
     dependencies:
       - target: AsomMobile
       - package: AsomModels
+      - package: AsomMesh
+        product: AsomMeshCore
+      - package: AsomMesh
+        product: AsomMeshClient
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.tests

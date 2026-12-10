@@ -36,7 +36,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
         case .status: return "Local engine"
         case .models: return "One-click models"
         case .tryIt: return "Try a local model"
-        case .devices: return "Pairing and the mesh arrive in step 3"
+        case .devices: return "Use my devices lets this device borrow your other devices"
         case .bench: return "The benchmark arrives in step 4"
         case .ledger: return "Ledger of network events"
         case .about: return "Hyle commit f2d9d47"
@@ -49,7 +49,12 @@ enum AppScreen: String, CaseIterable, Identifiable {
         case .status: StatusView()
         case .models: ModelsView()
         case .tryIt: TryView()
-        case .devices: DevicesView()
+        case .devices:
+            #if os(iOS)
+            MeshDevicesView()
+            #else
+            DevicesView()
+            #endif
         case .bench: BenchView()
         case .ledger: LedgerView()
         case .about: AboutView()
@@ -137,6 +142,9 @@ struct StatusView: View {
             SecondaryText(controller.loadedModelId.map { "Loaded model: \($0)" } ?? "Loaded model: none")
             SecondaryText("Device: \(DeviceProbe.summary(controller.profile))")
             BodyText("Network: model downloads only, after you tap Download. Each hop is a ledger row.")
+            #if os(iOS)
+            MeshStatusLine()
+            #endif
             SecondaryText("Version \(AppInfo.version) (build \(AppInfo.build))")
         }
         .onAppear { controller.refresh() }

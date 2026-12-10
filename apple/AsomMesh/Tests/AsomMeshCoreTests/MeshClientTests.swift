@@ -224,6 +224,34 @@ final class MeshClientTests: XCTestCase {
         XCTAssertEqual(w.lenders[1].offers, 0, "and no further candidate is tried")
     }
 
+    func testAManualEndpointPassesTheSameDestinationTestAsEveryOtherSource() {
+        let w = world(modes: [.serve])
+        let pin = w.lenders[0].pin
+        XCTAssertTrue(w.client.addEndpoint(pin, hostPort: "10.1.2.3:11436"))
+        XCTAssertTrue(w.client.addEndpoint(pin, hostPort: " 192.168.7.7:11436 "), "surrounding spaces are trimmed")
+        XCTAssertFalse(w.client.addEndpoint(pin, hostPort: "8.8.8.8:11436"), "a public address is refused")
+        XCTAssertFalse(w.client.addEndpoint(pin, hostPort: "0.0.0.0:11436"), "a wildcard is refused")
+        XCTAssertFalse(w.client.addEndpoint(pin, hostPort: "lender.example.com:11436"), "a DNS name is refused")
+        XCTAssertFalse(w.client.addEndpoint(pin, hostPort: "127.0.0.1:11436"), "production has no loopback")
+        XCTAssertFalse(w.client.addEndpoint(pin, hostPort: "not an endpoint"))
+        let list = w.client.endpointList(pin)
+        XCTAssertTrue(list.contains { $0.endpoint == "10.1.2.3:11436" && $0.source == "user" })
+        XCTAssertFalse(list.contains { $0.endpoint.hasPrefix("8.8.8.8") })
+    }
+
+    func testTheBorrowSwitchRemovesAPeerFromTheCandidates() async {
+        let w = world(modes: [.serve, .serve])
+        _ = w.client.setRouting(w.lenders[0].pin, enabled: false)
+        XCTAssertFalse(w.client.providers()[0].routeEnabled)
+        let r = await collect(w.client.chat(request()))
+        guard case .done? = r.events.last else { return XCTFail("\(r.events) \(String(describing: r.error))") }
+        XCTAssertEqual(w.lenders[0].offers, 0)
+        XCTAssertEqual(w.lenders[1].offers, 1)
+        _ = w.client.setRouting(w.lenders[1].pin, enabled: false)
+        let r2 = await collect(w.client.chat(request()))
+        XCTAssertEqual(r2.error as? MeshClientError, .noProvider)
+    }
+
     func testBackgroundNeverDials() async {
         let w = world(modes: [.serve])
         w.foreground.value = false
