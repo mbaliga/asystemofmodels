@@ -279,6 +279,27 @@ def cmd_down(_a=None):
     sh(["docker", "network", "rm", NET], check=False)
 
 
+def collect(out):
+    """Gathers every export, log and tap, whatever exists; called from the finally of cmd_run so it also runs after a failure."""
+    for n in NODES:
+        d = os.path.join(out, "nodes", n)
+        os.makedirs(d, exist_ok=True)
+        c = ctr(n)
+        if sh(["docker", "inspect", "-f", "{{.State.Running}}", c], check=False).stdout.strip() != "true":
+            sh(["docker", "start", c], check=False)
+            time.sleep(5)
+        plain(n, ["sh", "-c", "mkdir -p /home/fleet/out/" + n], check=False)
+        r = sh(["docker", "exec", "-u", "fleet", c, "asom-loadgen", "export", "--out", f"/home/fleet/out/{n}", "--node-name", n], check=False, timeout=300)
+        with open(os.path.join(out, "transcripts", f"export-{n}.txt"), "w") as f:
+            f.write((r.stdout or "") + (r.stderr or ""))
+        sh(["docker", "exec", c, "rm", "-rf", "/home/fleet/data/asom/models"], check=False)
+        sh(["docker", "cp", f"{c}:/home/fleet/out/{n}/.", d], check=False)
+        sh(["docker", "cp", f"{c}:/home/fleet", os.path.join(d, "home")], check=False)
+        sh(["docker", "cp", f"{c}:/tmp", os.path.join(d, "tmp")], check=False)
+        shutil.copy2(os.path.join(d, "home", "tap", "frames.jsonl"), os.path.join(d, "frames.jsonl")) if os.path.isfile(os.path.join(d, "home", "tap", "frames.jsonl")) else None
+    say("collected into " + out)
+
+
 def cmd_run(a):
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
@@ -467,25 +488,11 @@ def cmd_run(a):
             json.dump(TRANSCRIPTS, f)  # the transcript holds what the CLI printed; secrets are never echoed by the daemon's tty handling, and fleet_assert greps this file too
         with open(os.path.join(out, "meta.json"), "w") as f:
             json.dump(meta, f, indent=1)
+        try:
+            collect(out)
+        except Exception as e:  # never mask the original failure
+            say(f"collection failed: {e}")
 
-    # --- collection (also after a failure above, whatever exists)
-    for n in NODES:
-        d = os.path.join(out, "nodes", n)
-        os.makedirs(d, exist_ok=True)
-        c = ctr(n)
-        if sh(["docker", "inspect", "-f", "{{.State.Running}}", c], check=False).stdout.strip() != "true":
-            sh(["docker", "start", c], check=False)
-            time.sleep(5)
-        plain(n, ["sh", "-c", "mkdir -p /home/fleet/out/" + n], check=False)
-        r = sh(["docker", "exec", "-u", "fleet", c, "asom-loadgen", "export", "--out", f"/home/fleet/out/{n}", "--node-name", n], check=False, timeout=300)
-        with open(os.path.join(out, "transcripts", f"export-{n}.txt"), "w") as f:
-            f.write((r.stdout or "") + (r.stderr or ""))
-        sh(["docker", "exec", c, "rm", "-rf", "/home/fleet/data/asom/models"], check=False)
-        sh(["docker", "cp", f"{c}:/home/fleet/out/{n}/.", d], check=False)
-        sh(["docker", "cp", f"{c}:/home/fleet", os.path.join(d, "home")], check=False)
-        sh(["docker", "cp", f"{c}:/tmp", os.path.join(d, "tmp")], check=False)
-        shutil.copy2(os.path.join(d, "home", "tap", "frames.jsonl"), os.path.join(d, "frames.jsonl")) if os.path.isfile(os.path.join(d, "home", "tap", "frames.jsonl")) else None
-    say("collected into " + out)
     cmd_down()
     return 0
 

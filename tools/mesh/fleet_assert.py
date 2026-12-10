@@ -41,7 +41,7 @@ class Out:
             self.fails += 1
         if self.evidence:
             with open(self.evidence, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"step": name, "ok": status in ("PASS", "NOTE", "SKIP", "BLOCKED"), "status": status, "detail": detail, "label": LABEL}) + "\n")
+                f.write(json.dumps({"step": name, "ok": status in ("PASS", "NOTE", "SKIP"), "status": status, "detail": detail, "label": LABEL}) + "\n")
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- pcap
@@ -262,10 +262,10 @@ def run_all(run, report_path, key_file, evidence):
     kill = ch.get("killCMs", t0 + int(0.3 * L * 1000))
     shares = placed_shares(nodes, t0 + int(0.05 * L * 1000), kill)
     lenders = {k: v for k, v in shares.items() if not k.startswith(("self@", "cloud@"))}
-    tot = sum(shares.values())
+    tot = sum(lenders.values())  # the same population on both sides: peer placements only (self@ and cloud@ are neither counted nor in the denominator)
     if len(lenders) >= 3 and tot:
         mx = max(lenders.items(), key=lambda kv: kv[1])
-        out.emit("PASS" if mx[1] * 1000 <= 700 * tot else "FAIL", "spread-le-70pct", f"{len(lenders)} lenders placed on, {tot} placed attempts in the contention window, max {mx[0]} {mx[1] * 100 // tot}% (limit 70%): {shares}")
+        out.emit("PASS" if mx[1] * 1000 <= 700 * tot else "FAIL", "spread-le-70pct", f"{len(lenders)} lenders placed on, {tot} peer placements in the contention window, max {mx[0]} {mx[1] * 100 // tot}% (limit 70%): {shares}")
     else:
         out.emit("FAIL", "spread-le-70pct", f"fewer than 3 lenders were placed on in the window ({shares}); the bound is not testable")
 
@@ -303,10 +303,10 @@ def run_all(run, report_path, key_file, evidence):
             out.emit("PASS", "b-reused-after-ip-change", f"{len(served)} attempts from A on B SERVED (2xx outcome rows) more than 10 s after B moved to {new}")
             out.emit("PASS", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src}); B dialled A {len(b_dials)} times after the move. No locate exists in S3")
         elif not b_dials:
-            why = (f"BLOCKED(scenario: B never dialled A after the move ({len(b_dials)} dials), so no HELLO of B reached A and A could not learn B's new address; B has no reason to talk to A "
+            why = (f"FAIL(scenario-harness defect, not a node defect: B never dialled A after the move ({len(b_dials)} dials), so no HELLO of B reached A and A could not learn B's new address; B has no reason to talk to A "
                    f"while all of its requests are for a model A does not hold, and its control server was saturated by its own load when the introduction was tried. A's attempts on B after the move: {len(served)} served)")
-            out.emit("BLOCKED", "b-reused-after-ip-change", why)
-            out.emit("BLOCKED", "b-endpoint-from-hello", why)
+            out.emit("FAIL", "b-reused-after-ip-change", why)
+            out.emit("FAIL", "b-endpoint-from-hello", why)
         else:
             out.emit("FAIL", "b-reused-after-ip-change", f"B dialled A {len(b_dials)} times after the move but A placed {len(served)} served attempts on B")
             out.emit("FAIL", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src})")
@@ -405,8 +405,10 @@ def run_all(run, report_path, key_file, evidence):
 
     # advice
     codes, bad = advice_counts(nodes)
-    non_none = sum(v for k, v in codes.items() if k != "none")
-    out.emit("PASS" if non_none >= 20 else "FAIL", "advice-codes", f"{non_none} non-'none' adviceCodes on A and B (>= 20 required); per code {dict(sorted(codes.items()))}")
+    failure_codes = ("none", "timeout", "unavailable")  # timeout / unavailable mean the advisor produced no reply: they are not advice
+    real = sum(v for k, v in codes.items() if k not in failure_codes)
+    out.emit("PASS" if real >= 20 else "FAIL", "advice-codes", f"{real} adviceCodes that reflect a real advisor reply (followed, partly-followed, clamped, rejected-invalid, stale; >= 20 required) on A and B; per code {dict(sorted(codes.items()))}"
+             + ("" if real >= 20 or not codes.get("timeout") else "; the advisor only timed out or was unavailable, it produced no advice"))
     out.emit("PASS" if not bad else "FAIL", "advice-grammar", f"every adviceCode is in the closed set and every adviceDetail has the m=;want=;applied=;why= form ({len(bad)} violations)")
     out.emit("NOTE", "advice-rules-1-to-6", "rules (1)-(6) are enforced by AdviceBounds and proven by its 10 000-case property tests and R12 vectors; the exported trace holds digests of the plan and the advised plan, not their contents, so the fleet cannot re-derive the bounds from the trace (no inputs export exists in S3)")
 
@@ -420,7 +422,9 @@ def run_all(run, report_path, key_file, evidence):
     else:
         out.emit("FAIL", "pcap-non-vacuous", "no bridge.pcap")
     print(f"fleet_assert: {sum(1 for s, _, _ in out.lines if s == 'PASS')} PASS, {out.fails} FAIL, {sum(1 for s, _, _ in out.lines if s == 'BLOCKED')} BLOCKED ({LABEL})")
-    return 1 if out.fails else 0
+    if out.fails:
+        return 1
+    return 3 if any(s == "BLOCKED" for s, _, _ in out.lines) else 0  # BLOCKED is not a pass: the job stays red until the node defect is fixed
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- upload set
@@ -551,6 +555,13 @@ def selftest():
         o.emit("FAIL", "x")
         o.emit("BLOCKED", "y")
     check("a BLOCKED line is not a FAIL and not a PASS", o.fails == 1 and [s for s, _, _ in o.lines] == ["FAIL", "BLOCKED"])
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _d:
+        ev = os.path.join(_d, "ev.jsonl")
+        o2 = Out(ev)
+        with contextlib.redirect_stdout(io.StringIO()):
+            o2.emit("BLOCKED", "z")
+        check("a BLOCKED line is written to the evidence with ok:false", json.loads(open(ev).read())["ok"] is False)
     if bad:
         print("FAIL fleet_assert selftest: " + "; ".join(bad))
         return 1

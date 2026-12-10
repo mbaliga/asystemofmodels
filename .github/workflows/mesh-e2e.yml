@@ -173,8 +173,9 @@ jobs:
           read -r WF WT IF IT < <(jq -r '[(.t0Ms + (.loadSeconds * 50)), (.chaos.killCMs // (.t0Ms + (.loadSeconds * 300))), .idle.fromMs, .idle.toMs] | @tsv' "$RUNNER_TEMP/fleet/meta.json")
           lg/asom-loadgen/bin/asom-loadgen report --run "$RUNNER_TEMP/fleet" --window-from "$WF" --window-to "$WT" --idle-from "$IF" --idle-to "$IT" --out "$RUNNER_TEMP/fleet/report.json" || true
           test -s "$RUNNER_TEMP/fleet/report.json"
-      - name: THE ASSERTIONS, one printed line each (PASS, FAIL, BLOCKED, NOTE, SKIP)
-        run: python3 -I tools/mesh/fleet_assert.py --run "$RUNNER_TEMP/fleet" --report "$RUNNER_TEMP/fleet/report.json" --key-file "$RUNNER_TEMP/fleet.key" --evidence "$RUNNER_TEMP/evidence-fleet.jsonl" | tee "$RUNNER_TEMP/fleet/assertions.txt"
+      - name: THE ASSERTIONS, one printed line each (PASS, FAIL, BLOCKED, NOTE, SKIP); exit 1 on a FAIL, 3 on a BLOCKED (not a pass)
+        shell: bash
+        run: set -o pipefail; python3 -I tools/mesh/fleet_assert.py --run "$RUNNER_TEMP/fleet" --report "$RUNNER_TEMP/fleet/report.json" --key-file "$RUNNER_TEMP/fleet.key" --evidence "$RUNNER_TEMP/evidence-fleet.jsonl" | tee "$RUNNER_TEMP/fleet/assertions.txt"
       - name: the independent checker on its own (join_ledgers.py, compared with the Kotlin report)
         run: python3 -I tools/mesh/join_ledgers.py "$RUNNER_TEMP/fleet" --compare "$RUNNER_TEMP/fleet/report.json" | tee "$RUNNER_TEMP/fleet/join_ledgers.txt"
       - name: always tear the fleet down, and make the upload set (reports, ledger exports, traces, tap and capture SUMMARIES; no frame bodies, no home directories)
@@ -218,9 +219,9 @@ jobs:
           docker run --rm -v "$PWD/inputs:/in:ro" debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 bash -c '
             apt-get update -qq; apt-get install -y /in/pkgs/asom-desktop_*.deb > /tmp/apt.log 2>&1; echo "APT_EXIT=$?"; tail -n 5 /tmp/apt.log
             echo "--- glibc"; ldd --version | head -1
-            echo "--- ldd on the engine library"; ldd -r /in/engine/libasom_engine.so 2>&1 | head -n 20; echo "LDD_EXIT=$?"
+            echo "--- ldd on the engine library"; ldd -r /in/engine/libasom_engine.so > /tmp/ldd.txt 2>&1; echo "LDD_EXIT=$?"; head -n 20 /tmp/ldd.txt
             echo "--- engine-load attempt (the packaged node, -Dasom.engine.lib.dir)"
-            /opt/asom/current/lib/runtime/bin/java -Dasom.engine.lib.dir=/in/engine -cp "/opt/asom/current/lib/app/*" xyz.mdhv.asom.desktop.MainKt --self-test 2>&1 | grep -i -E "engine|FAIL|OK" | head -n 10; echo "LOAD_EXIT=$?"
+            /opt/asom/current/lib/runtime/bin/java -Dasom.engine.lib.dir=/in/engine -cp "/opt/asom/current/lib/app/*" xyz.mdhv.asom.desktop.MainKt --self-test > /tmp/load.txt 2>&1; echo "LOAD_EXIT=$?"; grep -i -E "engine|FAIL|OK" /tmp/load.txt | head -n 10
           ' 2>&1 | tee "$RUNNER_TEMP/probe/debian12.txt" || true
           python3 - <<'PY'
           import json, os, re
