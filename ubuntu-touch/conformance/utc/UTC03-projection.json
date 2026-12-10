@@ -1,6 +1,6 @@
 {
  "family": "UTC03",
- "confVersion": "0.1.0",
+ "confVersion": "0.2.0",
  "specRefs": [
   "ubuntu-touch.md 3.5",
   "ASOM_BUILD_BRIEF.md 1 (Invariant 9)",
@@ -75,7 +75,7 @@
       "provenance": "served by peer:Steam Deck/llama-3.2-3b · via lan"
      },
      "headers": {
-      "X-Asom-Served-By": "peer/llama-3.2-3b",
+      "X-Asom-Served-By": "peer:Steam Deck/llama-3.2-3b",
       "X-Asom-Egress": "peer"
      }
     }
@@ -149,7 +149,7 @@
       "provenance": "served by peer:Steam Deck/llama-3.2-3b · via overlay"
      },
      "headers": {
-      "X-Asom-Served-By": "peer/llama-3.2-3b",
+      "X-Asom-Served-By": "peer:Steam Deck/llama-3.2-3b",
       "X-Asom-Egress": "peer"
      }
     }
@@ -223,7 +223,7 @@
       "provenance": "served by this device/m"
      },
      "headers": {
-      "X-Asom-Served-By": "local/m",
+      "X-Asom-Served-By": "local:m",
       "X-Asom-Egress": "peer"
      }
     }
@@ -443,7 +443,7 @@
       "provenance": "served by peer:Deck�evil��/llama-3.2-3b · via lan"
      },
      "headers": {
-      "X-Asom-Served-By": "peer/llama-3.2-3b",
+      "X-Asom-Served-By": "peer:Deck\u202eevil\u0000\n/llama-3.2-3b",
       "X-Asom-Egress": "peer"
      }
     }
@@ -517,7 +517,7 @@
       "provenance": "served by peer:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/llama-3.2-3b · via lan"
      },
      "headers": {
-      "X-Asom-Served-By": "peer/llama-3.2-3b",
+      "X-Asom-Served-By": "peer:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/llama-3.2-3b",
       "X-Asom-Egress": "peer"
      }
     }
@@ -761,7 +761,7 @@
       "provenance": "served by peer:é😀 Deck/llama-3.2-3b · via lan"
      },
      "headers": {
-      "X-Asom-Served-By": "peer/llama-3.2-3b",
+      "X-Asom-Served-By": "peer:\u00e9\ud83d\ude00 Deck/llama-3.2-3b",
       "X-Asom-Egress": "peer"
      }
     }

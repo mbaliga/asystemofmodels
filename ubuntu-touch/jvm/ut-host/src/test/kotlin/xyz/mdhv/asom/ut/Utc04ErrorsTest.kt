@@ -11,8 +11,8 @@ import xyz.mdhv.asom.routing.CooldownRegistry
 import xyz.mdhv.asom.routing.LatencyTracker
 import xyz.mdhv.asom.routing.RouteQuery
 import xyz.mdhv.asom.routing.Router
-import xyz.mdhv.asom.lab.json.JNull
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JNull
+import xyz.mdhv.asom.manifest.json.JString
 
 /**
  * UTC04: the error of a request that no peer can serve. With no paired peer the answer must be exactly what the real v1

@@ -5,11 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import xyz.mdhv.asom.desktop.MonotonicClock
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JNull
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JNull
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 class FakeClock(var now: Long = 0) : MonotonicClock {
     override fun nowMs(): Long = now

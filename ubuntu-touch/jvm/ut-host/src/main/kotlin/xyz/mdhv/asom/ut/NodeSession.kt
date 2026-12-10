@@ -3,11 +3,11 @@ package xyz.mdhv.asom.ut
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.CorruptRowException
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.LedgerWriteException
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.mesh.ledger.CorruptRowException
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.mesh.ledger.LedgerWriteException
 
 /** Where node frames go. */
 fun interface FrameSink {
@@ -43,7 +43,7 @@ interface LedgerPort {
     fun close()
 
     /** Appends one row durably. Only the real file ledger can; a read-only port throws (fail closed). */
-    fun append(row: LabRouteRecord) {
+    fun append(row: RouteRecord) {
         throw LedgerWriteException("this ledger is read-only")
     }
 }
@@ -75,6 +75,8 @@ class NodeSession(
     private val nodeTag: String = "none",
     private val keyStorage: String = "unknown",
     private val models: ModelsPort = NoModels,
+    /** S3: the mesh behind the Devices screen. [NoMesh] (the default) keeps every S2 answer: `pair`, `revoke` and the mesh frames are UNSUPPORTED_BY_DRIVER. */
+    private val mesh: MeshPort = NoMesh,
 ) {
     private val lock = Any()
     @Volatile
@@ -92,7 +94,7 @@ class NodeSession(
             }
         }
 
-        override fun appendLedger(row: LabRouteRecord) {
+        override fun appendLedger(row: RouteRecord) {
             val l = ledger ?: throw LedgerWriteException("no ledger")
             l.append(row)
         }
@@ -117,8 +119,23 @@ class NodeSession(
         }
     }
 
+    /** Frames from the mesh host's own threads: they take the session lock, and none is sent once the node stopped. */
+    private val meshEvents = MeshEvents { frame ->
+        try {
+            synchronized(lock) { if (!lifecycle.stopped) out.send(frame) }
+        } catch (_: IOException) {
+        }
+    }
+
+    private val sessionRequester: Requester get() = if (mesh.active) mesh.requester() else requester
+
     init {
         models.bind(modelsContext)
+        mesh.bind(
+            meshEvents,
+            { synchronized(lock) { lifecycle.mayDial() } },
+            { rid -> modelsContext.workFinished(rid) },
+        )
     }
 
     fun run(): Int {
@@ -216,6 +233,7 @@ class NodeSession(
             }
             ledger?.close()
         }
+        mesh.close()
         return code
     }
 
@@ -225,10 +243,18 @@ class NodeSession(
             is UiFrame.Hello -> return ExitStatus.PROTOCOL_VIOLATION
             is UiFrame.Lifecycle -> settle(lifecycle.apply(LcEvent.Ui(frame.state)))
             is UiFrame.Borrow -> borrow(frame)
-            is UiFrame.Cancel -> requester.cancel(frame.rid)
+            is UiFrame.Cancel -> sessionRequester.cancel(frame.rid)
             is UiFrame.Peers -> peersScreen(frame)
-            is UiFrame.Pair -> out.send(NodeFrame.Error(null, UiErrorCode.UNSUPPORTED_BY_DRIVER))
-            is UiFrame.Revoke -> out.send(NodeFrame.Error(null, UiErrorCode.UNSUPPORTED_BY_DRIVER))
+            is UiFrame.Pair -> pair(frame)
+            is UiFrame.Revoke -> meshAct("peer.op") { mesh.peerOp(frame.peer, "revoke") }
+            UiFrame.NetList -> if (mesh.active) out.send(NodeFrame.Net(mesh.netList())) else unsupported()
+            is UiFrame.NetConfirm -> meshAct("net.confirm") { mesh.netConfirm(frame.id) }
+            is UiFrame.NetUnconfirm -> meshAct("net.unconfirm") { mesh.netUnconfirm(frame.id) }
+            UiFrame.PairCancel -> meshAct("pair.cancel") { mesh.pairCancel() }
+            UiFrame.PairOpen -> meshAct("pair.open") { mesh.pairOpen() }
+            is UiFrame.PeerOp -> meshAct("peer.op") { mesh.peerOp(frame.peer, frame.op) }
+            is UiFrame.PeerGrant -> meshAct("peer.grant") { mesh.peerGrant(frame.peer, frame.borrow, frame.status) }
+            is UiFrame.PeerEndpoint -> meshAct("peer.endpoint") { mesh.peerEndpoint(frame.peer, frame.addr, frame.port.toInt()) }
             is UiFrame.Export -> out.send(NodeFrame.Error(null, UiErrorCode.UNSUPPORTED_BY_DRIVER))
             is UiFrame.LedgerQuery -> ledgerQuery(frame)
             UiFrame.SelfTest -> startSelfTest()
@@ -259,6 +285,25 @@ class NodeSession(
         }
         emitState()
         return null
+    }
+
+    private fun unsupported() = out.send(NodeFrame.Error(null, UiErrorCode.UNSUPPORTED_BY_DRIVER))
+
+    /** A mesh frame that changes trust or the network is an owner act: it needs the UI to be active (a stale UI cannot confirm a network or open a window). */
+    private fun meshAct(what: String, act: () -> String) {
+        if (!mesh.active) return unsupported()
+        val step = lifecycle.apply(LcEvent.PeersOpened)
+        settle(step)
+        if (step.refused != null) return out.send(NodeFrame.Error(null, step.refused))
+        out.send(NodeFrame.MeshResult(what, act()))
+    }
+
+    private fun pair(frame: UiFrame.Pair) {
+        when (frame.op) {
+            PairOp.BEGIN -> unsupported()
+            PairOp.CONFIRM -> meshAct("pair.sas") { mesh.pairTyped(frame.value ?: "") }
+            PairOp.APPROVE -> unsupported()
+        }
     }
 
     /** A ledger that cannot be read is a failed ledger (FC-1): the node says so and stops borrowing; it never ends in a crash. */
@@ -295,14 +340,29 @@ class NodeSession(
             out.send(NodeFrame.Error(req.rid, UiErrorCode.LEDGER_UNAVAILABLE))
             return
         }
-        val error = ErrorMapping.map(req.model, peers(), catalogueModels)
+        val error = if (mesh.active) meshError(req.model) else ErrorMapping.map(req.model, peers(), catalogueModels)
         if (error != null) {
             out.send(NodeFrame.Error(req.rid, error))
             return
         }
         val step = lifecycle.apply(LcEvent.RequestArrived(req.rid))
         settle(step)
-        if (step.refused != null) out.send(NodeFrame.Error(req.rid, step.refused)) else requester.start(req, out)
+        if (step.refused != null) {
+            out.send(NodeFrame.Error(req.rid, step.refused))
+        } else if (mesh.active) {
+            // the mesh requester answers from its own threads: its frames take the session lock, and the attempt keeps the node ACTIVE until it ends
+            val begun = lifecycle.apply(LcEvent.AttemptStarted(req.rid))
+            if (begun.refused != null) out.send(NodeFrame.Error(req.rid, begun.refused)) else mesh.requester().start(req) { f -> meshEvents.emit(f) }
+        } else {
+            requester.start(req, out)
+        }
+    }
+
+    /** With a mesh the pipeline decides the model and the peer; the host only refuses what no peer could ever serve. */
+    private fun meshError(model: String): UiErrorCode? {
+        if (xyz.mdhv.asom.contract.Policy.fromWire(model) == xyz.mdhv.asom.contract.Policy.LOCAL_ONLY) return UiErrorCode.LOCAL_ENGINE_ABSENT
+        if (mesh.peerViews().isEmpty()) return UiErrorCode.NO_PROVIDER_KEY
+        return null
     }
 
     /**
@@ -330,6 +390,7 @@ class NodeSession(
         val step = lifecycle.apply(LcEvent.PeersOpened)
         settle(step)
         if (step.refused != null) out.send(NodeFrame.Error(null, step.refused))
+        else if (mesh.active) out.send(NodeFrame.PeersList(mesh.peersDetail()))
         else out.send(NodeFrame.PeersList(peers().map { JObject(listOf("alias" to JString(UiProjection.sanitizeAlias(it.alias)))) }))
     }
 
@@ -353,12 +414,12 @@ class NodeSession(
     private fun execute(effects: List<LcEffect>) {
         for (e in effects) when (e) {
             LcEffect.CancelAttempts -> {
-                requester.cancelAll()
+                sessionRequester.cancelAll()
                 models.cancelAll()
             }
-            is LcEffect.CloseSessions -> requester.closeSessions(e.closedBy)
+            is LcEffect.CloseSessions -> sessionRequester.closeSessions(e.closedBy)
             is LcEffect.WriteInterruptedRows -> {
-                requester.writeInterruptedRows(e.attemptIds)
+                sessionRequester.writeInterruptedRows(e.attemptIds)
                 models.interrupt(e.attemptIds)
             }
             LcEffect.HoldDisplay, LcEffect.ReleaseDisplay, LcEffect.ForceLedger, LcEffect.ExitNow -> {}

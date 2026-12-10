@@ -1,9 +1,9 @@
 package xyz.mdhv.asom.ut
 
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.LabEgress
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.contract.Egress
+import xyz.mdhv.asom.contract.RouteRecord
 
 /**
  * The `record` of an `end{rid, record}` frame: a projection of the request's TERMINAL row (ubuntu-touch.md 3.5 and 7.3,
@@ -17,10 +17,10 @@ object UiProjection {
         "peerNode", "peerAlias", "peerPath", "routeReason", "status", "latencyMs", "tokensIn", "tokensOut", "terminal", "meshCode",
     )
 
-    fun project(row: LabRouteRecord): JObject {
+    fun project(row: RouteRecord): JObject {
         require(row.terminal == true) { "only a terminal row is projected for the UI" }
-        row.requireWellFormed()
-        val full = row.toRow()
+        ContractRows.toBytes(row)
+        val full = ContractRows.toRowObject(row)
         val members = COLUMNS.map { it to (full[it] ?: error("row has no member $it")) } + ("provenance" to JString(provenance(row)))
         return JObject(members)
     }
@@ -42,17 +42,17 @@ object UiProjection {
     }
 
     /** The line under an answer: `served by peer:<alias>/<model> · via lan`. The UI adds "(self-reported)" beside a peer alias. */
-    fun provenance(row: LabRouteRecord): String {
+    fun provenance(row: RouteRecord): String {
         val served = row.servedClass
         return when {
-            served == LabEgress.PEER -> {
+            served == Egress.PEER -> {
                 val alias = sanitizeAlias(row.peerAlias ?: "?")
                 val model = row.servedModel ?: "?"
-                "served by peer:$alias/$model · via ${row.peerPath?.wire ?: "?"}"
+                "served by peer:$alias/$model · via ${row.peerPath?.name?.lowercase() ?: "?"}"
             }
-            served == LabEgress.LOCAL -> "served by this device/${row.servedModel ?: "?"}"
-            served == LabEgress.CLOUD -> "served by cloud:${row.servedProvider ?: "?"}/${row.servedModel ?: "?"}"
-            row.reach == LabEgress.LOCAL -> "not served · nothing left this device"
+            served == Egress.LOCAL -> "served by this device/${row.servedModel ?: "?"}"
+            served == Egress.CLOUD -> "served by cloud:${row.servedProvider ?: "?"}/${row.servedModel ?: "?"}"
+            row.reach == Egress.LOCAL -> "not served · nothing left this device"
             else -> "not served · content reached: ${row.reach?.wire ?: "none"}"
         }
     }

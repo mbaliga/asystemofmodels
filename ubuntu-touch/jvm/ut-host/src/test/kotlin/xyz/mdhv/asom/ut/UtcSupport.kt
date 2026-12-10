@@ -6,16 +6,16 @@ import java.security.MessageDigest
 import java.util.TreeMap
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.Hex
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JNull
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.json.JValue
-import xyz.mdhv.asom.lab.json.ParseResult
-import xyz.mdhv.asom.lab.json.StrictJson
+import xyz.mdhv.asom.manifest.json.Hex
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JNull
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.manifest.json.JValue
+import xyz.mdhv.asom.manifest.json.ParseResult
+import xyz.mdhv.asom.manifest.json.StrictJson
 
 fun parseJ(text: String): JValue = when (val r = StrictJson.parse(text.toByteArray(Charsets.UTF_8))) {
     is ParseResult.Ok -> r.value

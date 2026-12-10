@@ -60,6 +60,21 @@ function generateStart(rid, modelId, prompt, maxTokens, temperaturePermille) {
 function generateCancel(rid) { return line({ t: "generate.cancel", rid: rid }) }
 function shutdown() { return line({ t: "shutdown" }) }
 
+// S3 (s3-ubuntu-touch): the mesh frames of the Devices screen. All of them are owner acts: the node refuses them when the UI is not active.
+// netConfirm is the owner saying "this is a network I trust": only WIFI and ETHERNET are accepted by the node. pairOpen opens the 120 s
+// window (this phone is the one that asks for the code). pairTyped carries the code the owner TYPED from the other device's screen.
+function netList() { return line({ t: "net.list" }) }
+function netConfirm(id) { return line({ t: "net.confirm", id: scrub(id) }) }
+function netUnconfirm(id) { return line({ t: "net.unconfirm", id: scrub(id) }) }
+function pairOpen() { return line({ t: "pair.open" }) }
+function pairCancel() { return line({ t: "pair.cancel" }) }
+function pairTyped(code) { return pairConfirm(code) }
+// op is one of suspend, restore, forget (revoke is its own frame)
+function peerOp(peer, op) { return line({ t: "peer.op", peer: scrub(peer), op: op }) }
+// the two boxes: Borrow and Status. Nothing else can be granted from this phone.
+function peerGrant(peer, borrow, status) { return line({ t: "peer.grant", peer: scrub(peer), borrow: borrow === true, status: status === true }) }
+function peerEndpoint(peer, addr, port) { return line({ t: "peer.endpoint", peer: scrub(peer), addr: scrub(addr), port: Math.floor(port) }) }
+
 // A node line as an object, or null when it is not a frame. The node only ever sends frames; null means the pipe is broken.
 function parseNode(text) {
     try {

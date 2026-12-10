@@ -17,8 +17,7 @@ MainView {
         { title: "Borrow", source: "BorrowPage.qml" },
         { title: "Models", source: "ModelsPage.qml" },
         { title: "Try", source: "TryPage.qml" },
-        { title: "Peers", source: "PeersPage.qml" },
-        { title: "Pair", source: "PairPage.qml" },
+        { title: "Devices", source: "DevicesPage.qml" },
         { title: "Ledger", source: "LedgerPage.qml" },
         { title: "Bench", source: "BenchPage.qml" },
         { title: "About", source: "AboutPage.qml" }

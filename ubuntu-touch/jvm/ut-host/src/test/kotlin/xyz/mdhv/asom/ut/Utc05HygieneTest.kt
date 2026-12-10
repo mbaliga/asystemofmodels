@@ -9,9 +9,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.json.JValue
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.manifest.json.JValue
 
 /** What one run of the node produced. */
 class RunResult(val stdout: ByteArray, val stderr: ByteArray, val exit: Int)
@@ -90,6 +90,10 @@ class Utc05HygieneTest {
                 diag = Diag(err),
                 openLedger = { if (ledgerUnavailable) null else FileLedger.open(home.resolve("ledger.jsonl").toPath()) },
                 selfTest = { SelfTest(vars).run() },
+                // the same wiring the production child has: the host (lazy, so nothing is created or opened unless a mesh frame needs it)
+                nodeTag = "none",
+                keyStorage = "file",
+                mesh = UtMeshHost(UtPaths.resolve(vars).also { UtPaths.ensure(it) }, { null }),
             )
             val exit = session.run()
             return RunResult(out.toByteArray(), err.toByteArray(), exit)
@@ -143,7 +147,7 @@ class Utc05HygieneTest {
         val laws = Laws("UTC05")
         for (v in vectors) {
             val expect = v.expectOk!!.asObj()
-            val secrets = v.input.let { i -> (i["secrets"] as? xyz.mdhv.asom.lab.json.JArray)?.items?.map { it.asStr() } ?: emptyList() }
+            val secrets = v.input.let { i -> (i["secrets"] as? xyz.mdhv.asom.manifest.json.JArray)?.items?.map { it.asStr() } ?: emptyList() }
             val child = v.input.bool("child")
             val mode = v.input.str("mode")
             val run: RunResult = when (mode) {

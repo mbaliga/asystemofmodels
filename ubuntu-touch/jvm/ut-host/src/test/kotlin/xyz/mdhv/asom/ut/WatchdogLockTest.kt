@@ -9,8 +9,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 /**
  * HLU-3 (ERRATA ERR-FX-UT-3): the watchdog reports a suspend only for a real stall of its own thread. Work that takes long, such as

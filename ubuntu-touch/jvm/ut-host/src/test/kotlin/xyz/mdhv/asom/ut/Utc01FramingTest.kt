@@ -6,9 +6,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import xyz.mdhv.asom.lab.json.Hex
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.Hex
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 /** UTC01: framing and size limits of `asom-ut-ctl/1` (ubuntu-touch.md 7.3). */
 class Utc01FramingTest {

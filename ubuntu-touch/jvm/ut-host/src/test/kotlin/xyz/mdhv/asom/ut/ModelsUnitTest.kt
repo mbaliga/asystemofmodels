@@ -4,9 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 /** The pure parts of the model services: /proc/meminfo, the device profile, the CI-only argument gate and the node-frame codec. */
 class ModelsUnitTest {
@@ -70,7 +70,7 @@ class ModelsUnitTest {
             NodeFrame.Catalogue(JObject(listOf("class" to JString("phone"))), listOf(JObject(listOf("id" to JString("m"))))),
             NodeFrame.DownloadProgress("m", 5, 10),
             NodeFrame.DownloadDone("m", DownloadResults.OK, "verified"),
-            NodeFrame.EngineStatusReport(JObject(listOf("present" to xyz.mdhv.asom.lab.json.JBool(true)))),
+            NodeFrame.EngineStatusReport(JObject(listOf("present" to xyz.mdhv.asom.manifest.json.JBool(true)))),
             NodeFrame.EngineVerified("m", true, listOf(JObject(listOf("id" to JString("C1")))), 123, ""),
             NodeFrame.EngineVerified("m", false, emptyList(), null, "x"),
             NodeFrame.GenerateToken("g1", "tok \"q\" \n"),

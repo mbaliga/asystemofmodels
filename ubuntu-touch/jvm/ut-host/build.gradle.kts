@@ -15,12 +15,18 @@ kotlin {
 
 dependencies {
     api(project(":node-core"))
-    api(project(":json"))
-    api(project(":manifest"))
-    api(project(":ledger-model"))
-    // Only for its family checkers M01-M03 (pure, no listener); the self-test never calls a server-driven family.
-    api(project(":conformance-runner"))
+    // S3 (s3-ubuntu-touch): the promoted modules. The listener and the dialler live ONLY in :core:mesh behind MeshNode (never in ut-host's own sources).
+    api(project(":core:contract"))
+    api(project(":core:manifest"))
+    api(project(":core:mesh"))
+    api(project(":core:mesh-router"))
+    // The pairing QR is rendered to a PNG over stdio (pure Java).
+    implementation(libs.zxing.core)
+    // Only for its family checkers M01-M03 (pure, no listener); the self-test never calls a server-driven family. ERR-UT3-1: it still pulls the lab json.
+    implementation(project(":conformance-runner"))
     testImplementation(libs.kotlin.test)
+    // the loopback sentinel and in-memory ports of the mesh testkit (test only; never in the shipped jar)
+    testImplementation(testFixtures(project(":core:mesh")))
 }
 
 val repoRoot: File = rootProject.projectDir.parentFile.parentFile
@@ -57,6 +63,8 @@ tasks.processResources {
 tasks.test {
     useJUnitPlatform()
     systemProperty("asom.repoRoot", repoRoot.absolutePath)
+    // loopback is allowed only with the sentinel class on the class path AND this flag (D-S3-6); this task has the sentinel (testFixtures)
+    systemProperty("asom.mesh.testLoopback", "true")
     systemProperty("asom.utRoot", repoRoot.resolve("ubuntu-touch").absolutePath)
     val cp = sourceSets.test.get().runtimeClasspath
     doFirst { systemProperty("asom.testClasspath", cp.asPath) }
@@ -92,5 +100,7 @@ val utNodeJar = tasks.register<Jar>("utNodeJar") {
     exclude(
         "io/ktor/**", "kotlin/reflect/full/**", "kotlin/reflect/jvm/**", "kotlinx/io/**", "okhttp3/**", "okio/**", "org/fusesource/**",
         "com/typesafe/**", "org/slf4j/**", "org/jline/**", "xyz/mdhv/asom/server/**", "META-INF/native/**", "META-INF/proguard/**",
+        // S3: JNA comes with :node-core for the desktop's tty handoff; the phone never loads it (about 1 MB of native stubs per OS).
+        "com/sun/jna/**",
     )
 }

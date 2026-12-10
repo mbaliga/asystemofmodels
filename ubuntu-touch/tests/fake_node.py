@@ -3,8 +3,11 @@
 It mirrors `--fake-ui` of the JVM node (FakeNode.kt); tools/check_fake_nodes.py runs one script against both and fails on any
 difference, so the QML tests exercise the same wire the real node speaks. LAB / test double: it proves nothing about a device.
 Standard library only."""
+import base64
 import json
+import struct
 import sys
+import zlib
 
 NODE_TAG = "fake0fake0fake0fa"
 COLUMNS = ["ts", "callerPkg", "requestedModel", "servedProvider", "servedModel", "egress", "bytesOut", "tokensIn", "tokensOut",
@@ -36,6 +39,36 @@ def local_record(rid, model):
            "status": 200, "latencyMs": 12, "tokensIn": 3, "tokensOut": 5, "terminal": True, "meshCode": None}
     rec["provenance"] = "served by this device/" + model
     return rec
+
+
+# S3 (s3-ubuntu-touch): the scripted mesh. It is switched on by the first `net.list` (the Devices page); until then every frame above behaves
+# exactly as before, so tools/check_fake_nodes.py still compares the same 29 frames. The QR is a deterministic test PICTURE (a checker
+# pattern in a PNG), not a pairing code: this double pairs nobody. The typed code that pairs is SAS below; three wrong codes end the ceremony.
+SAS = "123456"
+MESH_NETS = [
+    {"id": "wlan0", "kind": "wifi", "name": "wlan0", "addresses": ["192.168.1.20"], "confirmed": False},
+    {"id": "rmnet0", "kind": "cellular", "name": "rmnet0", "addresses": ["10.64.0.9"], "confirmed": False},
+]
+
+
+def fake_qr_png():
+    n, scale, quiet = 25, 6, 4
+    size = (n + 2 * quiet) * scale
+    raw = bytearray()
+    for py in range(size):
+        raw.append(0)
+        my = py // scale - quiet
+        for px in range(size):
+            mx = px // scale - quiet
+            dark = 0 <= my < n and 0 <= mx < n and ((mx * 7 + my * 13 + (mx ^ my)) % 3 == 0 or (mx < 7 and my < 7))
+            raw.append(0 if dark else 255)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+    return base64.b64encode(png).decode("ascii")
 
 
 def out(obj):
@@ -75,6 +108,7 @@ def main():
     ui_active = False
     state = "idle"
     last = None
+    mesh = {"on": False, "window": False, "wrong": 0, "peers": []}
 
     def emit_state():
         nonlocal last
@@ -99,6 +133,77 @@ def main():
         if not line.endswith(b"\n"):
             fail("TOO_LONG")
         return line[:-1]
+
+    def mesh_frame(t, f):
+        if not ui_active or state == "interrupted":
+            out({"t": "error", "rid": None, "code": "INTERRUPTED_BY_SUSPEND"})
+            return
+        if state == "idle":
+            set_state("active")
+
+        def result(what, code):
+            out({"t": "mesh.result", "what": what, "code": code})
+
+        if t == "net.list":
+            mesh["on"] = True
+            out({"t": "net", "list": MESH_NETS})
+        elif t in ("net.confirm", "net.unconfirm"):
+            for n in MESH_NETS:
+                if n["id"] == f["id"]:
+                    if t == "net.confirm" and n["kind"] not in ("wifi", "ethernet"):
+                        result(t, "KIND_NOT_CONFIRMABLE")
+                        return
+                    n["confirmed"] = t == "net.confirm"
+                    result(t, "ok")
+                    return
+            result(t, "NO_SUCH_INTERFACE")
+        elif t == "pair.open":
+            if not any(n["confirmed"] for n in MESH_NETS):
+                result("pair.open", "NO_CONFIRMED_NETWORK")
+                return
+            mesh["window"] = True
+            mesh["wrong"] = 0
+            result("pair.open", "ok")
+            out({"t": "pair.window", "qr": "asom-pair://fake-test-picture", "png": fake_qr_png(), "windowMs": 120000, "port": 11436, "addrs": ["192.168.1.20"]})
+            out({"t": "pair.state", "state": "AWAIT_TYPED_CODE", "detail": "", "peer": ""})
+        elif t == "pair":
+            if not mesh["window"]:
+                result("pair.sas", "NO_WINDOW")
+                return
+            result("pair.sas", "ok")
+            if f.get("value", "").replace(" ", "") == SAS:
+                mesh["window"] = False
+                mesh["peers"].append({"peer": "fakelaptop0000000", "alias": "fake-laptop", "status": "paired", "borrow": False, "state": False})
+                out({"t": "pair.state", "state": "DONE", "detail": "", "peer": "fakelaptop0000000"})
+                out({"t": "pair.state", "state": "CLOSED", "detail": "DONE", "peer": ""})
+            else:
+                mesh["wrong"] += 1
+                if mesh["wrong"] >= 3:
+                    mesh["window"] = False
+                    out({"t": "pair.state", "state": "ABORTED", "detail": "TRIES_EXHAUSTED", "peer": ""})
+                    out({"t": "pair.state", "state": "CLOSED", "detail": "ABORTED", "peer": ""})
+        elif t == "pair.cancel":
+            if mesh["window"]:
+                mesh["window"] = False
+                out({"t": "pair.state", "state": "CLOSED", "detail": "CANCELLED", "peer": ""})
+            result("pair.cancel", "ok")
+        else:
+            peer = next((p for p in mesh["peers"] if p["peer"] == f.get("peer")), None)
+            what = "peer.op" if t in ("peer.op", "revoke") else t
+            if peer is None:
+                result(what, "NO_SUCH_PEER")
+                return
+            if t == "peer.grant":
+                peer["borrow"], peer["state"] = f["borrow"], f["status"]
+            elif t == "peer.op" and f["op"] == "suspend":
+                peer["status"] = "suspended"
+            elif t == "peer.op" and f["op"] == "restore":
+                peer["status"] = "paired"
+            elif t == "peer.op" and f["op"] == "forget":
+                mesh["peers"].remove(peer)
+            elif t == "revoke":
+                peer["status"] = "revoked"
+            result(what, "ok")
 
     first = read_line()
     if first is None:
@@ -137,7 +242,26 @@ def main():
                 else:
                     if state == "idle":
                         set_state("active")
-                    out({"t": "peers", "list": [{"alias": p[0]} for p in PEERS]})
+                    out({"t": "peers", "list": mesh["peers"] if mesh["on"] else [{"alias": p[0]} for p in PEERS]})
+        elif t in ("net.list", "net.confirm", "net.unconfirm", "pair.open", "pair.cancel", "peer.op", "peer.grant", "peer.endpoint") or (
+                t == "pair" and mesh["on"] and f.get("op") == "confirm") or (t == "revoke" and mesh["on"]):
+            mesh_frame(t, f)
+        elif t == "borrow" and mesh["on"]:
+            rid = f["rid"]
+            lenders = [p for p in mesh["peers"] if p["borrow"] and p["status"] == "paired"]
+            if not lenders:
+                out({"t": "error", "rid": rid, "code": "NO_PROVIDER_KEY"})
+            elif not ui_active or state == "interrupted":
+                out({"t": "error", "rid": rid, "code": "INTERRUPTED_BY_SUSPEND"})
+            else:
+                if state == "idle":
+                    set_state("active")
+                out({"t": "chunk", "rid": rid, "delta": "From "})
+                out({"t": "chunk", "rid": rid, "delta": lenders[0]["alias"] + "."})
+                rec = record(rid, f["model"])
+                rec["peerAlias"] = lenders[0]["alias"]
+                rec["provenance"] = "served by peer:" + lenders[0]["alias"] + "/fake \u00b7 via lan"
+                out({"t": "end", "rid": rid, "record": rec})
         elif t == "borrow":
             rid, model = f["rid"], f["model"]
             code = error_for(model)

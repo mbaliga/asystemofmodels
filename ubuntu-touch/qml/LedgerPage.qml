@@ -36,7 +36,14 @@ Item {
             model: page.model.rows
             delegate: Column {
                 width: page.width - Tokens.spaceMd
-                // S2: a download hop or a local answer, in words, above the row exactly as the node wrote it
+                // S2: a download hop or a local answer, in words, above the row exactly as the node wrote it.
+                // S3: a borrowed answer or a wire event; the triangle is the peer shape (a second signal beside the words).
+                Glyph {
+                    objectName: "ledgerPeerShape"
+                    visible: modelData.egress === "peer"
+                    shape: Tokens.shapePeer
+                    color: Tokens.cyan
+                }
                 Label {
                     objectName: "ledgerSummary"
                     textFormat: Text.PlainText

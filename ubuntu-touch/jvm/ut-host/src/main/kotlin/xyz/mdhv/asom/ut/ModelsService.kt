@@ -45,15 +45,15 @@ import xyz.mdhv.asom.desktop.engine.EngineWiring
 import xyz.mdhv.asom.inference.conformance.CheckStatus
 import xyz.mdhv.asom.inference.conformance.ConformanceOptions
 import xyz.mdhv.asom.inference.conformance.EngineConformance
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JNull
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.LabEgress
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.LedgerWriteException
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JNull
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.contract.Egress
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.mesh.ledger.LedgerWriteException
 
 /**
  * The one-click model services of the Ubuntu Touch node (S2). The node does nothing on the network until `download.start` has been
@@ -179,9 +179,9 @@ class ModelsService(
         downloads[modelId]?.cancel()
     }
 
-    private fun hopRow(ev: DownloadHopEvent) = LabRouteRecord(
+    private fun hopRow(ev: DownloadHopEvent) = RouteRecord(
         ts = ev.ts, callerPkg = UtPaths.PKG, requestedModel = ev.modelId, servedProvider = ev.host, servedModel = ev.fileName,
-        egress = LabEgress.DOWNLOAD, bytesOut = 0, latencyMs = ev.latencyMs, status = ev.status,
+        egress = Egress.DOWNLOAD, bytesOut = 0, latencyMs = ev.latencyMs, status = ev.status,
     )
 
     private fun runDownload(id: String, entry: ModelEntry, token: CancelToken) {
@@ -376,11 +376,11 @@ class ModelsService(
         val promptTokens = usage?.get("prompt_tokens")?.jsonPrimitive?.intOrNull?.toLong()
         val outTokens = usage?.get("completion_tokens")?.jsonPrimitive?.intOrNull?.toLong() ?: pieces.takeIf { it > 0 }?.toLong()
         val served = status == 200
-        val row = LabRouteRecord(
+        val row = RouteRecord(
             ts = System.currentTimeMillis(), callerPkg = "self-ui:${UtPaths.PKG}", requestedModel = f.modelId,
-            servedProvider = if (served) "local" else null, servedModel = if (served) f.modelId else null, egress = LabEgress.LOCAL,
+            servedProvider = if (served) "local" else null, servedModel = if (served) f.modelId else null, egress = Egress.LOCAL,
             tokensIn = promptTokens, tokensOut = outTokens, latencyMs = ms, status = status, requestId = f.rid,
-            reach = LabEgress.LOCAL, terminal = true, servedClass = if (served) LabEgress.LOCAL else null,
+            reach = Egress.LOCAL, terminal = true, servedClass = if (served) Egress.LOCAL else null,
         )
         // The row is written even for a cancelled or failed run, and even when this coroutine is being cancelled.
         val written = withContext(NonCancellable) {

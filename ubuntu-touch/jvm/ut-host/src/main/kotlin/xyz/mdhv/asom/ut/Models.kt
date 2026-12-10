@@ -1,7 +1,7 @@
 package xyz.mdhv.asom.ut
 
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.LedgerWriteException
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.mesh.ledger.LedgerWriteException
 
 /**
  * What the model services may ask of the session that hosts them (S2, s2-ubuntu-touch). Every method is safe from any thread:
@@ -12,7 +12,7 @@ interface ModelsContext {
     fun emit(frame: NodeFrame)
 
     /** Appends one row to the node's own ledger, durably. Throws [LedgerWriteException] when it cannot (fail closed). */
-    fun appendLedger(row: LabRouteRecord)
+    fun appendLedger(row: RouteRecord)
 
     /** The ledger could not be written: the node reports it and stops doing work (FC-1). */
     fun ledgerLost()

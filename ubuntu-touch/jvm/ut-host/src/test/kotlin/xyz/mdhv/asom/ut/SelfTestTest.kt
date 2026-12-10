@@ -6,10 +6,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 class SelfTestTest {
     private fun <T> withHome(block: (Map<String, String>) -> T): T {

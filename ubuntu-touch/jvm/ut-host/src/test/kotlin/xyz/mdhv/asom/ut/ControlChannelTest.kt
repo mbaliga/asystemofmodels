@@ -4,10 +4,10 @@ import java.io.ByteArrayInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 /** Property tests for the codec, over strings a real prompt or a hostile peer name can contain. */
 class ControlChannelTest {

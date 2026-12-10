@@ -40,14 +40,14 @@ import xyz.mdhv.asom.desktop.engine.EngineWiring
 import xyz.mdhv.asom.inference.EngineInfo
 import xyz.mdhv.asom.inference.LocalEngine
 import xyz.mdhv.asom.inference.LocalModel
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.json.JValue
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.LedgerWriteException
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.manifest.json.JValue
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.mesh.ledger.LedgerWriteException
 
 /**
  * UTC06: the one-click model frames of `asom-ut-ctl/1` (S2, s2-ubuntu-touch), run through a REAL [NodeSession], the REAL [ModelsService]
@@ -196,7 +196,7 @@ class Utc06ModelsTest {
         private val appends = AtomicInteger()
         override fun rows(since: Long, limit: Int) = real.rows(since, limit)
         override fun close() = real.close()
-        override fun append(row: LabRouteRecord) {
+        override fun append(row: RouteRecord) {
             if (failAt > 0 && appends.incrementAndGet() >= failAt) throw LedgerWriteException("injected: the ledger cannot be written")
             real.append(row)
         }

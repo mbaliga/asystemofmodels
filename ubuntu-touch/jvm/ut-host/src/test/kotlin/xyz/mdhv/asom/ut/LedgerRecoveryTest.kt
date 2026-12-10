@@ -10,10 +10,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.CorruptRowException
-import xyz.mdhv.asom.lab.ledger.JsonlSink
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.mesh.ledger.CorruptRowException
+import xyz.mdhv.asom.mesh.ledger.JsonlSink
 
 /** HLU-2 (ERRATA ERR-FX-UT-2): the node's ledger file survives a cut write, and a bad file ends in LEDGER_UNAVAILABLE, never in a crash. */
 class LedgerRecoveryTest {
@@ -34,7 +34,7 @@ class LedgerRecoveryTest {
     }
 
     private fun goodRows(file: Path, vararg ts: Long) {
-        JsonlSink(file).use { s -> for (t in ts) s.append(FakeNode.terminalRow("r$t", "m", t)) }
+        JsonlSink(file).use { s -> for (t in ts) s.append(ContractRows.toLab(FakeNode.terminalRow("r$t", "m", t))) }
     }
 
     private fun appendRaw(file: Path, text: String) {
@@ -123,7 +123,7 @@ class LedgerRecoveryTest {
 
     @Test
     fun aRowsFrameThatCannotFitOnTheWireAnswersLedgerUnavailable() {
-        val fat = JObject(listOf("ts" to xyz.mdhv.asom.lab.json.JInt(1), "pad" to JString("x".repeat(CtlProtocol.MAX_LINE_BYTES))))
+        val fat = JObject(listOf("ts" to xyz.mdhv.asom.manifest.json.JInt(1), "pad" to JString("x".repeat(CtlProtocol.MAX_LINE_BYTES))))
         val big = object : LedgerPort {
             override fun rows(since: Long, limit: Int): List<JObject> = listOf(fat)
             override fun close() {}
@@ -139,18 +139,18 @@ class LedgerRecoveryTest {
         goodRows(file, 10, 20)
         FileLedger.open(file)!!.using { l ->
             appendRaw(file, "this line is damaged after the ledger was opened\n")
-            assertEquals(listOf(10L), l.rows(0, 1).map { (it["ts"] as xyz.mdhv.asom.lab.json.JInt).value }, "rows past the limit are never read")
+            assertEquals(listOf(10L), l.rows(0, 1).map { (it["ts"] as xyz.mdhv.asom.manifest.json.JInt).value }, "rows past the limit are never read")
         }
     }
 
     @Test
     fun aQueryAnswersWhatFitsInOneFrameAndNeverMore() = inTemp { file ->
         val pad = "p".repeat(150_000)
-        JsonlSink(file).use { s -> for (t in 1L..9L) s.append(FakeNode.terminalRow("r$t", "m", t).copy(callerPkg = pad)) }
+        JsonlSink(file).use { s -> for (t in 1L..9L) s.append(ContractRows.toLab(FakeNode.terminalRow("r$t", "m", t).copy(callerPkg = pad))) }
         FileLedger.open(file)!!.using { l ->
             val rows = l.rows(0, 500)
             assertTrue(rows.size in 1..8, "9 rows of 150 KB cannot fit a 1 MiB frame; got ${rows.size}")
-            assertEquals((1L..rows.size.toLong()).toList(), rows.map { (it["ts"] as xyz.mdhv.asom.lab.json.JInt).value }, "oldest first, no gaps")
+            assertEquals((1L..rows.size.toLong()).toList(), rows.map { (it["ts"] as xyz.mdhv.asom.manifest.json.JInt).value }, "oldest first, no gaps")
             val wire = FrameCodec.encode(NodeFrame.Rows(rows))
             assertTrue(wire.size <= CtlProtocol.MAX_LINE_BYTES, "frame is ${wire.size} bytes")
         }
@@ -166,7 +166,7 @@ class LedgerRecoveryTest {
         appendRaw(file, "{\"ts\":11,\"callerPkg\":\"x\"")
         FileLedger.open(file)!!.using { l ->
             (l as FileLedger).append(FakeNode.terminalRow("r12", "m", 12))
-            assertEquals(listOf(10L, 12L), l.rows(0, 10).map { (it["ts"] as xyz.mdhv.asom.lab.json.JInt).value }, "the acknowledged row 12 must be readable")
+            assertEquals(listOf(10L, 12L), l.rows(0, 10).map { (it["ts"] as xyz.mdhv.asom.manifest.json.JInt).value }, "the acknowledged row 12 must be readable")
         }
     }
 
@@ -191,11 +191,11 @@ class LedgerRecoveryTest {
             l as FileLedger
             failNext = true
             val e = kotlin.runCatching { l.append(FakeNode.terminalRow("r20", "m", 20)) }.exceptionOrNull()
-            assertTrue(e is xyz.mdhv.asom.lab.ledger.LedgerWriteException, "append must throw, got $e")
+            assertTrue(e is xyz.mdhv.asom.mesh.ledger.LedgerWriteException, "append must throw, got $e")
             assertTrue(Files.readAllBytes(file).contentEquals(acknowledged), "the unacknowledged row must be gone, not left in front of the next one")
             failNext = false
             l.append(FakeNode.terminalRow("r30", "m", 30))
-            assertEquals(listOf(10L, 30L), l.rows(0, 10).map { (it["ts"] as xyz.mdhv.asom.lab.json.JInt).value })
+            assertEquals(listOf(10L, 30L), l.rows(0, 10).map { (it["ts"] as xyz.mdhv.asom.manifest.json.JInt).value })
         }
     }
 
@@ -211,11 +211,11 @@ class LedgerRecoveryTest {
         )!!
         ledger.using { l ->
             l as FileLedger
-            assertTrue(kotlin.runCatching { l.append(FakeNode.terminalRow("r20", "m", 20)) }.exceptionOrNull() is xyz.mdhv.asom.lab.ledger.LedgerWriteException)
+            assertTrue(kotlin.runCatching { l.append(FakeNode.terminalRow("r20", "m", 20)) }.exceptionOrNull() is xyz.mdhv.asom.mesh.ledger.LedgerWriteException)
             failForce = false
             failTruncate = false
             val e = kotlin.runCatching { l.append(FakeNode.terminalRow("r30", "m", 30)) }.exceptionOrNull()
-            assertTrue(e is xyz.mdhv.asom.lab.ledger.LedgerWriteException, "after an unrecoverable failure every append throws until the process reopens the file; got $e")
+            assertTrue(e is xyz.mdhv.asom.mesh.ledger.LedgerWriteException, "after an unrecoverable failure every append throws until the process reopens the file; got $e")
         }
     }
 }

@@ -3,9 +3,9 @@ package xyz.mdhv.asom.ut
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.Jcs
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.Jcs
+import xyz.mdhv.asom.contract.RouteRecord
 
 /**
  * UTC03: the UI record is the terminal ledger row (Invariant 9). Every projected member equals the row's member byte for byte
@@ -18,7 +18,7 @@ class Utc03ProjectionTest {
         val laws = Laws("UTC03")
         for (v in vectors) {
             val rowJson = v.input.obj("row")
-            val row = LabRouteRecord.fromRow(rowJson)
+            val row = ContractRows.fromRow(rowJson)
             val outcome = try {
                 Result.success(UiProjection.project(row))
             } catch (e: IllegalArgumentException) {
@@ -34,7 +34,7 @@ class Utc03ProjectionTest {
             val record = outcome.getOrThrow()
             val want = v.expectOk!!.asObj()
             assertEquals(want.obj("record"), record, "${v.id}: ${v.description}")
-            val rowFull = row.toRow()
+            val rowFull = ContractRows.toRowObject(row)
             for (column in UiProjection.COLUMNS) {
                 assertEquals(
                     Jcs.serializeToString(rowFull[column]!!), Jcs.serializeToString(record[column]!!),

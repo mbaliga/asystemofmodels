@@ -7,7 +7,7 @@ plugins {
 // Every project mapped from outside this directory must never write into its own source tree
 // (../../core/*/build, ../../lab/*/build, ../../desktop/node-core/build, ../../server/build).
 val mappedPaths = setOf(
-    ":core", ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server",
+    ":core", ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":core:manifest", ":core:mesh", ":core:mesh-router", ":server",
     ":json", ":bench-core", ":manifest", ":ledger-model", ":mesh-policy", ":mesh-proto", ":mesh-router", ":mesh-sim",
     ":conformance-runner", ":node-core",
 )

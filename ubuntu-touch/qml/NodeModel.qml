@@ -21,6 +21,22 @@ Item {
     property var answer: ({ rid: "", text: "", record: null, error: "", done: true })
     property var peers: []
     property var rows: []
+
+    // S3: the Devices screen. All of it comes from frames of the node. `clockMs` moves once a second with the plugin's lifecycle heartbeat
+    // (no Timer type is allowed in qml/), and the pairing countdown is computed from it.
+    property var net: []
+    property var pairWindow: null
+    property var pairState: ({ state: "", detail: "", peer: "" })
+    property var meshResult: ({ what: "", code: "" })
+    property double clockMs: Date.now()
+    readonly property bool windowOpen: pairWindow !== null && pairState.state !== "CLOSED" && pairState.state !== "DONE" && pairState.state !== "ABORTED"
+    readonly property int windowSecondsLeft: pairWindow === null ? 0 : Math.max(0, Math.ceil((pairWindow.windowMs - Math.max(0, clockMs - pairWindow.openedAt)) / 1000))
+    readonly property bool hasConfirmedNetwork: {
+        for (var i = 0; i < net.length; i++)
+            if (net[i].confirmed)
+                return true
+        return false
+    }
     property var selfTestResult: null
     property int ridCounter: 0
     property bool inflight: false
@@ -88,6 +104,62 @@ Item {
         keeper.release()
         inflight = false
         answer = { rid: answer.rid, text: answer.text, record: answer.record, error: code === "" ? "" : ErrorText.messageFor(code), done: true }
+    }
+
+    // ------------------------------------------------------------------ S3: devices
+
+    function loadDevices() {
+        proc.send(Frames.netList())
+        proc.send(Frames.peers(true))
+    }
+
+    function confirmNetwork(id, on) {
+        return proc.send(on ? Frames.netConfirm(id) : Frames.netUnconfirm(id))
+    }
+
+    function openPairingWindow() {
+        return proc.send(Frames.pairOpen())
+    }
+
+    function closePairingWindow() {
+        return proc.send(Frames.pairCancel())
+    }
+
+    // The code the owner typed from the other device. It is sent as typed and never kept here.
+    function typeCode(code) {
+        return proc.send(Frames.pairTyped(code))
+    }
+
+    function peerOp(peer, op) {
+        return op === "revoke" ? proc.send(Frames.revoke(peer)) : proc.send(Frames.peerOp(peer, op))
+    }
+
+    function grant(peer, borrow, status) {
+        return proc.send(Frames.peerGrant(peer, borrow, status))
+    }
+
+    function addEndpoint(peer, addr, port) {
+        return proc.send(Frames.peerEndpoint(peer, addr, port))
+    }
+
+    function handleMeshFrame(f) {
+        if (f.t === "net") {
+            net = f.list
+        } else if (f.t === "pair.window") {
+            clockMs = Date.now()
+            pairWindow = { qr: f.qr, png: f.png, windowMs: f.windowMs, port: f.port, addrs: f.addrs, openedAt: clockMs }
+            pairState = { state: "WINDOW_OPEN", detail: "", peer: "" }
+        } else if (f.t === "pair.state") {
+            pairState = { state: f.state, detail: f.detail, peer: f.peer }
+            if (f.state === "CLOSED" || f.state === "DONE" || f.state === "ABORTED")
+                proc.send(Frames.peers(true))
+        } else if (f.t === "mesh.result") {
+            meshResult = { what: f.what, code: f.code }
+            if (f.what === "net.confirm" || f.what === "net.unconfirm")
+                proc.send(Frames.netList())
+            else if (f.what === "peer.op" || f.what === "peer.grant")
+                proc.send(Frames.peers(true))
+        }
     }
 
     // ------------------------------------------------------------------ S2: models
@@ -198,6 +270,7 @@ Item {
         }
         frame(f)
         handleModelFrame(f)
+        handleMeshFrame(f)
         if (f.t === "hello_ack") {
             nodeTag = f.nodeTag
             keyStorage = f.keyStorage
@@ -264,6 +337,7 @@ Item {
     LifecycleForwarder {
         id: lc
         onReport: {
+            model.clockMs = Date.now()
             if (proc.running)
                 proc.send(Frames.lifecycle(state))
         }

@@ -1,6 +1,6 @@
 {
  "family": "UTC05",
- "confVersion": "0.1.0",
+ "confVersion": "0.2.0",
  "specRefs": [
   "ubuntu-touch.md 3.1 (only frames on stdout)",
   "ubuntu-touch.md 7.3 (UTC05)",
@@ -46,10 +46,10 @@
       "state",
       "peers",
       "error",
-      "error",
+      "mesh.result",
       "rows",
       "error",
-      "error"
+      "mesh.result"
      ],
      "stderr": [],
      "exit": 0
@@ -371,10 +371,10 @@
       "state",
       "peers",
       "error",
-      "error",
+      "mesh.result",
       "rows",
       "error",
-      "error"
+      "mesh.result"
      ],
      "stderr": [],
      "exit": 0

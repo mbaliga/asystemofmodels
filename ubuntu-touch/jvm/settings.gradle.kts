@@ -36,6 +36,8 @@ val mapped = linkedMapOf(
     ":server" to "../../server",
     // The lab modules (LAB_SPEC 1.2). PLATFORM_PLAN section 7: "maps ../../core/*, ../../lab/* and ../../desktop/node-core".
     // From UT-1 on these become the PROMOTED modules (R3-CONFORMANCE-14); see ubuntu-touch/ERRATA.md ERR-UT-MAP-1.
+    // S3 (s3-ubuntu-touch, ERR-UT3-1): ut-host itself no longer uses `:json`, `:manifest` or `:ledger-model`; it uses the promoted `:core:manifest`
+    // and `:core:mesh`. The lab modules stay mapped ONLY because `:conformance-runner` (the M01-M03 checkers of `--selftest`) requires them.
     ":json" to "../../lab/json",
     ":bench-core" to "../../lab/bench-core",
     ":manifest" to "../../lab/manifest",

@@ -48,3 +48,21 @@ confinement). Setup: Wi-Fi on, at least 1 GB free storage, asom open on the Mode
 | DV-UT-S2-07 | The engine libraries are checked and found by confinement | Install the click; Status screen; over SSH `sudo dmesg \| grep 'apparmor="DENIED"' \| grep xyz.mdhv.asom.ut` after a Try | the Status screen says "Its libraries matched their checksum list before the node started" and names llama.cpp with a commit and backend; no denial for the engine libraries or the models folder | open |
 | DV-UT-S2-08 | Memory and heat on the real phone | During a 2-minute Try with `qwen3-0.6b`, over SSH `free -m` and the thermal zones | record RSS, available memory and temperature; `MemAvailable` must stay positive (the engine refuses a load it cannot fit with MODEL_OOM, which the app shows in words) | open |
 | DV-UT-S2-09 | Models that do not fit are not offered as downloads | Models screen on a phone with less memory than a catalogue row needs | the row says "does not fit this phone: ..." and its Download button is disabled | open |
+
+## S3: pairing and borrowing (DV-UT-S3, NEEDS-DEVICE-VALIDATION)
+
+Package s3-ubuntu-touch. **Ubuntu Touch is outside the owner's fleet (AD-11..AD-16)**: there is no owner device to run these on, so every row stays **open** until a 24.04 device
+(Fairphone 4 or 5, Volla phone or tablet) and a lender of yours exist. No CI run closes any of them: the arm64 runner's pairing and borrow run is VIRTUALIZED - NOT DEVICE EVIDENCE (plain
+Ubuntu on a VM, not Lomiri, not click confinement, not a phone's Wi-Fi). Setup: the click built by `ubuntu-touch-mesh.yml` (`ubuntu-touch-click-arm64-s3-UNSIGNED-not-for-release`), Wi-Fi on, a
+desktop node of yours on the same Wi-Fi with a model installed (the desktop commands are in `desktop/docs/MESH_CLI.md`).
+
+| ID | Check | Exact method | Expect | Result |
+|---|---|---|---|---|
+| DV-UT-S3-01 | A confined app can pair and listen on Wi-Fi for two minutes only | Devices screen: trust the Wi-Fi network, **Show code**; over SSH `ss -ltnp \| grep java` during the window and again 130 s later | during the window one LISTEN socket on the Wi-Fi address and port 11436 and nothing on 0.0.0.0; after it, none. If AppArmor refuses the bind, `sudo dmesg \| grep 'apparmor="DENIED"'` names it and the phone cannot be a D | open |
+| DV-UT-S3-02 | The `networking` group is enough | After DV-UT-S3-01 and a borrow, `sudo dmesg \| grep 'apparmor="DENIED"' \| grep xyz.mdhv.asom.ut` | no denial for the listener, the dial or the model files; list any | open |
+| DV-UT-S3-03 | Pair with a desktop: a wrong code is refused, the right one pairs | **Show code**; on the desktop `asom pair join "<link from the QR text>"`; type a wrong code three times, then repeat and type the right one | wrong: "stopped: nothing was paired" and the window closes; right: the desktop appears under Your devices as `PEER`, and the desktop lists this phone | open |
+| DV-UT-S3-04 | Cellular and other networks cannot be trusted | Turn Wi-Fi off, cellular on; Devices screen | the cellular interface shows "not trusted" with its button disabled; **Show code** stays disabled | open |
+| DV-UT-S3-05 | Borrow from the desktop | Tick **Borrow** for it (and grant `infer,state` on the desktop), then Try, **Use my devices** | the answer streams, marked `PEER` with the triangle and "served by peer:<name> (self-reported)"; the Ledger screen shows a "borrowed from peer" line | open |
+| DV-UT-S3-06 | Focus: no dial while the app is not in front | Start a long answer, switch to another app, `ss -tnp \| grep java` over SSH; on the desktop `asom ledger export` | the connection is closed, no new connection opens while asom is behind, the answer is cut with the "app was paused" text, one outcome row exists | open |
+| DV-UT-S3-07 | The identity key is protected only by the file system | `stat ~/.local/share/xyz.mdhv.asom.ut/identity/nik.p8`; check whether fscrypt is on for the home directory | mode 0600, readable by the user; the Devices screen says the key is protected only by disk encryption (fscrypt) if on | open |
+| DV-UT-S3-08 | The QR draws on the real toolkit | **Show code** on the device; scan it with the desktop's camera app or a phone | the QR is a sharp square the other device can read (the app paints it from a PNG with a Canvas: ERR-UT3-6) | open |

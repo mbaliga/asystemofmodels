@@ -5,7 +5,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Static rules for the Ubuntu Touch host: it listens on nothing, dials nothing, prints only through one file, sets no JVM property. */
+/**
+ * Static rules for the Ubuntu Touch host: no listener or dial API appears in any ut-host main source, it prints only through one file and sets no JVM property.
+ *
+ * S3 (s3-ubuntu-touch): the host now PAIRS and BORROWS, and that holds because the listener and the dialler live ONLY in `:core:mesh` behind `MeshNode`
+ * (design 8.6: quiescent, a reason token for every dial, a listener only on a confirmed interface). The host's own sources never open a socket; they call
+ * `MeshNode`. This test is the static proof of that sentence, and `tools/check_law.py` repeats it.
+ */
 class SourceHygieneTest {
     private val utRoot = File(System.getProperty("asom.utRoot") ?: error("asom.utRoot is not set"))
     private val mainSources = utRoot.resolve("jvm/ut-host/src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
@@ -48,9 +54,11 @@ class SourceHygieneTest {
     }
 
     @Test
-    fun theFrozenEgressEnumNeverGrowsAPeerMember() {
-        val name = "Egress" + "." + "PEER"
-        scan("frozen enum reuse", Regex("(?<![A-Za-z])" + Regex.escape(name)))
+    fun theHostReachesTheNetworkOnlyThroughMeshNode() {
+        // S3: the contract Egress.PEER is legitimate now (a borrow row is a peer row); what stays forbidden is a socket in the host.
+        val usesMesh = mainSources.any { it.readText().contains("MeshNode") }
+        assertTrue(usesMesh, "the mesh host must reach the network through MeshNode")
+        scan("a TLS or channel API in the host (SelfTest.kt only runs an in-memory SSLEngine pair, no socket)", Regex("""\b(SSLContext|SSLSocket|SSLEngine|AsynchronousSocketChannel|Selector\.open)\b"""), allowIn = setOf("SelfTest.kt"))
     }
 
     @Test
@@ -58,7 +66,7 @@ class SourceHygieneTest {
         val settings = utRoot.resolve("jvm/settings.gradle.kts").readText()
         assertTrue(!Regex("""^\s*includeBuild\(""", RegexOption.MULTILINE).containsMatchIn(settings), "includeBuild is forbidden (R3-CONFORMANCE-3)")
         val mapped = Regex("""^\s*":([\w:-]+)"\s+to\s+"\.\./\.\./""", RegexOption.MULTILINE).findAll(settings).map { it.groupValues[1] }.toSet()
-        assertTrue(mapped.containsAll(setOf("core:contract", "core:catalogue", "core:routing", "core:inference-api", "server", "json", "manifest", "ledger-model", "node-core")), "mapped: $mapped")
+        assertTrue(mapped.containsAll(setOf("core:contract", "core:catalogue", "core:routing", "core:inference-api", "core:manifest", "core:mesh", "core:mesh-router", "server", "node-core")), "mapped: $mapped")
         assertEquals(mapped.size, mapped.toSet().size)
         val rootSettings = utRoot.resolve("../settings.gradle.kts").readText()
         assertEquals(0, Regex("ubuntu-touch").findAll(rootSettings).count(), "the root build must never name ubuntu-touch")

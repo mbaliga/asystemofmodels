@@ -1,6 +1,6 @@
 {
  "family": "UTC06",
- "confVersion": "0.1.0",
+ "confVersion": "0.2.0",
  "specRefs": [
   "S2_PLAN section on s2-ubuntu-touch",
   "docs/s2/UBUNTU_TOUCH.md (frames)",

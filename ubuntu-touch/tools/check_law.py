@@ -3,8 +3,9 @@
 
   * ubuntu-touch/jvm/settings.gradle.kts maps projects by directory only: never the composite-build include, and every mapped path
     stays inside core/, server/, lab/ or desktop/node-core;
-  * :ut-host depends only on :node-core, :json, :manifest, :ledger-model and :conformance-runner, and (S3, s3-mesh-router) the promoted
-    :core:mesh, :core:mesh-router and :core:manifest;
+  * :ut-host depends only on :node-core and :conformance-runner (the M01-M03 self-test checkers) and the promoted :core:contract, :core:mesh,
+    :core:mesh-router and :core:manifest (S3, s3-ubuntu-touch). The lab :json, :manifest and :ledger-model are NOT dependencies of ut-host any more
+    (ERR-UT3-1); they stay mapped in settings only because :conformance-runner needs them;
   * no `android.` / `com.android` / `com.google.android` import anywhere under ubuntu-touch/;
   * the Java side listens on nothing and dials nothing: no listener or dial API in any ut-host main source (SourceHygieneTest checks the
     same on the Kotlin side; this is the second, independent reading of the tree). Network code lives ONLY in :core:mesh, behind MeshNode;
@@ -20,7 +21,7 @@ import sys
 
 UT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # S3: the promoted core modules ut-host may use. The mesh and its sockets are theirs; the host holds none.
-ALLOWED_UT_HOST_DEPS = {":node-core", ":json", ":manifest", ":ledger-model", ":conformance-runner", ":core:mesh", ":core:mesh-router", ":core:manifest"}
+ALLOWED_UT_HOST_DEPS = {":node-core", ":conformance-runner", ":core:contract", ":core:mesh", ":core:mesh-router", ":core:manifest"}
 NET_JAVA = re.compile(r"\b(ServerSocket|ServerSocketChannel|DatagramSocket|DatagramChannel|SocketChannel|InetSocketAddress|HttpClient|HttpServer|embeddedServer|AsomServer|HttpURLConnection|MulticastSocket)\b|(?<![\w.])Socket\(")
 NET_MESSAGE = "a listener or dial API in the host (network code lives only in :core:mesh, behind MeshNode)"
 SKIP_DIRS = {"build", ".gradle", ".kotlin", ".cache", "stage"}
@@ -62,6 +63,10 @@ def main():
     if deps - ALLOWED_UT_HOST_DEPS:
         BAD.append(f"ut-host depends on {sorted(deps - ALLOWED_UT_HOST_DEPS)}: not in the Ubuntu Touch dependency law")
     print(f"law: ut-host depends on {sorted(deps)}")
+    lab_imports = [rel(f) for f in files((".kt",), os.path.join(UT, "jvm", "ut-host", "src", "main"))
+                   if re.search(r"^\s*import\s+xyz\.mdhv\.asom\.lab\.(?!conformance\.)", open(f, encoding="utf-8").read(), re.M)]
+    for f in lab_imports:
+        BAD.append(f"{f}: imports a lab package other than lab.conformance (ERR-UT3-1: the host uses the promoted core modules)")
 
     n = 0
     for f in files((".kt", ".kts", ".java", ".cpp", ".h", ".qml", ".js")):
@@ -79,7 +84,7 @@ def main():
                 BAD.append(f"{rel(f)}:{i}: {NET_MESSAGE}: {line.strip()}")
             if "0.0.0.0" in line:
                 BAD.append(f"{rel(f)}:{i}: a wildcard address")
-    print(f"law: {len(main_kt)} ut-host main sources: no listener, no dial API, no wildcard address")
+    print(f"law: {len(main_kt)} ut-host main sources: no listener, no dial API, no wildcard address (the listener and the dialler live only in :core:mesh behind MeshNode)")
 
     net_qt = re.compile(r"\b(QTcpServer|QTcpSocket|QUdpSocket|QNetworkAccessManager|QWebSocket|QWebSocketServer|QLocalServer|QSslSocket|QNetworkRequest|QHostInfo|QNetworkInterface)\b")
     cpp = list(files((".cpp", ".h"), os.path.join(UT, "plugin"))) + list(files((".cpp",), os.path.join(UT, "tests", "native")))
@@ -116,10 +121,10 @@ def main():
 
 def selftest():
     failures = []
-    for ok in (":core:mesh", ":core:mesh-router", ":core:manifest", ":node-core", ":json", ":manifest", ":ledger-model", ":conformance-runner"):
+    for ok in (":core:contract", ":core:mesh", ":core:mesh-router", ":core:manifest", ":node-core", ":conformance-runner"):
         if {ok} - ALLOWED_UT_HOST_DEPS:
             failures.append(f"ut-host may depend on {ok} but the law rejects it")
-    for bad in (":server", ":core:routing", ":core:inference-api", ":mesh-proto", ":vault", ":app"):
+    for bad in (":server", ":core:routing", ":core:inference-api", ":mesh-proto", ":vault", ":app", ":json", ":manifest", ":ledger-model"):
         if not ({bad} - ALLOWED_UT_HOST_DEPS):
             failures.append(f"ut-host depending on {bad} is not caught")
     mutants = {

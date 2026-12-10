@@ -9,11 +9,11 @@ import java.util.concurrent.TimeUnit
 import xyz.mdhv.asom.desktop.ExitCodes
 import xyz.mdhv.asom.desktop.HostRefusedException
 import xyz.mdhv.asom.desktop.SystemMonotonicClock
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
 
 /**
  * `--selftest-engine <modelId>`: CI ONLY. It drives the REAL control frames through a real [NodeSession] over in-process pipes: a

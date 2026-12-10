@@ -14,7 +14,7 @@ import xyz.mdhv.asom.desktop.MonotonicClock
 import xyz.mdhv.asom.desktop.NodeEnv
 import xyz.mdhv.asom.desktop.RootGuard
 import xyz.mdhv.asom.desktop.SystemMonotonicClock
-import xyz.mdhv.asom.lab.json.JString
+import xyz.mdhv.asom.manifest.json.JString
 
 /** How the JVM child was started. There is no default: a mode is always chosen on purpose. */
 enum class UtMode { PROFILE_UT, SELFTEST, FAKE_UI, SELFTEST_ENGINE }
@@ -42,6 +42,7 @@ object UtMain {
         io: ChannelStreams,
         clock: MonotonicClock = SystemMonotonicClock,
         models: (UtLayout) -> ModelsPort = { UtModels.production(it) },
+        mesh: (UtLayout, () -> LedgerPort?) -> MeshPort = { layout, ledger -> UtMeshHost(layout, ledger, port = meshPort(vars)) },
     ): Int {
         val layout = try {
             UtPaths.resolve(vars).also { UtPaths.ensure(it) }
@@ -50,14 +51,19 @@ object UtMain {
             return ExitCodes.REFUSED
         }
         val writer = FrameWriter(io.output)
+        // ONE ledger object: the session's own rows (downloads, generations) and the mesh's rows go through the same fail-closed file
+        val ledger: LedgerPort? by lazy { FileLedger.open(layout.paths.ledgerDir.resolve("ledger.jsonl")) }
         val session = NodeSession(
             reader = LineReader(io.input),
             out = { writer.write(it) },
             lifecycle = NodeLifecycle(clock),
             diag = io.diag,
-            openLedger = { FileLedger.open(layout.paths.ledgerDir.resolve("ledger.jsonl")) },
+            openLedger = { ledger },
             selfTest = { SelfTest(vars).run() },
             models = models(layout),
+            nodeTag = "none",
+            keyStorage = "file",
+            mesh = mesh(layout) { ledger },
         )
         return withWatchdog(session, io.diag)
     }
@@ -96,6 +102,14 @@ object UtMain {
     }
 
     private const val WATCHDOG_PERIOD_MS = 1_000L
+
+    /**
+     * `ASOM_UT_MESH_PORT` (digits, 1024 to 65535) moves the pairing listener off 11436. It exists so that two nodes can share one test machine; it can only change
+     * WHICH port the owner's pairing window binds, never whether or when it binds. Anything else is ignored.
+     */
+    fun meshPort(vars: Map<String, String>): Int =
+        vars["ASOM_UT_MESH_PORT"]?.takeIf { it.length in 4..5 && it.all { c -> c in '0'..'9' } }?.toInt()?.takeIf { it in 1024..65_535 }
+            ?: xyz.mdhv.asom.mesh.transport.DEFAULT_MESH_PORT
 }
 
 /**

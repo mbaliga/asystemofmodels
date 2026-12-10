@@ -11,9 +11,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.JsonlSink
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.mesh.ledger.JsonlSink
 
 class NodeSessionTest {
     private fun lines(vararg l: String): ByteArray = l.joinToString("") { it + "\n" }.toByteArray(Charsets.UTF_8)
@@ -80,7 +80,7 @@ class NodeSessionTest {
             val r1 = FakeNode.terminalRow("a", "m", 10)
             val r2 = FakeNode.terminalRow("b", "m", 20)
             val r3 = FakeNode.terminalRow("c", "m", 30)
-            JsonlSink(file).use { s -> s.append(r1); s.append(r2); s.append(r3) }
+            JsonlSink(file).use { s -> s.append(ContractRows.toLab(r1)); s.append(ContractRows.toLab(r2)); s.append(ContractRows.toLab(r3)) }
             val cap = Captured()
             val rc = NodeSession(
                 LineReader(ByteArrayInputStream(lines(hello, """{"t":"ledger","since":15,"limit":1}""", """{"t":"shutdown"}"""))), { cap.frames += it },
@@ -88,7 +88,7 @@ class NodeSessionTest {
             ).run()
             assertEquals(0, rc)
             val rows = cap.frames.filterIsInstance<NodeFrame.Rows>().single().rows
-            assertEquals(listOf(r2.toRow()), rows)
+            assertEquals(listOf(ContractRows.toRowObject(r2)), rows)
         } finally {
             dir.toFile().deleteRecursively()
         }

@@ -79,5 +79,22 @@ function ledgerSummary(row) {
         return "download: " + row.servedProvider + " " + row.servedModel + " (HTTP " + row.status + ", " + row.latencyMs + " ms)"
     if (row.egress === "local")
         return "local answer: " + (row.servedModel !== null ? row.servedModel : row.requestedModel) + " (status " + row.status + ", this device, nothing left the phone)"
+    return peerSummary(row)
+}
+
+// S3: the rows of a borrow. A terminal row says who answered; a mesh row says what was done on the wire. Words first; the shape beside the
+// row on the Ledger page repeats it. A peer's name is what the peer says about itself.
+function peerSummary(row) {
+    if (row.egress !== "peer")
+        return null
+    if (row.meshKind === "dial")
+        return "asked a paired device: " + (row.meshCode !== null ? row.meshCode : "dial") + (row.destAddr !== null ? " (" + row.destAddr + ")" : "")
+    if (row.meshKind === "session")
+        return "session with a paired device ended" + (row.meshCode !== null ? ": " + row.meshCode : "")
+    if (row.meshKind !== null && row.meshKind !== undefined)
+        return "wire event with a paired device: " + row.meshKind + (row.meshCode !== null ? " " + row.meshCode : "")
+    if (row.terminal === true)
+        return "borrowed from peer:" + (row.peerAlias !== null ? row.peerAlias + " (self-reported)" : "?") + " (" + (row.servedModel !== null ? row.servedModel : row.requestedModel) +
+               ", status " + row.status + (row.peerPath !== null ? ", via " + row.peerPath : "") + ", " + row.latencyMs + " ms)"
     return null
 }

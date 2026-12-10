@@ -21,20 +21,18 @@ import javax.net.ssl.X509ExtendedTrustManager
 import xyz.mdhv.asom.lab.conformance.FamilyResult
 import xyz.mdhv.asom.lab.conformance.VectorLoader
 import xyz.mdhv.asom.lab.conformance.checkerFor
-import xyz.mdhv.asom.lab.json.Hex
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.json.JValue
-import xyz.mdhv.asom.lab.ledger.JsonlReader
-import xyz.mdhv.asom.lab.ledger.JsonlSink
-import xyz.mdhv.asom.lab.ledger.LabEgress
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.manifest.EcKeyPair
-import xyz.mdhv.asom.lab.manifest.Es256
-import xyz.mdhv.asom.lab.manifest.Spki
+import xyz.mdhv.asom.manifest.json.Hex
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.manifest.json.JValue
+import xyz.mdhv.asom.contract.Egress
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.manifest.EcKeyPair
+import xyz.mdhv.asom.manifest.Es256
+import xyz.mdhv.asom.manifest.Spki
 
 /**
  * UT0.3: facts about the runtime the node actually runs on, and the checks that need no network. It opens no socket: the TLS
@@ -197,19 +195,18 @@ class SelfTest(private val env: Map<String, String>, private val ledgerRows: Int
             val file = work.resolve("ledger").resolve("ledger.jsonl")
             Files.createDirectories(file.parent)
             val t0 = System.nanoTime()
-            JsonlSink(file).use { sink ->
-                for (i in 0 until ledgerRows) sink.append(sampleRow(i))
-            }
+            val ledger = FileLedger.open(file) ?: error("the ledger file could not be opened")
+            try { for (i in 0 until ledgerRows) ledger.append(sampleRow(i)) } finally { ledger.close() }
             elapsedMs = (System.nanoTime() - t0) / 1_000_000
-            val read = JsonlReader.read(file)
-            check(read.rows.size == ledgerRows && read.tornTailBytes == 0) { "read back ${read.rows.size} rows, torn tail ${read.tornTailBytes}" }
-            check(read.rows.first() == sampleRow(0)) { "the first row did not round-trip" }
+            val read = LedgerFile.scan(file, 0L, ledgerRows + 1)
+            check(read.size == ledgerRows) { "read back ${read.size} rows" }
+            check(ContractRows.fromRow(read.first()) == sampleRow(0)) { "the first row did not round-trip" }
         }
         return JObject(listOf("appends" to JInt(ledgerRows.toLong()), "forced" to JBool(status.value == "ok"), "ms" to JInt(elapsedMs), "check" to status))
     }
 
-    private fun sampleRow(i: Int) = LabRouteRecord(
-        ts = 1_000_000L + i, callerPkg = "self-ui:${UtPaths.PKG}", requestedModel = "selftest", egress = LabEgress.LOCAL, latencyMs = 0, status = 200,
+    private fun sampleRow(i: Int) = RouteRecord(
+        ts = 1_000_000L + i, callerPkg = "self-ui:${UtPaths.PKG}", requestedModel = "selftest", egress = Egress.LOCAL, latencyMs = 0, status = 200,
     )
 
     private fun paths(layout: UtLayout?): JObject {

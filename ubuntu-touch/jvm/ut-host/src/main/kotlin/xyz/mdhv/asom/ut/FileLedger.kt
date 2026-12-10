@@ -8,13 +8,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.atomic.AtomicReference
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.ParseResult
-import xyz.mdhv.asom.lab.json.StrictJson
-import xyz.mdhv.asom.lab.ledger.CorruptRowException
-import xyz.mdhv.asom.lab.ledger.JsonlSink
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.LedgerWriteException
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.ParseResult
+import xyz.mdhv.asom.manifest.json.StrictJson
+import xyz.mdhv.asom.mesh.ledger.CorruptRowException
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.mesh.ledger.LedgerWriteException
 
 /**
  * The node's own ledger file (ubuntu-touch.md 3.4; ERRATA ERR-FX-UT-2). The file is the lab's JSONL (one JCS row and `\n` per line);
@@ -32,7 +31,7 @@ import xyz.mdhv.asom.lab.ledger.LedgerWriteException
  */
 class FileLedger private constructor(
     private val path: Path,
-    private val sink: JsonlSink,
+    private val sink: RowFile,
     private val truncate: (Path, Long) -> Unit,
 ) : LedgerPort {
     private val poisoned = AtomicReference<Throwable?>(null)
@@ -44,7 +43,7 @@ class FileLedger private constructor(
      * that cannot be done, the ledger refuses every further append.
      */
     @Synchronized
-    override fun append(row: LabRouteRecord) {
+    override fun append(row: RouteRecord) {
         poisoned.get()?.let { throw LedgerWriteException("ledger unavailable after an earlier unrecoverable failure", it) }
         val committed = try {
             Files.size(path)
@@ -53,7 +52,10 @@ class FileLedger private constructor(
             throw LedgerWriteException("ledger size unreadable: ${e.message}", e)
         }
         try {
-            sink.append(row)
+            sink.append(ContractRows.toBytes(row))
+        } catch (e: IllegalArgumentException) {
+            // a row that breaks a row rule is refused before any byte is written (fail closed)
+            throw LedgerWriteException("the row is malformed: ${e.message}", e)
         } catch (e: LedgerWriteException) {
             try {
                 truncate(path, committed)
@@ -79,7 +81,7 @@ class FileLedger private constructor(
                 LedgerFile.recoverTail(file)
                 LedgerFile.checkLastRow(file)
             }
-            FileLedger(file, JsonlSink(file, force), truncate)
+            FileLedger(file, RowFile(file, force), truncate)
         } catch (e: IOException) {
             null
         } catch (e: CorruptRowException) {
@@ -153,11 +155,11 @@ internal object LedgerFile {
         }
     }
 
-    private fun parse(lineNo: Int, line: ByteArray): LabRouteRecord {
+    private fun parse(lineNo: Int, line: ByteArray): RouteRecord {
         val parsed = StrictJson.parse(line)
         if (parsed !is ParseResult.Ok || parsed.value !is JObject) throw CorruptRowException(lineNo, "line $lineNo is not a JSON object")
         return try {
-            LabRouteRecord.fromRow(parsed.value as JObject)
+            ContractRows.fromRow(parsed.value as JObject)
         } catch (e: IllegalArgumentException) {
             throw CorruptRowException(lineNo, "line $lineNo is not a row: ${e.message}")
         }
@@ -189,13 +191,13 @@ internal object LedgerFile {
                     val record = parse(lineNo, line.toByteArray())
                     line.reset()
                     if (record.ts < since) continue
-                    val size = record.toRowBytes().size
+                    val size = ContractRows.toBytes(record).size
                     if (budget + size > ROWS_BUDGET) {
                         if (out.isEmpty()) throw FrameTooLargeException()
                         return out
                     }
                     budget += size
-                    out += record.toRow()
+                    out += ContractRows.toRowObject(record)
                     if (out.size >= limit) return out
                 }
                 if (line.size() + (n - from) > MAX_ROW_BYTES) throw CorruptRowException(lineNo + 1, "line ${lineNo + 1} is longer than $MAX_ROW_BYTES bytes")
@@ -203,5 +205,41 @@ internal object LedgerFile {
             }
         }
         return out
+    }
+}
+
+/**
+ * The append side of the file: one JCS line and `\n` per row, `force(false)` before the append returns. It is the core `JsonlSink` over bytes (the core sink takes
+ * the S2 row type; this one takes the encoded contract row), with the same open rules: a symbolic link or a non-regular file is refused, the file is tightened to
+ * owner-only, a torn tail is removed, a failed write is rolled back by [FileLedger].
+ */
+internal class RowFile(val path: Path, private val force: (FileChannel) -> Unit) : java.io.Closeable {
+    private val channel: FileChannel = open(path)
+
+    @Synchronized
+    fun append(line: ByteArray) {
+        val buf = ByteBuffer.wrap(line + '\n'.code.toByte())
+        try {
+            while (buf.hasRemaining()) channel.write(buf)
+            force(channel)
+        } catch (e: IOException) {
+            throw LedgerWriteException("append failed: ${e.message}", e)
+        }
+    }
+
+    override fun close() = channel.close()
+
+    private companion object {
+        fun open(path: Path): FileChannel {
+            if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    Files.createFile(path, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))
+                } catch (_: java.nio.file.FileAlreadyExistsException) {
+                }
+            }
+            if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw IOException("the ledger path is not a regular file: $path")
+            Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))
+            return FileChannel.open(path, StandardOpenOption.WRITE, StandardOpenOption.APPEND, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        }
     }
 }

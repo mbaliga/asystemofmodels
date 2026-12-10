@@ -1,6 +1,6 @@
 {
  "family": "UTC02",
- "confVersion": "0.1.0",
+ "confVersion": "0.2.0",
  "specRefs": [
   "ubuntu-touch.md 3.3",
   "ubuntu-touch.md 3.4 (L-UT1, L-UT2, L-UT3)"

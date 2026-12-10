@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class UtcIndexTest {
     @Test
     fun theIndexListsEveryVectorFileWithItsCurrentSha256() {
-        val index = parseJ(UtcVectors.root.resolve("INDEX.json").readText(Charsets.UTF_8)) as xyz.mdhv.asom.lab.json.JArray
+        val index = parseJ(UtcVectors.root.resolve("INDEX.json").readText(Charsets.UTF_8)) as xyz.mdhv.asom.manifest.json.JArray
         val entries = index.items.map { it.asObj() }
         val paths = entries.map { it.str("path") }
         assertEquals(paths.sorted(), paths, "INDEX.json is not sorted")

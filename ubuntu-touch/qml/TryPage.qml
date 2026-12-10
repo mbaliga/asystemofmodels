@@ -93,6 +93,70 @@ Item {
                     text: "LOCAL · " + Tokens.labelThisDevice
                 }
             }
+            // S3: the same question to the owner's paired devices. The answer streams from a device the owner paired and allowed to Borrow; the
+            // PEER mark is a triangle AND the words, and the provenance line names the device as it names itself.
+            HyleLabel {
+                objectName: "meshHelp"
+                width: parent.width
+                font.pixelSize: Tokens.fontSmall
+                color: Tokens.textMuted
+                text: !page.hasNode ? "" : page.model.peers.length === 0 ? "Pair a device on the Devices page to use it from here."
+                      : "Use my devices sends this prompt to a device you paired and allowed to Borrow. It leaves this phone."
+            }
+            Row {
+                spacing: Tokens.space
+                Button {
+                    objectName: "useDevices"
+                    text: "Use my devices"
+                    enabled: page.hasNode && page.model.ready && !page.model.inflight && promptField.text !== "" && page.model.peers.length > 0
+                    onClicked: page.model.borrow("auto", promptField.text)
+                }
+                Button {
+                    objectName: "useDevicesCancel"
+                    text: "Cancel"
+                    enabled: page.hasNode && page.model.inflight
+                    onClicked: page.model.cancel()
+                }
+            }
+            Row {
+                objectName: "peerRow"
+                visible: page.hasNode && page.model.answer.record !== null && page.model.answer.record !== undefined && page.model.answer.record.servedClass === "peer"
+                spacing: Tokens.space
+                Glyph {
+                    objectName: "peerShape"
+                    anchors.verticalCenter: parent.verticalCenter
+                    shape: Tokens.shapePeer
+                    color: Tokens.cyan
+                }
+                HyleLabel {
+                    objectName: "peerLabel"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: implicitWidth
+                    wrapMode: Text.NoWrap
+                    weightName: "medium"
+                    text: "PEER · " + Tokens.labelPeer
+                }
+            }
+            HyleLabel {
+                objectName: "meshAnswerText"
+                visible: page.hasNode && page.model.answer.rid !== undefined && page.model.answer.rid !== ""
+                width: parent.width
+                text: page.hasNode ? page.model.answer.text : ""
+            }
+            HyleLabel {
+                objectName: "meshAnswerError"
+                visible: page.hasNode && page.model.answer.error !== ""
+                width: parent.width
+                text: page.hasNode ? page.model.answer.error : ""
+            }
+            HyleLabel {
+                objectName: "meshProvenance"
+                visible: page.hasNode && page.model.answer.record !== null && page.model.answer.record !== undefined
+                width: parent.width
+                font.pixelSize: Tokens.fontSmall
+                color: Tokens.textMuted
+                text: page.hasNode && page.model.answer.record ? page.model.answer.record.provenance : ""
+            }
             HyleLabel {
                 objectName: "tryAnswerText"
                 width: parent.width

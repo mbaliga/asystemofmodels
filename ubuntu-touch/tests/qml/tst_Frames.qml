@@ -73,6 +73,20 @@ TestCase {
         compare(Frames.generateCancel("g1"), '{"t":"generate.cancel","rid":"g1"}')
     }
 
+    // S3: the mesh frames. The exact bytes are what the node's strict decoder accepts (MeshFramesTest.kt decodes the same shapes).
+    function test_meshFrames() {
+        compare(Frames.netList(), '{"t":"net.list"}')
+        compare(Frames.netConfirm("wlan0"), '{"t":"net.confirm","id":"wlan0"}')
+        compare(Frames.netUnconfirm("wlan0"), '{"t":"net.unconfirm","id":"wlan0"}')
+        compare(Frames.pairOpen(), '{"t":"pair.open"}')
+        compare(Frames.pairCancel(), '{"t":"pair.cancel"}')
+        compare(Frames.pairTyped("123 456"), '{"t":"pair","op":"confirm","value":"123 456"}')
+        compare(Frames.peerOp("abc", "suspend"), '{"t":"peer.op","peer":"abc","op":"suspend"}')
+        compare(Frames.peerGrant("abc", true, false), '{"t":"peer.grant","peer":"abc","borrow":true,"status":false}')
+        compare(Frames.peerGrant("abc", "yes", 1), '{"t":"peer.grant","peer":"abc","borrow":false,"status":false}', "only a real boolean grants")
+        compare(Frames.peerEndpoint("abc", "192.168.1.20", 11436.9), '{"t":"peer.endpoint","peer":"abc","addr":"192.168.1.20","port":11436}')
+    }
+
     function test_theLimitIsOneMiB() {
         compare(Frames.MAX_LINE_BYTES, 1048576)
     }

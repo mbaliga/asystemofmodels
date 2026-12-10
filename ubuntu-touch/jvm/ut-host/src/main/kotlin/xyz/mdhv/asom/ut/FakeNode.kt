@@ -1,14 +1,14 @@
 package xyz.mdhv.asom.ut
 
 import xyz.mdhv.asom.desktop.MonotonicClock
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.ledger.LabEgress
-import xyz.mdhv.asom.lab.ledger.LabRouteRecord
-import xyz.mdhv.asom.lab.ledger.PeerPath
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.contract.Egress
+import xyz.mdhv.asom.contract.RouteRecord
+import xyz.mdhv.asom.contract.PeerPath
 
 /**
  * `--fake-ui`: a scripted node for the QML tests (`tests/qml`). It speaks `asom-ut-ctl/1` through the real [NodeSession] and
@@ -40,14 +40,14 @@ object FakeNode {
     private fun fakeSelfTest(): JObject = JObject(listOf("selftest" to JString("ok"), "profile" to JString("fake-ui")))
 
     private object FakeLedger : LedgerPort {
-        override fun rows(since: Long, limit: Int): List<JObject> = listOf(terminalRow("fake-1", "fake", 1_000L).toRow()).take(limit)
+        override fun rows(since: Long, limit: Int): List<JObject> = listOf(ContractRows.toRowObject(terminalRow("fake-1", "fake", 1_000L))).take(limit)
         override fun close() {}
     }
 
-    fun terminalRow(rid: String, model: String, ts: Long): LabRouteRecord = LabRouteRecord(
+    fun terminalRow(rid: String, model: String, ts: Long): RouteRecord = RouteRecord(
         ts = ts, callerPkg = "self-ui:${UtPaths.PKG}", requestedModel = model, servedProvider = "peer", servedModel = "fake",
-        egress = LabEgress.PEER, tokensIn = 3, tokensOut = 4, latencyMs = 12, status = 200, requestId = rid,
-        reach = LabEgress.PEER, terminal = true, servedClass = LabEgress.PEER, peerNode = "fake0fake0fake0fa", peerAlias = "fake-deck",
+        egress = Egress.PEER, tokensIn = 3, tokensOut = 4, latencyMs = 12, status = 200, requestId = rid,
+        reach = Egress.PEER, terminal = true, servedClass = Egress.PEER, peerNode = "fake0fake0fake0fa", peerAlias = "fake-deck",
         peerPath = PeerPath.LAN,
     )
 
@@ -161,10 +161,10 @@ class FakeModels : ModelsPort {
         }
         ctx.emit(NodeFrame.GenerateToken(f.rid, "Hello "))
         ctx.emit(NodeFrame.GenerateToken(f.rid, "from the local engine."))
-        val row = LabRouteRecord(
+        val row = RouteRecord(
             ts = 3_000, callerPkg = "self-ui:${UtPaths.PKG}", requestedModel = f.modelId, servedProvider = "local", servedModel = f.modelId,
-            egress = LabEgress.LOCAL, tokensIn = 3, tokensOut = 5, latencyMs = 12, status = 200, requestId = f.rid, reach = LabEgress.LOCAL,
-            terminal = true, servedClass = LabEgress.LOCAL,
+            egress = Egress.LOCAL, tokensIn = 3, tokensOut = 5, latencyMs = 12, status = 200, requestId = f.rid, reach = Egress.LOCAL,
+            terminal = true, servedClass = Egress.LOCAL,
         )
         ctx.workFinished(f.rid)
         ctx.emit(NodeFrame.GenerateEnd(f.rid, UiProjection.project(row), 3, 5, 456, "stop"))

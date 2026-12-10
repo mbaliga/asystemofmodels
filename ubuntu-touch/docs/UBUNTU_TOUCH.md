@@ -23,7 +23,7 @@ behaviour is listed in `DEVICE_CHECKLIST_UT.md` as NEEDS-DEVICE-VALIDATION.
 Nothing, by itself. asom sends nothing when it starts, sits open, or is idle: it does not check for updates, count starts, report
 crashes, or use the push service. Text leaves only when **you** press Send, and then only to a device **you** paired, never to a
 cloud service (there are no cloud keys on Ubuntu Touch). Every network event is written to the ledger on this phone, which you can read on
-the Ledger screen. UT-0 has no pairing yet, so today nothing can leave at all.
+the Ledger screen. Without a paired device (S3) nothing can leave at all.
 
 **S2 (models).** The one thing that can leave the phone besides your own text is a model download, and only after you tap Download on
 the Models screen and accept its consent screen (size, licence, the sites it will contact, the checksum, free storage). It contacts only
@@ -32,6 +32,13 @@ and if the ledger cannot be written the download is refused. The file is checked
 It runs only while the app is open, and Cancel keeps what has arrived so you can resume. The model then answers **on this phone**, in
 the same Java program that is bundled in the app: still no network port and no server, and it works in airplane mode. An answer from it
 is marked "LOCAL" and "this device" and adds one `local` row to the ledger. Details and limits: `docs/s2/UBUNTU_TOUCH.md`.
+
+**S3 (your own devices).** The Devices screen pairs this phone with a computer or phone of yours, and Try then has **Use my devices**. Nothing happens until you do it:
+you first say which network you trust (only Wi-Fi or Ethernet; never cellular), then tap **Show code**. That opens a **two-minute** window in which this phone listens on that network
+and nowhere else, and shows a QR code; the other device scans it, shows a short code on its own screen, and you **type** that code here. A wrong code pairs nothing. When the window ends,
+or the pairing does, the phone stops listening. After that this phone only ever **asks** a paired device you ticked **Borrow** for, and only while asom is in front: your prompt leaves the
+phone inside that request, to that device, and every request is a row in the ledger. It holds no keys and lends nothing. Its identity key is a file in this app's private folder, protected
+only by your phone's disk encryption (fscrypt) if you turned it on. Details and limits: `docs/s3/UBUNTU_TOUCH.md`.
 
 What is **not** asom's: the OpenStore checks for updates on its own, with your device model and OS version; UBports system updates;
 any VPN you installed yourself. asom never installs, configures or depends on a VPN. Without one, this phone reaches only devices

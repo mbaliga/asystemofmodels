@@ -1,37 +1,37 @@
 [
  {
   "path": "UTC01-framing.json",
-  "sha256": "470b4b708a15153413646edd43fa4a3b622e1de52e4b63a66c1052efd1d221f3",
+  "sha256": "a9ca878f70d68db2ef0028af6f77b4aec0aa37d9a6468c7adb2a5b06ebf0063f",
   "family": "UTC01",
   "status": "normative"
  },
  {
   "path": "UTC02-lifecycle.json",
-  "sha256": "a03570938792adf4f93f1e2e66ee95178660e1b653eaa5ece9351fdb1f54c152",
+  "sha256": "723f562a367d9da49e406a6dcfafb02a43c1ba4874fbcff58c65ba9f1d91e4fd",
   "family": "UTC02",
   "status": "normative"
  },
  {
   "path": "UTC03-projection.json",
-  "sha256": "505b9e2008065e79185b2787f754985bcb5db3315bba4346c80ee2e46ad00942",
+  "sha256": "c964be6316ea6e4a2990a0c903cbf36573d7277ee94fe713c9b49ebbd0ab69fa",
   "family": "UTC03",
   "status": "normative"
  },
  {
   "path": "UTC04-errors.json",
-  "sha256": "ba0701f7c6b7f6c48722e52b9c656ae33294dd09ac64cdb9cce2df68eac6b74e",
+  "sha256": "9edc732561aaa292c29431089074015bd604fe17a1434f2d80de407340212810",
   "family": "UTC04",
   "status": "normative"
  },
  {
   "path": "UTC05-hygiene.json",
-  "sha256": "35f3692c0bbd8e74f58981c5a4ccd2a45552a28a6568574784456f8b2ef78a94",
+  "sha256": "d96c9197db4863c9cd82525c12289235643409be790adeb07452ab72cb77a293",
   "family": "UTC05",
   "status": "normative"
  },
  {
   "path": "UTC06-models.json",
-  "sha256": "925b7699d73528b806eb27d831fa161912590264cb859bc0440183bc07ac010d",
+  "sha256": "2b05c1b0df84d0fb0555f50c20f708d8d472a58df892fce038f0ec5837600786",
   "family": "UTC06",
   "status": "normative"
  }

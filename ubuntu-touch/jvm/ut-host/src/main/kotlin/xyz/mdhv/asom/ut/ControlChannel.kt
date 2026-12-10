@@ -3,16 +3,16 @@ package xyz.mdhv.asom.ut
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import xyz.mdhv.asom.lab.json.JArray
-import xyz.mdhv.asom.lab.json.JBool
-import xyz.mdhv.asom.lab.json.JInt
-import xyz.mdhv.asom.lab.json.JNull
-import xyz.mdhv.asom.lab.json.JObject
-import xyz.mdhv.asom.lab.json.JString
-import xyz.mdhv.asom.lab.json.JValue
-import xyz.mdhv.asom.lab.json.JsonRejectCode
-import xyz.mdhv.asom.lab.json.ParseResult
-import xyz.mdhv.asom.lab.json.StrictJson
+import xyz.mdhv.asom.manifest.json.JArray
+import xyz.mdhv.asom.manifest.json.JBool
+import xyz.mdhv.asom.manifest.json.JInt
+import xyz.mdhv.asom.manifest.json.JNull
+import xyz.mdhv.asom.manifest.json.JObject
+import xyz.mdhv.asom.manifest.json.JString
+import xyz.mdhv.asom.manifest.json.JValue
+import xyz.mdhv.asom.manifest.json.JsonRejectCode
+import xyz.mdhv.asom.manifest.json.ParseResult
+import xyz.mdhv.asom.manifest.json.StrictJson
 
 /**
  * `asom-ut-ctl/1` (ubuntu-touch.md 7.3): one JSON object per line over the JVM child's stdin and stdout, UTF-8, the lab's
@@ -73,6 +73,22 @@ sealed interface UiFrame {
     data class EngineVerify(val modelId: String) : UiFrame
     data class GenerateStart(val rid: String, val modelId: String, val messages: List<ChatMessage>, val maxTokens: Long, val temperaturePermille: Long) : UiFrame
     data class GenerateCancel(val rid: String) : UiFrame
+
+    // S3 (s3-ubuntu-touch): the mesh frames. Private pipe protocol, NOT the v1 HTTP contract. Every one is answered with a typed frame (`net`, `pair.window`, `pair.state`, `mesh.result`).
+    data object NetList : UiFrame
+    data class NetConfirm(val id: String) : UiFrame
+    data class NetUnconfirm(val id: String) : UiFrame
+    data object PairCancel : UiFrame
+
+    /** The owner opens the pairing window: this device is D, the listener opens on the confirmed LAN network for 120 s. (`pair{begin}` of S2 carries a QR to scan and stays unsupported.) */
+    data object PairOpen : UiFrame
+
+    /** [op] is one of `suspend`, `restore`, `forget` (revoke is the S2 `revoke` frame). */
+    data class PeerOp(val peer: String, val op: String) : UiFrame
+
+    /** The two boxes of the Devices screen: Borrow and Status. Nothing else can be granted. */
+    data class PeerGrant(val peer: String, val borrow: Boolean, val status: Boolean) : UiFrame
+    data class PeerEndpoint(val peer: String, val addr: String, val port: Long) : UiFrame
 }
 
 /** Node to UI. A closed set. */
@@ -96,6 +112,21 @@ sealed interface NodeFrame {
     data class EngineVerified(val modelId: String, val ok: Boolean, val checks: List<JObject>, val tokPerSecX10: Long?, val reason: String) : NodeFrame
     data class GenerateToken(val rid: String, val delta: String) : NodeFrame
     data class GenerateEnd(val rid: String, val record: JObject, val promptTokens: Long, val completionTokens: Long, val tokPerSecX10: Long, val finish: String) : NodeFrame
+
+    // S3 (s3-ubuntu-touch): answers to the mesh frames.
+    data class Net(val list: List<JObject>) : NodeFrame
+
+    /** The pairing window is open (this node is D): [qr] is the exact text, [png] the same as a base64 PNG, [windowMs] how long the listener stays open, [addrs] what it bound. */
+    data class PairWindow(val qr: String, val png: String, val windowMs: Long, val port: Int, val addrs: List<String>) : NodeFrame
+
+    /** The ceremony moved: [state] is the core's word (WINDOW_OPEN, AWAIT_TYPED_CODE, DONE, ABORTED, ...) or CLOSED when the window shut. */
+    data class PairState(val state: String, val detail: String, val peer: String) : NodeFrame
+    data class MeshResult(val what: String, val code: String) : NodeFrame
+}
+
+/** The closed set of `mesh.result{what}`. */
+object MeshWhat {
+    val ALL = setOf("net.confirm", "net.unconfirm", "pair.open", "pair.sas", "pair.cancel", "peer.op", "peer.grant", "peer.endpoint")
 }
 
 /** The closed vocabulary of `download.done{result}`. */
@@ -226,10 +257,25 @@ object FrameCodec {
                 )
             }
             "generate.cancel" -> Fields(o, setOf("t", "rid")).run { UiFrame.GenerateCancel(rid("rid")) }
+            "net.list" -> Fields(o, setOf("t")).run { UiFrame.NetList }
+            "net.confirm" -> Fields(o, setOf("t", "id")).run { UiFrame.NetConfirm(str("id", 1, MAX_IFACE)) }
+            "net.unconfirm" -> Fields(o, setOf("t", "id")).run { UiFrame.NetUnconfirm(str("id", 1, MAX_IFACE)) }
+            "pair.cancel" -> Fields(o, setOf("t")).run { UiFrame.PairCancel }
+            "pair.open" -> Fields(o, setOf("t")).run { UiFrame.PairOpen }
+            "peer.op" -> Fields(o, setOf("t", "peer", "op")).run {
+                val op = str("op", 1, 16)
+                if (op !in PEER_OPS) throw BadFrameException(BadFrame.BAD_FIELD)
+                UiFrame.PeerOp(str("peer", 1, MAX_PEER), op)
+            }
+            "peer.grant" -> Fields(o, setOf("t", "peer", "borrow", "status")).run { UiFrame.PeerGrant(str("peer", 1, MAX_PEER), bool("borrow"), bool("status")) }
+            "peer.endpoint" -> Fields(o, setOf("t", "peer", "addr", "port")).run { UiFrame.PeerEndpoint(str("peer", 1, MAX_PEER), str("addr", 1, MAX_ADDR), int("port", 1, 65_535)) }
             else -> throw BadFrameException(BadFrame.UNKNOWN_TYPE)
         }
     }
 
+    private const val MAX_IFACE = 64
+    private const val MAX_ADDR = 64
+    private val PEER_OPS = setOf("suspend", "restore", "forget")
     private const val MAX_GEN_TOKENS = 2048L
     private const val MAX_TEMPERATURE_PERMILLE = 2000L
     private val MODEL_ID = Regex("[A-Za-z0-9._-]{1,64}")
@@ -321,6 +367,14 @@ object FrameCodec {
             "params" to JObject(listOf("maxTokens" to JInt(f.maxTokens), "temperaturePermille" to JInt(f.temperaturePermille))),
         )
         is UiFrame.GenerateCancel -> obj("generate.cancel", "rid" to JString(f.rid))
+        UiFrame.NetList -> obj("net.list")
+        is UiFrame.NetConfirm -> obj("net.confirm", "id" to JString(f.id))
+        is UiFrame.NetUnconfirm -> obj("net.unconfirm", "id" to JString(f.id))
+        UiFrame.PairCancel -> obj("pair.cancel")
+        UiFrame.PairOpen -> obj("pair.open")
+        is UiFrame.PeerOp -> obj("peer.op", "peer" to JString(f.peer), "op" to JString(f.op))
+        is UiFrame.PeerGrant -> obj("peer.grant", "peer" to JString(f.peer), "borrow" to JBool(f.borrow), "status" to JBool(f.status))
+        is UiFrame.PeerEndpoint -> obj("peer.endpoint", "peer" to JString(f.peer), "addr" to JString(f.addr), "port" to JInt(f.port))
     }
 
     // ---------------------------------------------------------------- node -> UI
@@ -352,6 +406,13 @@ object FrameCodec {
             "usage" to JObject(listOf("promptTokens" to JInt(f.promptTokens), "completionTokens" to JInt(f.completionTokens))),
             "tokPerSecX10" to JInt(f.tokPerSecX10), "finish" to JString(f.finish),
         )
+        is NodeFrame.Net -> obj("net", "list" to JArray(f.list))
+        is NodeFrame.PairWindow -> obj(
+            "pair.window", "qr" to JString(f.qr), "png" to JString(f.png), "windowMs" to JInt(f.windowMs), "port" to JInt(f.port.toLong()),
+            "addrs" to JArray(f.addrs.map { JString(it) }),
+        )
+        is NodeFrame.PairState -> obj("pair.state", "state" to JString(f.state), "detail" to JString(f.detail), "peer" to JString(f.peer))
+        is NodeFrame.MeshResult -> obj("mesh.result", "what" to JString(f.what), "code" to JString(f.code))
     }
 
     private fun nodeFrom(o: JObject): NodeFrame {
@@ -409,6 +470,17 @@ object FrameCodec {
                     rid("rid"), value("record") as? JObject ?: throw BadFrameException(BadFrame.BAD_FIELD),
                     u.int("promptTokens", 0, MAX_SAFE), u.int("completionTokens", 0, MAX_SAFE), int("tokPerSecX10", 0, MAX_SAFE), str("finish", 1, 16),
                 )
+            }
+            "net" -> Fields(o, setOf("t", "list")).run { NodeFrame.Net(objList(this, "list")) }
+            "pair.window" -> Fields(o, setOf("t", "qr", "png", "windowMs", "port", "addrs")).run {
+                val addrs = (value("addrs") as? JArray ?: throw BadFrameException(BadFrame.BAD_FIELD)).items.map { (it as? JString ?: throw BadFrameException(BadFrame.BAD_FIELD)).value }
+                NodeFrame.PairWindow(str("qr", 1, MAX_PAIR_VALUE, allowControl = true), str("png", 0, CtlProtocol.MAX_LINE_BYTES / 2), int("windowMs", 1, 3_600_000), int("port", 0, 65_535).toInt(), addrs)
+            }
+            "pair.state" -> Fields(o, setOf("t", "state", "detail", "peer")).run { NodeFrame.PairState(str("state", 1, 32), str("detail", 0, 200), str("peer", 0, MAX_PEER)) }
+            "mesh.result" -> Fields(o, setOf("t", "what", "code")).run {
+                val w = str("what", 1, 32)
+                if (w !in MeshWhat.ALL) throw BadFrameException(BadFrame.BAD_FIELD)
+                NodeFrame.MeshResult(w, str("code", 1, 64))
             }
             else -> throw BadFrameException(BadFrame.UNKNOWN_TYPE)
         }
