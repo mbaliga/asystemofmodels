@@ -190,6 +190,8 @@ class OneClickE2ETest {
             assertTrue("empty answer (stream=$stream)", r.text.isNotBlank())
             assertEquals("local", r.egress)
             assertEquals("local:$modelId", r.servedBy)
+            // a streamed answer's row is appended just after the last byte: wait for it
+            rule.waitUntil(10_000) { ledger().drop(before).any { it.requestedModel == modelId } }
             val row = ledger().drop(before).last { it.requestedModel == modelId }
             assertEquals("local", row.egress)
             assertEquals(modelId, row.servedModel)
