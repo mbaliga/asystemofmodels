@@ -170,6 +170,11 @@ class MeshHostTest {
                 assertTrue(node.enabled)
                 Thread.sleep(1_500)
                 assertTrue(node.boundAddresses.isEmpty(), "enabled for a dial, listening on nothing: ${node.boundAddresses}")
+                // pairing a device after a borrow must still bind the window's listener on the already-enabled node
+                assertEquals("ok", r.host.pairOpen())
+                assertTrue(node.enabled && node.boundAddresses.isNotEmpty(), "the window bound: ${node.boundAddresses}")
+                assertEquals("ok", r.host.pairCancel())
+                waitFor(what = "the window to close") { !r.host.windowOpen }
             }
             l.node.close()
         }
@@ -255,11 +260,12 @@ class MeshHostTest {
 
             // unfocused: no dial, no frame, no new session
             val (admitted0, _) = r.host.gateCounts()
-            r.host.node!!.sessions.openSessions().forEach { it.goAway(xyz.mdhv.asom.mesh.wire.GoAwayReason.SHUTDOWN) }
-            waitFor(what = "sessions to close") { l.node.sessions.openSessions().isEmpty() }
+            assertTrue(l.node.sessions.openSessions().isNotEmpty(), "the borrows left a session to the lender open")
+            r.focused = false // losing focus alone must close the peer session, with no hand-made goAway
+            waitFor(what = "the lender to see 0 open sessions after focus loss") { l.node.sessions.openSessions().isEmpty() }
+            assertTrue(r.host.node!!.sessions.openSessions().isEmpty(), "the borrower holds no session either")
             Thread.sleep(500) // the session-close rows are written by the driver threads
             val rowsBefore = LedgerFile.scan(r.layout.paths.ledgerDir.resolve("ledger.jsonl"), 0, 500).size
-            r.focused = false
             val out = Frames()
             r.host.requester().start(UiFrame.Borrow("b-unfocused", modelId, listOf(ChatMessage("user", "hi")), 6, true)) { f -> out += f }
             waitFor(what = "the refusal") { out.any { it is NodeFrame.End || it is NodeFrame.Error } }

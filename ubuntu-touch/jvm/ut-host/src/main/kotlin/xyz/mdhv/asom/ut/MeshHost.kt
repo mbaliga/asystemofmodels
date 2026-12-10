@@ -214,6 +214,14 @@ class UtMeshHost(
         this.events = events
         this.mayDial = mayDial
         this.onBorrowFinished = borrowFinished
+        // Defence in depth for L-UT1: whatever the lifecycle counter says, a mesh session never outlives the focus that let it open.
+        scheduler.scheduleWithFixedDelay({ runCatching { reapUnfocused() } }, REAP_MS, REAP_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun reapUnfocused() {
+        val n = nodeRef ?: return
+        if (mayDial()) return
+        if (n.sessions.openSessions().isNotEmpty()) requesterImpl.closeSessions("unfocused")
     }
 
     /** True while the pairing window (and with it the listener) is open. */
@@ -285,11 +293,21 @@ class UtMeshHost(
         val n = node()
         if (windowOpenFlag) return "WINDOW_ALREADY_OPEN"
         if (confirmations.all().isEmpty()) return "NO_CONFIRMED_NETWORK"
+        val wasEnabled = n.enabled
         windowOpenFlag = true
-        val outcomes = provider.asListenerPath { n.enable() }
+        // An already-enabled node (a borrow enabled it with no window) does not re-bind on enable(): refresh the listener instead,
+        // so a second device can pair after a borrow. The node and its live borrow sessions are never disabled on the failure path.
+        val outcomes = provider.asListenerPath {
+            if (wasEnabled) {
+                for (c in confirmations.all()) n.confirmNetwork(c.ifaceId)
+                emptyList()
+            } else {
+                n.enable()
+            }
+        }
         val bound = provider.asListenerPath { n.boundAddresses }
         if (bound.isEmpty()) {
-            provider.asListenerPath { n.disable() }
+            if (!wasEnabled) provider.asListenerPath { n.disable() }
             windowOpenFlag = false
             return "NO_ADDRESS_TO_BIND"
         }
@@ -590,6 +608,7 @@ class UtMeshHost(
     companion object {
         const val DEFAULT_WINDOW_MS = 120_000L
         private const val WATCH_MS = 250L
+        private const val REAP_MS = 200L
         private const val STATE_TTL_MS = 5_000L
         private const val DEFAULT_CTX = 4096L
 

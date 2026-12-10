@@ -398,9 +398,22 @@ class NodeSession(
      * Executes the effects and answers the drain and resume phases at once: this host has no work that takes time. Each stop
      * is announced, so the UI sees `interrupted` before the node goes back to `idle` (ubuntu-touch.md 3.5).
      */
+    private var lastSettled: NodeState = NodeState.STARTING
+
     private fun settle(first: LcStep) {
         var step = first
         while (true) {
+            // The S2 session counter never sees mesh sessions, so a freeze, resume or idle close must close them whatever it says.
+            val entering = step.state != lastSettled
+            lastSettled = step.state
+            if (entering && step.effects.none { it is LcEffect.CloseSessions }) {
+                when (step.state) {
+                    NodeState.FREEZING -> sessionRequester.closeSessions("freezing")
+                    NodeState.RESUMING -> sessionRequester.closeSessions("suspend")
+                    NodeState.IDLE -> sessionRequester.closeSessions("idle")
+                    else -> {}
+                }
+            }
             execute(step.effects)
             emitState()
             step = when (step.state) {
