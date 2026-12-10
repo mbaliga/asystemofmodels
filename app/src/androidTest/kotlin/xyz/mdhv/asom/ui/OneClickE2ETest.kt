@@ -79,11 +79,20 @@ class OneClickE2ETest {
 
     /** The Models list is lazy: rows below the fold are not composed, so scroll the list to the row's node first. */
     private fun scrollModelsTo(tag: String, timeoutMs: Long) {
-        rule.waitUntil(timeoutMs) {
-            exists(tag) || (exists("models_list") && runCatching {
-                rule.onNodeWithTag("models_list").performScrollToNode(hasTestTag(tag))
-            }.isSuccess && exists(tag))
+        // Poll outside waitUntil: a scroll action inside waitUntil's condition can run during a layout pass and fail
+        // with "performMeasureAndLayout called during measure layout" (CI 2026-12-10, twice).
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            rule.waitForIdle()
+            if (exists(tag)) return
+            if (exists("models_list")) {
+                runCatching { rule.onNodeWithTag("models_list").performScrollToNode(hasTestTag(tag)) }
+                rule.waitForIdle()
+                if (exists(tag)) return
+            }
+            Thread.sleep(250)
         }
+        throw AssertionError("$tag not found in the models list within $timeoutMs ms")
     }
 
     private fun networkValidated(): Boolean {
