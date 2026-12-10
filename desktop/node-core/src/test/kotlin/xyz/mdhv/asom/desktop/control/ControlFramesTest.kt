@@ -13,13 +13,40 @@ import xyz.mdhv.asom.desktop.Report
 
 class ControlFramesTest {
     @Test
-    fun `the command enum is closed and matches the spec names`() {
+    fun `the command enum is closed, keeps the S2 wires first and marks the S3 trust-raising verbs`() {
+        val wires = ControlCommand.entries.map { it.wire }
         assertEquals(
             listOf("status", "watch", "chat", "lend", "lan-confirm", "pair-confirm", "peers", "ledger-export", "bench", "unlock", "shutdown", "restore"),
-            ControlCommand.entries.map { it.wire },
+            wires.take(12),
         )
-        assertEquals(setOf(ControlCommand.LAN_CONFIRM, ControlCommand.PAIR_CONFIRM, ControlCommand.RESTORE), ControlCommand.entries.filter { it.requiresTtyConfirmation }.toSet())
+        assertEquals(
+            setOf(
+                "mesh-enable", "mesh-disable", "mesh-status", "pair-show", "pair-join", "peer-grant", "peer-revoke", "peer-suspend", "peer-forget",
+                "manifest-show", "manifest-share", "advisor", "trace-on", "trace-off", "trace-export", "route-log", "keys-add", "keys-list",
+                "keys-remove", "identity-wrap", "infer",
+            ),
+            wires.drop(12).toSet(),
+        )
+        assertEquals(wires.size, wires.toSet().size)
+        assertEquals(
+            setOf("mesh-enable", "lan-confirm", "pair-show", "pair-join", "pair-confirm", "peer-grant", "restore", "manifest-share", "lend", "advisor", "keys-add", "unlock", "identity-wrap"),
+            ControlCommand.entries.filter { it.requiresTtyConfirmation }.map { it.wire }.toSet(),
+        )
         assertEquals(null, ControlCommand.fromWire("admin-register"))
+        assertEquals(null, ControlCommand.fromWire("register"), "no HTTP-style registration verb exists")
+    }
+
+    @Test
+    fun `lend and advisor raise trust only when turned on`() {
+        val on = JsonObject(mapOf("mode" to JsonPrimitive("on")))
+        val off = JsonObject(mapOf("mode" to JsonPrimitive("off")))
+        assertTrue(ControlCommand.LEND.raisesTrust(on))
+        assertTrue(ControlCommand.LEND.raisesTrust(JsonObject(emptyMap())), "a missing mode is treated as on")
+        assertEquals(false, ControlCommand.LEND.raisesTrust(off))
+        assertEquals(false, ControlCommand.ADVISOR.raisesTrust(off))
+        assertTrue(ControlCommand.ADVISOR.raisesTrust(on))
+        assertTrue(ControlCommand.KEYS_ADD.raisesTrust(off), "unconditional verbs ignore args")
+        assertEquals(false, ControlCommand.STATUS.raisesTrust(on))
     }
 
     @Test

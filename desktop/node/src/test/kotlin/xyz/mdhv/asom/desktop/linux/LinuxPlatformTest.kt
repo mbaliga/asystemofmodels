@@ -257,7 +257,7 @@ class LinuxPlatformTest {
         assertEquals("amdgpu", (gov["gpuContention"] as JsonPrimitive).content)
         assertEquals("steamos-deck", (gov["rules"] as JsonPrimitive).content)
         val nyi = (o["notYetImplemented"] as JsonArray).joinToString("|") { (it as JsonPrimitive).content }
-        for (f in listOf("control-socket", "nik-store")) assertTrue(f in nyi, "$f missing from: $nyi")
+        for (f in listOf("control-socket")) assertTrue(f in nyi, "$f missing from: $nyi")
         for (f in listOf("keep-awake locks", "sleep watcher")) assertFalse(f in nyi, "$f is built in DL2 and must no longer be declared not-yet-implemented: $nyi")
         Report.line("status --json (deck-oled SYNTHETIC fixture): " + out.trim().take(200) + " ...")
     }
@@ -266,7 +266,7 @@ class LinuxPlatformTest {
     fun `selftest on the deck fixture reports the DL2 members honestly and passes everything else`() {
         val (code, out, _) = output { NodeMain.run(listOf("--mode=selftest"), it, HostFinder.find(listOf(platform("deck-oled"))) ) {} }
         assertEquals(ExitCodes.OK, code, out)
-        for (f in listOf("control-socket", "nik-store")) {
+        for (f in listOf("control-socket")) {
             assertTrue(out.lines().any { it.startsWith("  [not-yet-implemented] $f") }, "$f: $out")
         }
         for (f in listOf("keep-awake locks", "sleep watcher")) assertFalse(out.contains("[not-yet-implemented] $f"), "$f is built in DL2: $out")

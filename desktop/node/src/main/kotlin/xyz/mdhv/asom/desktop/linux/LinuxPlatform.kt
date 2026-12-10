@@ -9,14 +9,12 @@ import xyz.mdhv.asom.desktop.GpuContentionPort
 import xyz.mdhv.asom.desktop.HostMode
 import xyz.mdhv.asom.desktop.HostRefusedException
 import xyz.mdhv.asom.desktop.KeepAwakeHold
-import xyz.mdhv.asom.desktop.KeyStorage
 import xyz.mdhv.asom.desktop.ListenerGate
 import xyz.mdhv.asom.desktop.LockKind
 import xyz.mdhv.asom.desktop.MonotonicClock
 import xyz.mdhv.asom.desktop.NikStore
 import xyz.mdhv.asom.desktop.NodeConfig
 import xyz.mdhv.asom.desktop.NodePaths
-import xyz.mdhv.asom.desktop.NotYetImplementedNikStore
 import xyz.mdhv.asom.desktop.OpenListenerGate
 import xyz.mdhv.asom.desktop.PowerPort
 import xyz.mdhv.asom.desktop.PowerReading
@@ -84,7 +82,7 @@ class LinuxEnv(
  * The Linux host: probes and Deck rules (DL0, DL1) and the host integration of DL2: the control socket, the logind
  * sleep watcher and the keep-awake locks. None of them starts by itself: [controlSocket] only builds a server that a
  * caller must [xyz.mdhv.asom.desktop.ControlSocketServer.start], [PowerPort.hold] takes a lock only when called and
- * [PowerPort.onSleepEvents] connects to the bus only when called. The identity store is still NOT_YET_IMPLEMENTED.
+ * [PowerPort.onSleepEvents] connects to the bus only when called. The identity store is [LinuxNikStore] (file tier, created only at the first mesh enable).
  */
 class LinuxPlatform(
     private val fs: FileSource = RealFileSource(),
@@ -121,7 +119,7 @@ class LinuxPlatform(
         return LinuxPaths.resolve(mode, env.vars, env.home)
     }
 
-    override fun nikStore(paths: NodePaths): NikStore = NotYetImplementedNikStore(KeyStorage.FILE)
+    override fun nikStore(paths: NodePaths): NikStore = LinuxNikStore(paths)
 
     override fun power(): PowerPort = powerPort
 

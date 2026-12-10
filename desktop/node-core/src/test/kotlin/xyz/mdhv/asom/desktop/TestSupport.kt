@@ -71,7 +71,7 @@ class FakePlatform(
         return NodePaths(mode, base.resolve("state"), base.resolve("data"), base.resolve("state/ledger"), base.resolve("data/identity"), base.resolve("run"), base.resolve("run/ctl.sock"))
     }
 
-    override fun nikStore(paths: NodePaths): NikStore = NotYetImplementedNikStore(KeyStorage.FILE)
+    override fun nikStore(paths: NodePaths): NikStore = object : NikStore { override val keyStorage = KeyStorage.UNKNOWN }
     override fun power(): PowerPort = power
     override fun presence(): PresencePort = object : PresencePort {
         override fun sample() = PresenceSample(cpuOther, null)

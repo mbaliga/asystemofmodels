@@ -16,22 +16,57 @@ import xyz.mdhv.asom.desktop.json.StrictJson
 import xyz.mdhv.asom.desktop.json.StrictJsonException
 
 /**
- * The owner-CLI command set (CD-24, linux.md 7.3): CLOSED. Names the spec does not give (the `pair-*` family beyond
- * `pair-confirm`) are not invented here; the pairing track adds them under the D23 ruling.
+ * The owner-CLI command set (CD-24, linux.md 7.3): CLOSED. The first twelve wires are the S2 set and are frozen; the rest
+ * are the S3 mesh verbs (OD-S3-1, S3_PLAN 4.7). `requiresTtyConfirmation` marks the trust-raising verbs. [LEND] and
+ * [ADVISOR] raise trust only when turned ON, so [raisesTrust] looks at the arguments for those two.
  */
 enum class ControlCommand(val wire: String, val requiresTtyConfirmation: Boolean = false) {
     STATUS("status"),
     WATCH("watch"),
     CHAT("chat"),
-    LEND("lend"),
+    LEND("lend", requiresTtyConfirmation = true),
     LAN_CONFIRM("lan-confirm", requiresTtyConfirmation = true),
     PAIR_CONFIRM("pair-confirm", requiresTtyConfirmation = true),
     PEERS("peers"),
     LEDGER_EXPORT("ledger-export"),
     BENCH("bench"),
-    UNLOCK("unlock"),
+    UNLOCK("unlock", requiresTtyConfirmation = true),
     SHUTDOWN("shutdown"),
-    RESTORE("restore", requiresTtyConfirmation = true);
+    RESTORE("restore", requiresTtyConfirmation = true),
+
+    // ---- S3 (s3-desktop) ----
+    MESH_ENABLE("mesh-enable", requiresTtyConfirmation = true),
+    MESH_DISABLE("mesh-disable"),
+    MESH_STATUS("mesh-status"),
+    PAIR_SHOW("pair-show", requiresTtyConfirmation = true),
+    PAIR_JOIN("pair-join", requiresTtyConfirmation = true),
+    PEER_GRANT("peer-grant", requiresTtyConfirmation = true),
+    PEER_REVOKE("peer-revoke"),
+    PEER_SUSPEND("peer-suspend"),
+    PEER_FORGET("peer-forget"),
+    MANIFEST_SHOW("manifest-show"),
+    MANIFEST_SHARE("manifest-share", requiresTtyConfirmation = true),
+    ADVISOR("advisor", requiresTtyConfirmation = true),
+    TRACE_ON("trace-on"),
+    TRACE_OFF("trace-off"),
+    TRACE_EXPORT("trace-export"),
+    ROUTE_LOG("route-log"),
+    KEYS_ADD("keys-add", requiresTtyConfirmation = true),
+    KEYS_LIST("keys-list"),
+    KEYS_REMOVE("keys-remove"),
+    IDENTITY_WRAP("identity-wrap", requiresTtyConfirmation = true),
+    INFER("infer");
+
+    /** Verbs that only ever raise trust when their `mode` argument is `on`; turning them off is always allowed. */
+    private val conditional: Boolean get() = this == LEND || this == ADVISOR
+
+    /** True when this request raises trust and therefore needs a verified tty (Linux, macOS) or is refused over the socket (Windows). */
+    fun raisesTrust(args: JsonObject): Boolean {
+        if (!requiresTtyConfirmation) return false
+        if (!conditional) return true
+        val mode = (args["mode"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        return mode == null || mode == "on"
+    }
 
     companion object {
         fun fromWire(w: String): ControlCommand? = entries.firstOrNull { it.wire == w }
@@ -56,7 +91,7 @@ data class ControlResponse(
 }
 
 /** What the OS reports about the local caller: `local-uid:<user name>` (Linux, macOS), `local-sid:<sid>(acl)` (Windows). */
-data class CallerIdentity(val callerPkg: String)
+data class CallerIdentity(val callerPkg: String, val tty: VerifiedTty? = null)
 
 fun interface ControlHandler {
     fun handle(request: ControlRequest, caller: CallerIdentity): ControlResponse

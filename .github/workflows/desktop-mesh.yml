@@ -1,0 +1,87 @@
+name: desktop-mesh
+
+# S3 s3-desktop. Hosted runs are VIRTUALIZED - NOT DEVICE EVIDENCE. Owner device rows stay NEEDS-DEVICE-VALIDATION.
+#
+# WHAT THIS FILE RUNS TODAY (E0): the node-core tests (control command set, trust gate, tty rule, vault, weak-host and firewall
+# rule helpers) on every runner, and the Linux node tests (LinuxNikStore, leaf-not-on-disk) on the Linux runners.
+# WHAT IT DOES NOT RUN YET: UNSIGNED packages (E1), screenshots (E2), real-process pairing/borrow/failover/revoke/W08, the Linux
+# tcpdump quiescence capture and C18 netns test, the Windows firewall gate, the macOS network-change close, the advisor second engine
+# (E5). Those parts of the package are not built (see docs/s3/DESKTOP.md "Not built"); this workflow does not pretend otherwise.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "server/**"
+      - "engine/**"
+      - "gradle/**"
+      - ".github/workflows/desktop-mesh.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "server/**"
+      - "engine/**"
+      - "gradle/**"
+      - ".github/workflows/desktop-mesh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_HOME: ""
+  ANDROID_SDK_ROOT: ""
+
+jobs:
+  e0:
+    name: e0 (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64, os: Linux, informational: false }
+          - { runner: ubuntu-24.04-arm, arch: aarch64, os: Linux, informational: false }
+          - { runner: windows-2025, arch: AMD64, os: Windows, informational: false }
+          - { runner: windows-11-arm, arch: ARM64, os: Windows, informational: false }
+          - { runner: macos-26, arch: arm64, os: macOS, informational: false }
+          - { runner: macos-15-intel, arch: x86_64, os: macOS, informational: false }
+          - { runner: macos-26-intel, arch: x86_64, os: macOS, informational: true }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner arch and OS
+        shell: bash
+        run: |
+          python3 -c "
+          import platform, sys
+          want_os, want_arch = '${{ matrix.os }}', '${{ matrix.arch }}'
+          got_os = {'Linux': 'Linux', 'Windows': 'Windows', 'Darwin': 'macOS'}[platform.system()]
+          got_arch = platform.machine()
+          print('runner', got_os, got_arch, '(VIRTUALIZED - NOT DEVICE EVIDENCE)')
+          sys.exit(0 if (got_os == want_os and got_arch == want_arch) else 1)
+          "
+      - name: node-core tests
+        shell: bash
+        run: ./gradlew -p desktop :node-core:test --console=plain
+      - name: node (Linux host) tests
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :node:test --console=plain

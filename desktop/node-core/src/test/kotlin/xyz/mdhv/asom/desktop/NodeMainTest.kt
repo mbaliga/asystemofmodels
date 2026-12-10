@@ -64,7 +64,7 @@ class NodeMainTest {
         val (code, out, _) = run("--mode=selftest")
         assertEquals(ExitCodes.OK, code, out)
         assertTrue("[not-yet-implemented] control-socket: DL2" in out, out)
-        assertTrue(out.lines().any { it.startsWith("  [not-yet-implemented] nik-store") }, out)
+        assertTrue(out.lines().none { it.contains("nik-store") }, "S3: the NotYetImplementedNikStore declaration is deleted\n$out")
         assertTrue("[ok] ledger-roundtrip" in out && "[ok] engine: NoopEngine" in out, out)
         assertTrue(out.trim().endsWith("0 failed"), out)
         assertEquals(run("--self-test").second.substringAfter('\n'), out.substringAfter('\n'), "alias")

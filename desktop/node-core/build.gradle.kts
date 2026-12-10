@@ -22,6 +22,10 @@ dependencies {
     api(project(":server"))
     // S2: the llama.cpp JNI engine (pure JVM). With no native library present the node wires NoopEngine.
     api(project(":engine:jni"))
+    // S3 (s3-desktop): the mesh library (FileNikStore, LeafIssuer, MeshNode, JvmInterfaceProvider) and the manifest seam (NikSigner). Pure JVM.
+    api(project(":core:mesh"))
+    api(project(":core:manifest"))
+    api(project(":core:mesh-router"))
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -43,15 +43,18 @@ data class NodeConfig(
     val presenceHoldDownMs: Long = MIN_HOLD_DOWN_MS,
     val graceMsDesktop: Long = 30_000,
     val graceMsDeck: Long = 2_000,
+    /** The mesh listener port (S3). Never 11435, which is the v1 loopback API. */
+    val meshPort: Int = DEFAULT_MESH_PORT,
 ) {
     companion object {
         const val MIN_HOLD_DOWN_MS = 600_000L
+        const val DEFAULT_MESH_PORT = 11436
 
         private val KEYS = setOf(
             "lending", "overlayInterface", "confirmedLans", "gameModeLending", "keepAwake", "sampleIntervalMs",
             "cpuOtherDrainPermille", "cpuOtherDrainHoldMs", "gpuOtherDrainPermille", "gpuOtherDrainHoldMs",
             "eligiblePermille", "eligibleHoldMs", "memoryPsiFullDrainCenti", "memoryPsiHoldMs", "thermalHysteresisMilliC",
-            "thermalDwellMs", "thermalNoTripHoldMilliC", "presenceHoldDownMs", "graceMsDesktop", "graceMsDeck",
+            "thermalDwellMs", "thermalNoTripHoldMilliC", "presenceHoldDownMs", "graceMsDesktop", "graceMsDeck", "meshPort",
         )
 
         fun parse(text: String): NodeConfig {
@@ -85,7 +88,9 @@ data class NodeConfig(
                 presenceHoldDownMs = long(o, "presenceHoldDownMs", d.presenceHoldDownMs, MIN_HOLD_DOWN_MS, 86_400_000),
                 graceMsDesktop = long(o, "graceMsDesktop", d.graceMsDesktop, 0, 300_000),
                 graceMsDeck = long(o, "graceMsDeck", d.graceMsDeck, 0, 300_000),
+                meshPort = int(o, "meshPort", d.meshPort, 1024, 65_535),
             )
+            if (cfg.meshPort == 11_435) throw NodeConfigException("meshPort must not be 11435 (the v1 loopback API port)")
             if (cfg.eligiblePermille > cfg.cpuOtherDrainPermille || cfg.eligiblePermille > cfg.gpuOtherDrainPermille) {
                 throw NodeConfigException("eligiblePermille must not exceed a drain threshold (no hysteresis band)")
             }

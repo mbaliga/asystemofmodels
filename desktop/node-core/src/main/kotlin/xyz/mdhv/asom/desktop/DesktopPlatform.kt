@@ -67,6 +67,14 @@ enum class KeyStorage(val wire: String) {
 
 interface NikStore {
     val keyStorage: KeyStorage
+
+    /**
+     * The node identity key (S3_PLAN 4.8). The key is created only when [createIfAbsent] is true, which the host passes at the first mesh
+     * enable and never at start, so a node that never joins a mesh never holds an identity. Returns null when absent and not asked to create.
+     * Hosts whose store is not built yet throw [NotYetImplementedException].
+     */
+    fun nikSigner(createIfAbsent: Boolean, passphrase: CharArray? = null): xyz.mdhv.asom.manifest.NikSigner? =
+        throw NotYetImplementedException("nik-signer (${keyStorage.wire})", "s3-desktop")
 }
 
 enum class PowerSource(val wire: String) { AC("ac"), BATTERY("battery"), UNKNOWN("unknown") }
@@ -198,16 +206,6 @@ class NotYetImplementedControlSocket(override val path: Path) : ControlSocketSer
 
     override val notYetImplemented: List<NotYetImplementedFeature> =
         listOf(NotYetImplementedFeature("control-socket", "DL2") { start { _, _ -> error("unreachable") } })
-}
-
-/** A node-identity store that cannot hold a key yet. It reports `unknown` rather than a tier it does not provide. */
-class NotYetImplementedNikStore(private val plannedTier: KeyStorage) : NikStore, PartiallyImplemented {
-    override val keyStorage: KeyStorage = KeyStorage.UNKNOWN
-
-    override val notYetImplemented: List<NotYetImplementedFeature> =
-        listOf(NotYetImplementedFeature("nik-store (planned tier: ${plannedTier.wire})", "DL2") {
-            throw NotYetImplementedException("nik-store (planned tier: ${plannedTier.wire})", "DL2")
-        })
 }
 
 fun interface MonotonicClock {
