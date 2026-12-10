@@ -5,6 +5,7 @@ import xyz.mdhv.asom.manifest.json.Base64Strict
 import xyz.mdhv.asom.mesh.ledger.PeerPath
 import xyz.mdhv.asom.manifest.Verified
 import xyz.mdhv.asom.manifest.VerifyContext
+import xyz.mdhv.asom.mesh.policy.LenderAdmission
 import xyz.mdhv.asom.mesh.policy.LenderLocalView
 import xyz.mdhv.asom.mesh.transport.MeshConnection
 import xyz.mdhv.asom.mesh.trust.Pin
@@ -32,7 +33,14 @@ class NodeConfig(
     val clockSkewMs: Long = 7_200_000,
     val handshakeTimeoutMs: Long = 5_000,
     val productionKeys: Boolean = true,
-)
+    /** S3_PLAN 4.2 `lenderAdmitMaxWaitMs` (PROVISIONAL): a lender declines `PEER_BUSY` when its estimated start is later than `min(deadline, this)`. */
+    val admitMaxWaitInteractiveMs: Long = LenderAdmission.INTERACTIVE_MAX_WAIT_MS,
+    val admitMaxWaitBatchMs: Long = LenderAdmission.BATCH_MAX_WAIT_MS,
+    /** When set, the endpoints a HELLO or HELLO_ACK announces are read from here at the time of sending (the listener's addresses change with the network); [endpoints] is the fallback. */
+    val endpointProvider: (() -> List<Endpoint>)? = null,
+) {
+    fun currentEndpoints(): List<Endpoint> = endpointProvider?.invoke() ?: endpoints
+}
 
 /** Randomness and clock, injected so that every run is reproducible. */
 interface IdSource {
@@ -113,6 +121,9 @@ interface LivePort {
 interface ManifestPort {
     /** The signed container answering [challenge], or null when none can be produced (`ERROR MANIFEST_UNAVAILABLE`). */
     fun present(challenge: ByteArray): ByteArray?
+
+    /** The same for a known requester: a host that serves a manifest body only to peers it approved it for overrides this (Amendment 3 (iii)). */
+    fun present(peer: Pin, challenge: ByteArray): ByteArray? = present(challenge)
 
     /**
      * The verification context for a manifest received from [peer] answering [challenge] (`Mode.MESH`). `MeshConnection` carries the pin but not the

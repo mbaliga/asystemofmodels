@@ -11,9 +11,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import xyz.mdhv.asom.mesh.net.Destination
 import xyz.mdhv.asom.mesh.net.DestinationEligibility
 import xyz.mdhv.asom.mesh.net.EndpointSource
+import xyz.mdhv.asom.mesh.net.IfaceKind
 import xyz.mdhv.asom.mesh.net.InterfaceProvider
 import xyz.mdhv.asom.mesh.net.LoopbackPolicy
 import xyz.mdhv.asom.mesh.net.NetworkConfirmations
+import xyz.mdhv.asom.mesh.node.QuiescenceGate
+import xyz.mdhv.asom.mesh.node.ReasonToken
 import xyz.mdhv.asom.mesh.trust.OutboundDecision
 import xyz.mdhv.asom.mesh.trust.PeerRegistry
 import xyz.mdhv.asom.mesh.trust.Pin
@@ -34,15 +37,21 @@ class BindOutcome(val address: String, val refusal: BindRefusal?, val boundPort:
  * rebinds without reconfirming.
  *
  * Accepted peers are judged by their remote address too: a connection from an address that fails the destination test is closed before
- * any byte is read, and nothing is handed to [onAccept].
+ * any byte is read, and nothing is handed to [onAccept]. Both tests use the kind of the interface the socket is bound to: the 100.64.0.0/10
+ * range passes only on a listener bound to an OVERLAY interface the owner selected (trust 6.6), never on a WIFI or ETHERNET one.
+ *
+ * [onRefused] is called once for EVERY connection closed before authentication (an ineligible remote address, or a connection that reached a
+ * listener that had just been closed). The node wires it to the `INBOUND_REFUSED` counter, so that no inbound network event goes without a ledger
+ * row (invariant 3, design 8.4).
  */
 class MeshListener(
     private val interfaces: InterfaceProvider,
     private val confirmations: NetworkConfirmations,
     private val port: Int = DEFAULT_MESH_PORT,
+    private val onRefused: () -> Unit = {},
     private val onAccept: (SocketChannel) -> Unit,
 ) {
-    private class Bound(val address: String, val channel: ServerSocketChannel, val thread: Thread)
+    private class Bound(val address: String, val kind: IfaceKind?, val channel: ServerSocketChannel, val thread: Thread)
 
     private val bound = CopyOnWriteArrayList<Bound>()
     private val running = AtomicBoolean(false)
@@ -70,21 +79,24 @@ class MeshListener(
         for (b in bound.toList()) if (b.address !in e.addresses) close(b)
         for (addr in e.addresses) {
             if (bound.any { it.address == addr }) continue
-            outcomes += bind(addr)
+            outcomes += bind(addr, e.kindOf[addr])
         }
         return outcomes
     }
 
-    /** Bind one specific address (also used to prove the refusals). The same gates as [refresh] apply. */
-    @Synchronized fun bind(addr: String): BindOutcome {
-        val refusal = refusalFor(addr)
+    /**
+     * Bind one specific address (also used to prove the refusals). The same gates as [refresh] apply. [kind] is the kind of the interface the address
+     * belongs to; null (unknown) is judged as a LAN interface, so the overlay range is refused.
+     */
+    @Synchronized fun bind(addr: String, kind: IfaceKind? = null): BindOutcome {
+        val refusal = refusalFor(addr, kind)
         if (refusal != null) return BindOutcome(addr, refusal, null)
         return try {
             val ch = ServerSocketChannel.open()
             ch.setOption(StandardSocketOptions.SO_REUSEADDR, true)
             ch.bind(InetSocketAddress(InetAddress.getByName(addr), port))
-            val t = Thread({ acceptLoop(ch) }, "asom-mesh-accept-$addr").also { it.isDaemon = true }
-            val b = Bound(addr, ch, t)
+            val t = Thread({ acceptLoop(ch, kind) }, "asom-mesh-accept-$addr").also { it.isDaemon = true }
+            val b = Bound(addr, kind, ch, t)
             bound += b
             t.start()
             BindOutcome(addr, null, (ch.localAddress as InetSocketAddress).port)
@@ -93,16 +105,16 @@ class MeshListener(
         }
     }
 
-    private fun refusalFor(addr: String): BindRefusal? {
+    private fun refusalFor(addr: String, kind: IfaceKind?): BindRefusal? {
         val t = addr.lowercase()
         if (t == "0.0.0.0" || t == "::" || t == "0:0:0:0:0:0:0:0") return BindRefusal.WILDCARD
         val loop = t.startsWith("127.") || t == "::1"
         if (loop) return if (LoopbackPolicy.allowed()) null else BindRefusal.LOOPBACK_WITHOUT_TEST_POLICY
-        val d = DestinationEligibility.check(t, 1, EndpointSource.USER, overlaySelected = true, policy = LoopbackPolicy.addrPolicy())
+        val d = DestinationEligibility.check(t, 1, EndpointSource.USER, overlaySelected = kind == IfaceKind.OVERLAY, policy = LoopbackPolicy.addrPolicy())
         return if (d == Destination.Eligible) null else BindRefusal.NOT_ELIGIBLE
     }
 
-    private fun acceptLoop(ch: ServerSocketChannel) {
+    private fun acceptLoop(ch: ServerSocketChannel, kind: IfaceKind?) {
         while (ch.isOpen) {
             val s = try {
                 ch.accept()
@@ -112,17 +124,23 @@ class MeshListener(
             // A listener that was closed (fingerprint change, stop) hands nothing on, even for a connection the kernel had already queued.
             if (bound.none { it.channel === ch }) {
                 try { s.close() } catch (_: IOException) { /* closing */ }
+                onRefused()
                 return
             }
             val remote = (s.remoteAddress as? InetSocketAddress)?.address?.hostAddress?.substringBefore('%')
-            val ok = remote != null && DestinationEligibility.check(remote, 1, EndpointSource.HELLO, overlaySelected = true, policy = LoopbackPolicy.addrPolicy()) == Destination.Eligible
+            val ok = remote != null && remoteEligible(remote, kind)
             if (!ok) {
                 try { s.close() } catch (_: IOException) { /* nothing more to do */ }
+                onRefused()
                 continue
             }
             onAccept(s)
         }
     }
+
+    /** The pre-authentication test of a remote address, by the kind of interface the connection arrived on: 100.64.0.0/10 passes only on an OVERLAY one. */
+    internal fun remoteEligible(remote: String, kind: IfaceKind?): Boolean =
+        DestinationEligibility.check(remote, 1, EndpointSource.HELLO, overlaySelected = kind == IfaceKind.OVERLAY, policy = LoopbackPolicy.addrPolicy()) == Destination.Eligible
 
     @Synchronized fun stop() {
         running.set(false)
@@ -156,44 +174,80 @@ sealed interface DialResult {
 }
 
 /**
- * The dialer's gates, in order: (1) destination eligibility for EVERY endpoint source, (2) `authorizeOutbound == Allow`, (3) the DIAL intent
- * row is durable (a throw means no connect: `LEDGER_UNAVAILABLE`), (4) connect within the budget (LAN 1.5 s, overlay 3 s), (5) the local address
- * is one of the eligible local addresses (checked after connect and before TLS), (6) the outcome row. TLS is the caller's next step.
+ * The dialer's gates, in order: (0) a reason token (the quiescence law, design 8.6: a timer, a retry loop or a "keep warm" thread has none, so it
+ * can never dial), (1) destination eligibility for EVERY endpoint source, (2) `authorizeOutbound == Allow`, (3) the DIAL intent row is durable
+ * (a throw means no connect: `LEDGER_UNAVAILABLE`), (4) connect within the budget (LAN 1.5 s, overlay 3 s), (5) the local address is one of the
+ * eligible local addresses (checked after connect and before TLS), (6) the outcome row. TLS is the caller's next step.
+ *
+ * Every path that opened a socket and does not hand it to the caller closes it first (no descriptor leaks on a timeout, an unreachable host or a
+ * failing outcome row).
  */
 class MeshDialer(
     private val registry: PeerRegistry,
     private val eligibleLocal: () -> List<String>,
     private val rows: DialRows,
+    val gate: QuiescenceGate = QuiescenceGate(),
 ) {
-    fun dial(peer: Pin, addr: String, port: Int, source: EndpointSource, path: DialPath): DialResult {
+    /**
+     * Gates 0 to 2 (reason, destination eligibility for every source, `authorizeOutbound == Allow`): null when the dial may go on to the DIAL intent row.
+     * Nothing is written and nothing is opened when it refuses. The node facade calls this, then writes the intent row, then [connect].
+     */
+    fun preflight(reason: ReasonToken?, peer: Pin, addr: String, port: Int, source: EndpointSource, path: DialPath): DialResult.Refused? {
+        if (!gate.permit(reason)) return DialResult.Refused("NO_REASON")
         val overlay = path == DialPath.OVERLAY
         when (val d = DestinationEligibility.check(addr, port, source, overlaySelected = overlay, policy = LoopbackPolicy.addrPolicy())) {
             is Destination.Refused -> return DialResult.Refused("DEST_" + d.code)
             Destination.Eligible -> Unit
         }
         if (registry.authorizeOutbound(peer) !is OutboundDecision.Allow) return DialResult.Refused("NOT_AUTHORIZED")
+        return null
+    }
+
+    /** What a connect produced: a socket whose local address passed the check, or the DIAL outcome word of the failure (`timeout`, `unreachable`, `local-address-ineligible`). */
+    class Connect(val channel: SocketChannel?, val outcome: String?)
+
+    /**
+     * Gates 4 and 5: connect within the budget, then check the local address before TLS. The socket is closed on every failure path and handed over
+     * only on success; the caller writes the outcome row.
+     */
+    fun connect(addr: String, port: Int, path: DialPath): Connect {
+        var ch: SocketChannel? = null
+        var handedOver = false
+        try {
+            val c = SocketChannel.open()
+            ch = c
+            try {
+                c.socket().connect(InetSocketAddress(InetAddress.getByName(addr), port), path.connectBudgetMs)
+            } catch (_: java.net.SocketTimeoutException) {
+                return Connect(null, "timeout")
+            } catch (_: IOException) {
+                return Connect(null, "unreachable")
+            }
+            val local = (c.localAddress as? InetSocketAddress)?.address?.hostAddress?.substringBefore('%')
+            if (local == null || !DestinationEligibility.localAddressAllowed(local, eligibleLocal())) return Connect(null, "local-address-ineligible")
+            handedOver = true
+            return Connect(c, null)
+        } finally {
+            if (!handedOver) ch?.let { closeQuietly(it) }
+        }
+    }
+
+    /** [reason] is required: pass the token that makes this dial lawful. A null (none) is refused with `NO_REASON` before anything is checked, written or opened. */
+    fun dial(reason: ReasonToken?, peer: Pin, addr: String, port: Int, source: EndpointSource, path: DialPath): DialResult {
+        preflight(reason, peer, addr, port, source, path)?.let { return it }
         try {
             rows.intent(peer, addr, source, path)
         } catch (_: xyz.mdhv.asom.mesh.ledger.LedgerWriteException) {
             return DialResult.Refused("LEDGER_UNAVAILABLE")
         }
-        val ch = try {
-            SocketChannel.open().also { c ->
-                c.socket().connect(InetSocketAddress(InetAddress.getByName(addr), port), path.connectBudgetMs)
-            }
-        } catch (e: java.net.SocketTimeoutException) {
-            rows.outcome(peer, addr, "timeout")
-            return DialResult.Refused("TIMEOUT")
-        } catch (e: IOException) {
-            rows.outcome(peer, addr, "unreachable")
-            return DialResult.Refused("UNREACHABLE")
-        }
-        val local = (ch.localAddress as? InetSocketAddress)?.address?.hostAddress?.substringBefore('%')
-        if (local == null || !DestinationEligibility.localAddressAllowed(local, eligibleLocal())) {
-            try { ch.close() } catch (_: IOException) { /* closing */ }
-            rows.outcome(peer, addr, "local-address-ineligible")
-            return DialResult.Refused("LOCAL_ADDRESS_INELIGIBLE")
-        }
-        return DialResult.Connected(ch)
+        val r = connect(addr, port, path)
+        r.channel?.let { return DialResult.Connected(it) }
+        val o = requireNotNull(r.outcome)
+        rows.outcome(peer, addr, o)
+        return DialResult.Refused(o.uppercase().replace('-', '_'))
+    }
+
+    private fun closeQuietly(c: SocketChannel) {
+        try { c.close() } catch (_: IOException) { /* closing */ }
     }
 }

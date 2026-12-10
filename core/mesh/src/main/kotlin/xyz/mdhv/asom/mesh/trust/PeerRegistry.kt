@@ -83,6 +83,9 @@ interface PeerStore {
     fun read(pin: Pin): StoreRead
     fun write(row: StoredRow): Boolean
     fun delete(pin: Pin): Boolean
+
+    /** Every pin that has a row (readable or not). A store that cannot list says so with the empty default. */
+    fun pins(): List<Pin> = emptyList()
 }
 
 /** An in-memory store with fault injection, for tests and the lab. */
@@ -109,7 +112,7 @@ class InMemoryPeerStore : PeerStore {
         return true
     }
 
-    @Synchronized fun pins(): List<Pin> = rows.values.map { it.pin }
+    @Synchronized override fun pins(): List<Pin> = rows.values.map { it.pin }
 
     @Synchronized fun markUnreadable(pin: Pin) { unreadable += pin.nodeId }
 

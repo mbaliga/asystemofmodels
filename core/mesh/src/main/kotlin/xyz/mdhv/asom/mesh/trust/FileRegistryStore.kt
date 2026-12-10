@@ -22,6 +22,18 @@ import xyz.mdhv.asom.manifest.json.StrictJson
 /** Where a stored endpoint came from. `lastKnown` is an address that once worked; every source is judged by `DestinationEligibility` before a dial. */
 enum class StoredEndpointSource(val wire: String) { QR("qr"), HELLO("hello"), USER("user"), LAST_KNOWN("lastKnown") }
 
+/** Where a peer's known endpoints are kept (hints, never trust). [FileRegistryStore] implements it; a host without a file keeps them in [MemoryEndpointStore]. */
+interface EndpointStore {
+    fun endpoints(pin: Pin): List<StoredEndpoint>
+    fun setEndpoints(pin: Pin, list: List<StoredEndpoint>): Boolean
+}
+
+class MemoryEndpointStore : EndpointStore {
+    private val m = HashMap<String, List<StoredEndpoint>>()
+    @Synchronized override fun endpoints(pin: Pin): List<StoredEndpoint> = m[pin.nodeId].orEmpty()
+    @Synchronized override fun setEndpoints(pin: Pin, list: List<StoredEndpoint>): Boolean { m[pin.nodeId] = list; return true }
+}
+
 /** One endpoint of a peer: `{addr, port, via, source, lastOkAt}` (S3_PLAN section 0, "Endpoint form"). */
 data class StoredEndpoint(val addr: String, val port: Int, val via: String, val source: StoredEndpointSource, val lastOkAt: Long?)
 
@@ -30,7 +42,7 @@ data class StoredEndpoint(val addr: String, val port: Int, val via: String, val 
  * non-regular file. A file that cannot be read back makes every `read` answer [StoreRead.Unreadable], which the registry turns into
  * `revokeCorrupt` (D46): a corrupt row is never treated as absent. Endpoints are kept beside the rows (they are hints, not trust).
  */
-class FileRegistryStore(private val file: Path) : PeerStore {
+class FileRegistryStore(private val file: Path) : PeerStore, EndpointStore {
     private val lock = Any()
 
     private class Doc(val rows: LinkedHashMap<String, StoredRow>, val endpoints: LinkedHashMap<String, List<StoredEndpoint>>)
@@ -71,9 +83,11 @@ class FileRegistryStore(private val file: Path) : PeerStore {
     }
 
     /** The stored endpoints of [pin] (empty when none or when the file is unreadable). */
-    fun endpoints(pin: Pin): List<StoredEndpoint> = synchronized(lock) { load()?.endpoints?.get(pin.nodeId).orEmpty() }
+    override fun endpoints(pin: Pin): List<StoredEndpoint> = synchronized(lock) { load()?.endpoints?.get(pin.nodeId).orEmpty() }
 
-    fun setEndpoints(pin: Pin, list: List<StoredEndpoint>): Boolean = synchronized(lock) {
+    override fun pins(): List<Pin> = synchronized(lock) { load()?.rows?.keys?.mapNotNull { Pin.fromNodeId(it) }.orEmpty() }
+
+    override fun setEndpoints(pin: Pin, list: List<StoredEndpoint>): Boolean = synchronized(lock) {
         val d = load() ?: return false
         d.endpoints[pin.nodeId] = list
         save(d)

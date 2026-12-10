@@ -15,7 +15,6 @@ import xyz.mdhv.asom.manifest.Es256
 import xyz.mdhv.asom.manifest.TestOnlyKeys
 import xyz.mdhv.asom.mesh.policy.PeerStatus
 import xyz.mdhv.asom.mesh.trust.CertTemplates
-import xyz.mdhv.asom.mesh.trust.CertTemplatesTest
 import xyz.mdhv.asom.mesh.trust.InMemoryPeerStore
 import xyz.mdhv.asom.mesh.trust.PairingCeremony
 import xyz.mdhv.asom.mesh.trust.PeerClass
@@ -80,7 +79,12 @@ class TestNode(val label: String, val nik: EcKeyPair, val leafKey: EcKeyPair, va
     companion object {
         val NOW: Instant = Instant.now()
 
-        fun serial(rnd: SplittableRandom): ByteArray = CertTemplatesTest.serial(rnd)
+        fun serial(rnd: SplittableRandom): ByteArray {
+            val b = ByteArray(16) { rnd.nextInt(256).toByte() }
+            b[0] = (b[0].toInt() and 0x7f).toByte()
+            if (b.all { it == 0.toByte() }) b[15] = 1
+            return b
+        }
 
         fun create(label: String, nik: EcKeyPair, rnd: SplittableRandom = SplittableRandom(label.hashCode().toLong()), nowSec: Long = NOW.epochSecond): TestNode {
             val leafKey = Es256.generate()

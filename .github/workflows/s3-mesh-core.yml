@@ -79,6 +79,11 @@ jobs:
         run: ./gradlew :core:contract:test --tests '*EgressMemberSetTest*' --tests '*S3ContractTest*' --rerun
       - name: W08 summary (live handshake suite, both roles)
         run: ./gradlew :core:mesh:test --tests '*W08HandshakeTest*' --tests '*HostileFramesTest*' --tests '*MeshTlsTransportTest*' --rerun
+      - name: W08 against W08ServerMain (a real node, both roles) and TestLenderMain as processes
+        run: |
+          ./gradlew :core:mesh:test --tests '*W08ServerMainTest*' --tests '*TestLenderMainTest*' --tests '*NodeFacadeTest*' --tests '*QuiescenceTest*' --rerun -i > w08-server.log 2>&1 || { tail -300 w08-server.log; exit 1; }
+          grep "W08-server" w08-server.log
+          grep -q "W08-server: PASS" w08-server.log
       - name: The shipped jar has no testkit, no FrameTap and no sentinel
         run: ./gradlew :core:mesh:shippedJarHasNoTestkit
       - name: Build the testkit artifact

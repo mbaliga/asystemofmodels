@@ -67,5 +67,7 @@ tasks.register<Zip>("testkitDist") {
     from(configurations.named("testFixturesRuntimeClasspath")) { into("lib") }
     from(tasks.named<Jar>("jar")) { into("lib") }
     from(layout.projectDirectory.dir("src/testFixtures/resources")) { into("conformance") }
+    // the labelled launchers: TestLenderMain (a lender or a requester node with a fake engine) and W08ServerMain (W08 against a real node)
+    from(layout.projectDirectory.dir("src/testkit-bin")) { into("bin"); filePermissions { unix("rwxr-xr-x") } }
     doLast { println("testkitDist: ${archiveFile.get().asFile.name} (UNSIGNED, not for release)") }
 }

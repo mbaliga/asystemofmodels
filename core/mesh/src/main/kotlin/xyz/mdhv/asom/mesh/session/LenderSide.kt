@@ -12,6 +12,7 @@ import xyz.mdhv.asom.mesh.ledger.Phase
 import xyz.mdhv.asom.mesh.ledger.ServedRecord
 import xyz.mdhv.asom.mesh.policy.DeclineCode
 import xyz.mdhv.asom.mesh.policy.Fsm
+import xyz.mdhv.asom.mesh.policy.LenderAdmission
 import xyz.mdhv.asom.mesh.policy.LenderDecisionTable
 import xyz.mdhv.asom.mesh.policy.LenderLimits
 import xyz.mdhv.asom.mesh.policy.LenderReply
@@ -134,6 +135,7 @@ internal class LenderSide(private val s: Session) {
                 limits = LenderLimits(l.maxBodyBytes, l.maxTokens, l.maxConcurrent.toInt(), l.rpm.toInt()), servingConditionsOk = !portFailed && view != null && view.servingConditionsOk,
                 presenceActive = view?.presenceActive ?: false, presenceHoldRemainingMs = view?.presenceHoldRemainingMs ?: 0, predictedThermalHold = view?.predictedThermalHold ?: false,
                 estStartMs = view?.estStartMs ?: 0, inflight = node.inflight.get(), requestsThisMinute = perMinute, fsm = fsm, sessionAcceptsNew = s.acceptsNewAttempts(now),
+                admitMaxWaitMs = LenderAdmission.maxWaitMs(o.deadlineMs, node.cfg.admitMaxWaitInteractiveMs, node.cfg.admitMaxWaitBatchMs),
             )
             LenderDecisionTable.decide(offerView, sit).also { d ->
                 if (d.reply is LenderReply.Accept) {
@@ -160,7 +162,7 @@ internal class LenderSide(private val s: Session) {
             }
             is LenderReply.Decline -> {
                 s.node.counters.count(refusalOf(r.code))
-                decline(a, DeclineWire.entries.first { it.name == r.code.name }, r.retryAfterMs)
+                decline(a, DeclineWire.entries.first { it.name == r.code.name }, r.retryAfterMs, decision.estStartMs?.let { "estStartMs=$it" })
             }
             is LenderReply.Error -> when (r.code) {
                 MeshErrorCode.PEER_NOT_PAIRED -> {
@@ -194,11 +196,11 @@ internal class LenderSide(private val s: Session) {
 
     // ------------------------------------------------------------------------------------------------------------ rows and frames of an attempt
 
-    private fun outcomeRow(a: Served, status: Int, code: String?, out: Long, servedModel: String?, tokensIn: Long? = null): LabRouteRecord = LabRouteRecord(
+    private fun outcomeRow(a: Served, status: Int, code: String?, out: Long, servedModel: String?, tokensIn: Long? = null, routeDetail: String? = null): LabRouteRecord = LabRouteRecord(
         ts = s.node.ledger.now(), callerPkg = s.rows.callerPkg, requestedModel = a.offer.model, servedProvider = servedModel?.let { "local" }, servedModel = servedModel,
         egress = LabEgress.peerClass, bytesOut = out, tokensIn = tokensIn, latencyMs = (s.node.ledger.now() - a.startTs).coerceAtLeast(0), status = status,
         attemptId = a.offer.attemptId, phase = Phase.OUTCOME, peerNode = s.rows.tag, peerPath = s.rows.path, meshKind = MeshKind.INFER_SERVED, bytesIn = a.bytesIn,
-        meshCode = code, sessionId = s.rows.sessionId,
+        meshCode = code, sessionId = s.rows.sessionId, routeDetail = routeDetail,
     )
 
     private fun intentRow(a: Served): LabRouteRecord = LabRouteRecord(
@@ -215,10 +217,10 @@ internal class LenderSide(private val s: Session) {
     }
 
     /** A decline: an outcome row only (503 and the code), durable before the `INFER_DECLINE` leaves. A failed append is FC-2. */
-    private fun decline(a: Served, code: DeclineWire, retryAfterMs: Long) {
+    private fun decline(a: Served, code: DeclineWire, retryAfterMs: Long, routeDetail: String? = null) {
         val frame = MessageCodec.frame(InferDecline(a.offer.attemptId, code, retryAfterMs, s.stIfGranted()), a.stream)
         val out = a.bytesOut + appBytes(frame)
-        s.rows.control(outcomeRow(a, 503, code.wire, out, null))
+        s.rows.control(outcomeRow(a, 503, code.wire, out, null, routeDetail = routeDetail))
         a.bytesOut = out
         release(a)
         s.writeAttemptFrame(frame)
@@ -470,7 +472,7 @@ internal class LenderSide(private val s: Session) {
             is AuthDecision.Allow -> {
                 val challenge = (Base64Strict.decodeUrlNoPad(r.challenge) as B64Result.Ok).bytes
                 val container = try {
-                    s.node.manifest.present(challenge)?.also { FrameEncoder.encode(RawFrame(xyz.mdhv.asom.mesh.wire.FrameTypes.MANIFEST, f.stream, it)) }
+                    s.node.manifest.present(s.peer, challenge)?.also { FrameEncoder.encode(RawFrame(xyz.mdhv.asom.mesh.wire.FrameTypes.MANIFEST, f.stream, it)) }
                 } catch (e: WireRefusal) {
                     null
                 } catch (e: FailClosed) {

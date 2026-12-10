@@ -21,6 +21,7 @@ import xyz.mdhv.asom.mesh.net.IfaceKind
 import xyz.mdhv.asom.mesh.net.InterfaceProvider
 import xyz.mdhv.asom.mesh.net.LoopbackPolicy
 import xyz.mdhv.asom.mesh.net.NetworkConfirmations
+import xyz.mdhv.asom.mesh.node.ReasonToken
 import xyz.mdhv.asom.mesh.trust.InMemoryPeerStore
 import xyz.mdhv.asom.mesh.trust.PeerRegistry
 import xyz.mdhv.asom.mesh.trust.Pin
@@ -121,7 +122,7 @@ class ListenerDialerTest {
             // ineligible endpoints from every source: refused, no intent row, no connection
             for (src in EndpointSource.entries) {
                 for (bad in listOf("203.0.113.7", "0.0.0.0", "224.0.0.251", "::ffff:a00:1", "100.64.0.1")) {
-                    val r = dialer.dial(p, bad, port, src, DialPath.LAN)
+                    val r = dialer.dial(ReasonToken.USER_ACTION, p, bad, port, src, DialPath.LAN)
                     assertTrue(r is DialResult.Refused && r.code.startsWith("DEST_"), "$bad from ${src.wire}: $r")
                 }
             }
@@ -129,14 +130,14 @@ class ListenerDialerTest {
             // eligible (loopback under the test policy), every source: intent first, then a connection
             for (src in EndpointSource.entries) {
                 rows.log.clear()
-                val r = dialer.dial(p, "127.0.0.1", port, src, DialPath.LAN)
+                val r = dialer.dial(ReasonToken.USER_ACTION, p, "127.0.0.1", port, src, DialPath.LAN)
                 assertTrue(r is DialResult.Connected, "$src: $r")
                 (r as DialResult.Connected).channel.close()
                 assertEquals("intent:127.0.0.1:${src.wire}:LAN", rows.log.first())
             }
             // without the flag the same endpoint is refused
             System.clearProperty(LoopbackPolicy.FLAG)
-            assertTrue((dialer.dial(p, "127.0.0.1", port, EndpointSource.USER, DialPath.LAN) as DialResult.Refused).code.startsWith("DEST_"))
+            assertTrue((dialer.dial(ReasonToken.USER_ACTION, p, "127.0.0.1", port, EndpointSource.USER, DialPath.LAN) as DialResult.Refused).code.startsWith("DEST_"))
         }
     }
 
@@ -147,11 +148,11 @@ class ListenerDialerTest {
             srv.soTimeout = 400
             val rows = Rows()
             // routing disabled: authorizeOutbound is a Deny
-            val denied = MeshDialer(pairedRegistry(p, routeEnabled = 0), { listOf("127.0.0.1") }, rows).dial(p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN)
+            val denied = MeshDialer(pairedRegistry(p, routeEnabled = 0), { listOf("127.0.0.1") }, rows).dial(ReasonToken.USER_ACTION, p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN)
             assertEquals("NOT_AUTHORIZED", (denied as DialResult.Refused).code)
             // the intent row fails: LEDGER_UNAVAILABLE and no connect (nothing arrives at the server)
             rows.failIntent = true
-            val failed = MeshDialer(pairedRegistry(p), { listOf("127.0.0.1") }, rows).dial(p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN)
+            val failed = MeshDialer(pairedRegistry(p), { listOf("127.0.0.1") }, rows).dial(ReasonToken.USER_ACTION, p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN)
             assertEquals("LEDGER_UNAVAILABLE", (failed as DialResult.Refused).code)
             val accepted = try { srv.accept().close(); true } catch (_: java.net.SocketTimeoutException) { false }
             assertTrue(!accepted, "no TCP connection was opened")
@@ -163,11 +164,88 @@ class ListenerDialerTest {
         val p = pin()
         val rows = Rows()
         ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { srv ->
-            val r = MeshDialer(pairedRegistry(p), { listOf("192.168.1.5") }, rows).dial(p, "127.0.0.1", srv.localPort, EndpointSource.USER, DialPath.LAN)
+            val r = MeshDialer(pairedRegistry(p), { listOf("192.168.1.5") }, rows).dial(ReasonToken.USER_ACTION, p, "127.0.0.1", srv.localPort, EndpointSource.USER, DialPath.LAN)
             assertEquals("LOCAL_ADDRESS_INELIGIBLE", (r as DialResult.Refused).code)
             assertEquals(listOf("intent:127.0.0.1:user:LAN", "outcome:local-address-ineligible"), rows.log.toList())
         }
     }
+
+    @Test
+    fun `a dial without a reason token is refused before anything is checked, written or opened`() {
+        val p = pin()
+        val rows = Rows()
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { srv ->
+            srv.soTimeout = 300
+            val d = MeshDialer(pairedRegistry(p), { listOf("127.0.0.1") }, rows)
+            assertEquals("NO_REASON", (d.dial(null, p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN) as DialResult.Refused).code)
+            assertEquals("NO_REASON", d.preflight(null, p, "127.0.0.1", srv.localPort, EndpointSource.QR, DialPath.LAN)?.code)
+            assertTrue(rows.log.isEmpty())
+            assertEquals(2L, d.gate.refusedCount)
+            assertTrue(!(try { srv.accept().close(); true } catch (_: java.net.SocketTimeoutException) { false }))
+        }
+    }
+
+    @Test
+    fun `a refused inbound connection is counted as an INBOUND_REFUSED row`() {
+        // the loopback interface of the test policy stands in for a LAN interface here
+        val wifi = lo()
+        val c = NetworkConfirmations()
+        assertTrue(c.confirm(wifi) is NetworkConfirmations.ConfirmResult.Confirmed)
+        val refused = java.util.concurrent.atomic.AtomicInteger()
+        val accepted = java.util.concurrent.atomic.AtomicInteger()
+        val l = MeshListener(Net(listOf(wifi)), c, 0, onRefused = { refused.incrementAndGet() }) { it.close(); accepted.incrementAndGet() }
+        assertEquals(1, l.start().size)
+        val port = l.boundPorts.single()
+        // a loopback peer is eligible under the test policy: accepted, not counted
+        SocketChannel.open(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)).close()
+        val end = System.currentTimeMillis() + 3_000
+        while (accepted.get() < 1 && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertEquals(1, accepted.get())
+        assertEquals(0, refused.get())
+        // without the test flag, the same loopback peer is ineligible: closed before any byte, and counted
+        System.clearProperty(LoopbackPolicy.FLAG)
+        SocketChannel.open(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)).close()
+        val end2 = System.currentTimeMillis() + 3_000
+        while (refused.get() < 1 && System.currentTimeMillis() < end2) Thread.sleep(5)
+        assertEquals(1, refused.get(), "the ineligible remote address was counted")
+        assertEquals(1, accepted.get(), "nothing was handed on")
+        l.stop()
+    }
+
+    @Test
+    fun `a 100_64 peer is refused on a LAN listener and the 100_64 range binds only on an overlay interface`() {
+        // W10-style: the range is eligible only through the user-selected overlay interface
+        val l = MeshListener(Net(emptyList()), NetworkConfirmations(), 0) { it.close() }
+        l.start()
+        assertEquals(BindRefusal.NOT_ELIGIBLE, l.bind("100.64.0.9", IfaceKind.WIFI).refusal)
+        assertEquals(BindRefusal.NOT_ELIGIBLE, l.bind("100.127.255.254", IfaceKind.ETHERNET).refusal)
+        assertEquals(BindRefusal.NOT_ELIGIBLE, l.bind("100.64.0.9").refusal, "an unknown kind is judged as a LAN interface")
+        // the very test acceptLoop applies to the remote address of an accepted socket, per kind of the interface it is bound to
+        for (kind in listOf(IfaceKind.WIFI, IfaceKind.ETHERNET, null)) assertTrue(!l.remoteEligible("100.64.1.2", kind), "100.64.1.2 on a $kind listener")
+        assertTrue(l.remoteEligible("100.64.1.2", IfaceKind.OVERLAY))
+        assertTrue(l.remoteEligible("192.168.1.7", IfaceKind.WIFI))
+        assertTrue(!l.remoteEligible("203.0.113.7", IfaceKind.OVERLAY) && !l.remoteEligible("224.0.0.1", IfaceKind.OVERLAY))
+        l.stop()
+    }
+
+    @Test
+    fun `a failed connect leaves no open socket behind`() {
+        val p = pin()
+        val rows = Rows()
+        // a port nobody listens on: bind and close to find a free one
+        val free = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val before = openFds()
+        val d = MeshDialer(pairedRegistry(p), { listOf("127.0.0.1") }, rows)
+        repeat(40) {
+            val r = d.dial(ReasonToken.USER_ACTION, p, "127.0.0.1", free, EndpointSource.QR, DialPath.LAN)
+            assertEquals("UNREACHABLE", (r as DialResult.Refused).code)
+        }
+        val after = openFds()
+        if (before >= 0) assertTrue(after - before < 10, "40 failed dials left ${after - before} descriptors open")
+        assertEquals(40, rows.log.count { it == "outcome:unreachable" })
+    }
+
+    private fun openFds(): Int = java.io.File("/proc/self/fd").list()?.size ?: -1
 
     @Test
     fun `connect budgets are LAN 1_5 s and overlay 3 s`() {

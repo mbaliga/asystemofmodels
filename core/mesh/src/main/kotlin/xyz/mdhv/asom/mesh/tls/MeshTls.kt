@@ -41,6 +41,8 @@ class TlsMeshConnection internal constructor(
     val verifiedPin: Pin,
     val observer: HandshakeObserver,
     val facts: TlsFacts,
+    /** The SPKI of the peer's NODE certificate (second of the two certificates). Its SHA-256 is [verifiedPin] (the verifier proved that), so a host may use it as the peer's pinned key (manifest verification). */
+    val peerNodeSpki: ByteArray,
 ) : MeshConnection {
     override val peerPin: Pin? get() = if (mode == ConnMode.PAIRING) null else verifiedPin
 
@@ -172,7 +174,7 @@ object MeshTls {
             session.protocol, session.cipherSuite, alpn, chain.size, observer.trustInvocations, params.endpointIdentificationAlgorithm,
             params.serverNames.orEmpty().map { (it as? javax.net.ssl.SNIHostName)?.asciiName ?: "other" },
         )
-        return TlsMeshConnection(io, if (client) PeerRole.TLS_CLIENT else PeerRole.TLS_SERVER, mode, verdict.pin, observer, facts)
+        return TlsMeshConnection(io, if (client) PeerRole.TLS_CLIENT else PeerRole.TLS_SERVER, mode, verdict.pin, observer, facts, chain[1].publicKey.encoded)
     }
 
     private val alertText = Regex("received fatal alert: ([a-z_0-9]+)")

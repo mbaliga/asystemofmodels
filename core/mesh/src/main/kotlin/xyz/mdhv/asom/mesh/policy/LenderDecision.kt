@@ -35,7 +35,26 @@ data class LenderSituation(
     val fsm: Fsm = Fsm.SERVING,
     /** False once this session is past its 30-minute maximum age: it takes no new attempt, the requester dials a fresh session (ERRATA ERR-FX4-LD-3). */
     val sessionAcceptsNew: Boolean = true,
+    /**
+     * S3_PLAN 4.2 admission bound: the lender declines `PEER_BUSY` when its estimated start is later than `min(the offer's deadline, admitMaxWaitMs)`, so that a
+     * requester spills well before its own deadline. [LenderAdmission.NO_BOUND] (the lab behaviour, and the default) leaves the offer's deadline as the only bound.
+     */
+    val admitMaxWaitMs: Long = LenderAdmission.NO_BOUND,
 )
+
+/**
+ * `lenderAdmitMaxWaitMs` of S3_PLAN 4.2 (PROVISIONAL): 15,000 ms for an interactive offer and 120,000 ms for a batch one. An offer carries no class, so it is read
+ * from the deadline: an offer whose deadline is at most the interactive deadline (60,000 ms, S3_PLAN 4.3) is interactive, a longer one is batch.
+ */
+object LenderAdmission {
+    const val NO_BOUND = Long.MAX_VALUE
+    const val INTERACTIVE_DEADLINE_MS = 60_000L
+    const val INTERACTIVE_MAX_WAIT_MS = 15_000L
+    const val BATCH_MAX_WAIT_MS = 120_000L
+
+    fun maxWaitMs(deadlineMs: Long, interactive: Long = INTERACTIVE_MAX_WAIT_MS, batch: Long = BATCH_MAX_WAIT_MS): Long =
+        if (deadlineMs <= INTERACTIVE_DEADLINE_MS) interactive else batch
+}
 
 sealed interface LenderReply {
     /** `retain` is always `none` (row 8): the requester's app, its data class and `P` are never sent, and neither is any request for retention. */
@@ -46,14 +65,15 @@ sealed interface LenderReply {
     data class Error(val code: MeshErrorCode, val closeConnection: Boolean) : LenderReply
 }
 
-class LenderDecision(val reply: LenderReply, val row: String)
+/** [estStartMs] is set on the `PEER_BUSY` of row 6b (the lender's own estimate that made it busy); it is for the lender's own row, never on the wire (LP-1). */
+class LenderDecision(val reply: LenderReply, val row: String, val estStartMs: Long? = null)
 
 /**
  * The lender's decision table (LAB_SPEC 7.2: `trust.md` 7.3 plus rows 6a, 6b and 8), evaluated in order; the first failing row decides.
  *  1 not PAIRED -> `ERROR PEER_NOT_PAIRED` and close;  2 no `infer` scope -> `SCOPE_DENIED`;  3 duplicate `attemptId` (24 h) -> `DUPLICATE_ATTEMPT`;
  *  4 model not allowed or not loadable -> `MODEL_NOT_OFFERED`;  5 offer above the limits -> `ERROR FRAME_TOO_LARGE` (the decline enum has no code for it, ERRATA ERR-LP-6);
  *  6 availability other than `SERVING`, serving conditions, or any presence cause -> `PEER_UNAVAILABLE` (one constant `retryAfterMs`, ERRATA ERR-FX4-LD-2);
- *  6c the session is past its maximum age -> `PEER_UNAVAILABLE` (re-dial);  6a a predicted thermal hold -> `PEER_UNAVAILABLE`;  6b `estStartMs > deadlineMs` -> `PEER_BUSY`;
+ *  6c the session is past its maximum age -> `PEER_UNAVAILABLE` (re-dial);  6a a predicted thermal hold -> `PEER_UNAVAILABLE`;  6b `estStartMs > min(deadlineMs, admitMaxWaitMs)` -> `PEER_BUSY` (S3_PLAN 4.2);
  *  7 concurrency or requests per minute -> `PEER_BUSY`;  8 `retain` is always none.  Then `INFER_ACCEPT`.
  */
 object LenderDecisionTable {
@@ -78,7 +98,7 @@ object LenderDecisionTable {
         s.fsm != Fsm.SERVING || s.presenceActive || !s.servingConditionsOk -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_UNAVAILABLE, clamp(CONDITION_RETRY_MS)), "6")
         !s.sessionAcceptsNew -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_UNAVAILABLE, clamp(REDIAL_RETRY_MS)), "6c")
         s.predictedThermalHold -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_UNAVAILABLE, clamp(CONDITION_RETRY_MS)), "6a")
-        s.estStartMs > o.deadlineMs -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_BUSY, clamp(BUSY_RETRY_MS)), "6b")
+        s.estStartMs > minOf(o.deadlineMs, s.admitMaxWaitMs) -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_BUSY, clamp(BUSY_RETRY_MS)), "6b", s.estStartMs)
         s.inflight >= s.limits.maxConcurrent || s.requestsThisMinute >= s.limits.rpm -> LenderDecision(LenderReply.Decline(DeclineCode.PEER_BUSY, clamp(BUSY_RETRY_MS)), "7")
         else -> LenderDecision(LenderReply.Accept(), "8")
     }

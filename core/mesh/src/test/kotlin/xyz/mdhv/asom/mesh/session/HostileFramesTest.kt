@@ -427,6 +427,17 @@ class HostileFramesTest {
             refused(w, Refusal.PEER_BUSY)
             W08.rowChecks.incrementAndGet()
         }
+        case("peer busy: estimated start past the admission bound, well before the deadline (S3_PLAN 4.2)") { w ->
+            w.b.serving = ServingView(servingConditionsOk = true, presenceActive = false, estStartMs = 15_001)
+            val h = HostileClient(w)
+            h.establish()
+            h.send(Build.offer(attemptIdOf(17), 1, deadlineMs = 60_000))
+            assertEquals("PEER_BUSY", h.frames().single().code)
+            refused(w, Refusal.PEER_BUSY)
+            val row = w.b.rows().last { it.attemptId == attemptIdOf(17) }
+            assertEquals("estStartMs=15001", row.routeDetail, "the lender's own row carries the estimate; the wire frame does not")
+            W08.rowChecks.incrementAndGet()
+        }
         case("peer busy: concurrency (row 7)") { w ->
             val h = HostileClient(w)
             h.establish()

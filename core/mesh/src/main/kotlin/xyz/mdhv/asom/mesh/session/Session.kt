@@ -55,6 +55,9 @@ interface SessionListener {
 
     fun onClosed() {}
 
+    /** The endpoints the peer announced in its verified HELLO or HELLO_ACK, in wire form. The host judges them (destination eligibility) before it keeps any. */
+    fun onPeerEndpoints(endpoints: List<xyz.mdhv.asom.mesh.wire.Endpoint>) {}
+
     companion object {
         val NONE: SessionListener = object : SessionListener {}
     }
@@ -135,7 +138,7 @@ class Session private constructor(
     fun start() = guarded(Unit) {
         check(role == PeerRole.TLS_CLIENT && phase == Phase.NEW) { "only a new dialed session starts" }
         val c = node.cfg
-        val hello = Hello(c.endpoints, c.features, c.keyTier, c.versions.minV, c.versions.maxV, c.name, c.pin.nodeId, c.platform, rows.sessionId, c.sw, node.ledger.now(), c.versions.maxV)
+        val hello = Hello(c.currentEndpoints(), c.features, c.keyTier, c.versions.minV, c.versions.maxV, c.name, c.pin.nodeId, c.platform, rows.sessionId, c.sw, node.ledger.now(), c.versions.maxV)
         sendControl(hello, 0)
         phase = Phase.HELLO_SENT
     }
@@ -431,9 +434,10 @@ class Session private constructor(
                 if (abs(h.ts - node.ledger.now()) > c.clockSkewMs) return fail(Refusal.CLOCK_SKEW)
                 if (node.registry.sessionDecision(peer) !is SessionDecision.Keep) return fail(Refusal.PEER_NOT_PAIRED)
                 val granted = node.registry.granted(peer).mapNotNull { g -> Scope.entries.firstOrNull { it.wire == g.wire } }.toSet()
-                val ack = Handshake.ack(d, c.pin.nodeId, c.endpoints, granted, c.limits, stIfGranted(), node.ledger.now())
+                val ack = Handshake.ack(d, c.pin.nodeId, c.currentEndpoints(), granted, c.limits, stIfGranted(), node.ledger.now())
                 sendControl(ack, 0)
                 established()
+                hostCall(Unit) { listener.onPeerEndpoints(h.endpoints) }
                 listener.onEstablished()
             }
         }
@@ -450,6 +454,7 @@ class Session private constructor(
                 granted = d.granted
                 limits = d.limits
                 established()
+                hostCall(Unit) { listener.onPeerEndpoints(ack.endpoints) }
                 listener.onEstablished()
             }
         }

@@ -148,15 +148,20 @@ class NetworkConfirmations(initial: List<NetworkConfirmation> = emptyList()) {
     @Synchronized fun eligible(now: List<Iface>): Eligible {
         val st = states(now)
         val addrs = ArrayList<String>()
+        val kinds = LinkedHashMap<String, IfaceKind>()
         for (c in items.values) {
             if (st[c.ifaceId] != ConfirmationState.MATCH) continue
             val cur = now.first { it.id == c.ifaceId }
-            for (a in cur.addresses) if (DestinationEligibility.bindable(a, cur.kind)) addrs += a
+            for (a in cur.addresses) if (DestinationEligibility.bindable(a, cur.kind)) {
+                addrs += a
+                kinds.putIfAbsent(a, cur.kind)
+            }
         }
-        return Eligible(addrs.distinct(), mustClose = st.values.any { it != ConfirmationState.MATCH })
+        return Eligible(addrs.distinct(), mustClose = st.values.any { it != ConfirmationState.MATCH }, kindOf = kinds)
     }
 
-    data class Eligible(val addresses: List<String>, val mustClose: Boolean)
+    /** [kindOf] says which kind of interface each eligible address belongs to: the listener needs it to allow 100.64.0.0/10 on an OVERLAY interface only. */
+    data class Eligible(val addresses: List<String>, val mustClose: Boolean, val kindOf: Map<String, IfaceKind> = emptyMap())
 
     private companion object {
         val CONFIRMABLE = setOf(IfaceKind.WIFI, IfaceKind.ETHERNET, IfaceKind.OVERLAY)

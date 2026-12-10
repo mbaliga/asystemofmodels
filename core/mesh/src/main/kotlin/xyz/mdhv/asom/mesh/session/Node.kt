@@ -153,7 +153,7 @@ class MeshNode(
      * closes the new connection before any byte crosses it.
      */
     fun dial(peer: Pin, destAddr: String, addrSource: String, dialer: Dialer): DialReport {
-        require(addrSource in ADDR_SOURCES) { "addrSource is qr, hello or user" }
+        require(addrSource in ADDR_SOURCES) { "addrSource is qr, hello, user or lastKnown" }
         val sessionId = ids.b64(16)
         claimSessionId(sessionId)
         val tag = peer.nodeTag
@@ -195,7 +195,7 @@ class MeshNode(
     }
 
     companion object {
-        val ADDR_SOURCES = setOf("qr", "hello", "user")
+        val ADDR_SOURCES = setOf("qr", "hello", "user", "lastKnown")
         val DIAL_CODES = setOf("connected", "refused", "timeout", "pin-mismatch", "not-tls", "local-network-denied", "firewall-blocked")
     }
 }
