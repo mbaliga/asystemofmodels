@@ -33,7 +33,8 @@ class TestLenderMainTest {
     }
 
     private fun start(vararg args: String, flag: Boolean = true): Proc {
-        val java = Files.list(java.nio.file.Paths.get(System.getProperty("java.home"), "bin")).use { it.filter { f -> f.fileName.toString().startsWith("java") && !f.fileName.toString().contains("c") }.findFirst().get() }
+        // The JVM running this test, by name: "the first java* file without a c" also matches javap and depends on directory order (CI 2026-12-10).
+        val java = java.nio.file.Paths.get(System.getProperty("java.home"), "bin", if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java")
         val cmd = ArrayList<String>().apply {
             add(java.toString()); if (flag) add("-Dasom.mesh.testLoopback=true"); add("-cp"); add(System.getProperty("java.class.path"))
             add("xyz.mdhv.asom.mesh.testkit.TestLenderMain"); addAll(args)
