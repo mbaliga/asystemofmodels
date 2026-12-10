@@ -61,6 +61,8 @@ class WinNikStore(
 
     /** Opens the existing key: T2, then T1, then T0 (the order a key could have been created in). Null when none exists. */
     fun existing(): NikKey? {
+        // The file tier is injected by test code only (CI hosted VMs have no TPM): it never consults CNG, so a provider that cannot be opened cannot block it.
+        if (tierRequest == KeyTierRequest.FILE) return FileNik.open(paths.identityDir, backends.dpapi)
         NcryptNik.open(backends.cng, NikTier.T2_TPM, keyName, scope)?.let { return it }
         NcryptNik.open(backends.cng, NikTier.T1_OS_KEYSTORE, keyName, scope)?.let { return it }
         return FileNik.open(paths.identityDir, backends.dpapi)

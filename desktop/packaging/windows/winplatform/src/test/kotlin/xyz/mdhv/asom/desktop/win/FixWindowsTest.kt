@@ -157,6 +157,18 @@ class FixWindowsTest {
     }
 
     @Test
+    fun `HWM-1 the injected file tier never consults CNG, so a provider that cannot be opened (a hosted VM without a TPM) does not block it`() {
+        val native = FakeNative().also { it.cng.providerUnavailable = setOf(CngProvider.PLATFORM, CngProvider.SOFTWARE) }
+        val p = WinPlatform(fakeEnv(), native.bundle(), WinOptions(keyTier = KeyTierRequest.FILE))
+        val store = p.nikStore(p.paths(HostMode.USER)) as WinNikStore
+        assertEquals(null, store.existing(), "no key yet, and no exception from the unavailable provider")
+        assertEquals(0, native.cng.keys.size, "nothing was looked up or created in CNG")
+        // contrast: the same unavailable provider blocks the AUTO store
+        val auto = WinPlatform(fakeEnv(), native.bundle(), WinOptions()).let { it.nikStore(it.paths(HostMode.USER)) as WinNikStore }
+        assertFailsWith<Exception> { auto.existing() }
+    }
+
+    @Test
     fun `HWM-1 control a machine whose Platform Crypto Provider is absent still gets a T1 key`() {
         val native = FakeNative().also { it.cng.providerMissing = setOf(CngProvider.PLATFORM) }
         val (_, store) = store(native)
