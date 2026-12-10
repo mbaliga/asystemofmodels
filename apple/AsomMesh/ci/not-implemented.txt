@@ -1,0 +1,98 @@
+# Vectors the JVM lane prints and the Swift mesh lane does not (BLOCKED for this lane, with the reason). One `<id> <reason>` per line.
+# Generated from `asom-mesh-lines lines W04,W05,W06,L02` (stderr); a stale or mistyped entry fails apple/ci/lane_diff.py.
+L02-009 INBOUND_REFUSED is the listener's counter; this lane never listens
+L02-016 a failure injected on the lender (node B) changes what B sends to A: the lender sim is not ported
+L02-017 a failure injected on the lender (node B) changes what B sends to A: the lender sim is not ported
+L02-018 request-level terminal rows belong to the router (s3-apple-app), not to the mesh lane
+W04-015 the loopback-permitting policy exists only behind @testable import (test target)
+W04-500 D machine: this lane never displays a QR and never opens a pairing window
+W04-501 D machine: this lane never displays a QR and never opens a pairing window
+W04-502 D machine: this lane never displays a QR and never opens a pairing window
+W04-503 D machine: this lane never displays a QR and never opens a pairing window
+W04-504 D machine: this lane never displays a QR and never opens a pairing window
+W04-505 D machine: this lane never displays a QR and never opens a pairing window
+W04-506 D machine: this lane never displays a QR and never opens a pairing window
+W04-507 D machine: this lane never displays a QR and never opens a pairing window
+W04-508 D machine: this lane never displays a QR and never opens a pairing window
+W04-509 D machine: this lane never displays a QR and never opens a pairing window
+W04-510 D machine: this lane never displays a QR and never opens a pairing window
+W04-511 D machine: this lane never displays a QR and never opens a pairing window
+W04-512 D machine: this lane never displays a QR and never opens a pairing window
+W04-513 D machine: this lane never displays a QR and never opens a pairing window
+W04-514 D machine: this lane never displays a QR and never opens a pairing window
+W04-515 D machine: this lane never displays a QR and never opens a pairing window
+W04-516 D machine: this lane never displays a QR and never opens a pairing window
+W04-517 D machine: this lane never displays a QR and never opens a pairing window
+W04-518 D machine: this lane never displays a QR and never opens a pairing window
+W04-519 D machine: this lane never displays a QR and never opens a pairing window
+W04-520 D machine: this lane never displays a QR and never opens a pairing window
+W04-521 D machine: this lane never displays a QR and never opens a pairing window
+W04-522 D machine: this lane never displays a QR and never opens a pairing window
+W04-523 D machine: this lane never displays a QR and never opens a pairing window
+W04-524 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-525 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-526 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-527 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-528 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-529 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-530 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-531 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-532 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-533 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-534 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-535 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-536 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-537 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-538 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-539 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-540 profile r0 (the machines as first built, SAS-grindable): never selected by a host, not ported
+W04-700 D machine: this lane never displays a QR and never opens a pairing window
+W04-701 D machine: this lane never displays a QR and never opens a pairing window
+W04-702 D machine: this lane never displays a QR and never opens a pairing window
+W04-703 D machine: this lane never displays a QR and never opens a pairing window
+W04-704 D machine: this lane never displays a QR and never opens a pairing window
+W04-705 D machine: this lane never displays a QR and never opens a pairing window
+W04-706 D machine: this lane never displays a QR and never opens a pairing window
+W04-707 D machine: this lane never displays a QR and never opens a pairing window
+W04-708 D machine: this lane never displays a QR and never opens a pairing window
+W04-709 D machine: this lane never displays a QR and never opens a pairing window
+W04-710 D machine: this lane never displays a QR and never opens a pairing window
+W04-711 D machine: this lane never displays a QR and never opens a pairing window
+W04-712 D machine: this lane never displays a QR and never opens a pairing window
+W04-713 D machine: this lane never displays a QR and never opens a pairing window
+W04-714 D machine: this lane never displays a QR and never opens a pairing window
+W04-715 D machine: this lane never displays a QR and never opens a pairing window
+W04-716 D machine: this lane never displays a QR and never opens a pairing window
+W04-717 D machine: this lane never displays a QR and never opens a pairing window
+W04-718 D machine: this lane never displays a QR and never opens a pairing window
+W04-719 D machine: this lane never displays a QR and never opens a pairing window
+W04-720 D machine: this lane never displays a QR and never opens a pairing window
+W04-721 D machine: this lane never displays a QR and never opens a pairing window
+W04-722 D machine: this lane never displays a QR and never opens a pairing window
+W04-723 D machine: this lane never displays a QR and never opens a pairing window
+W04-724 D machine: this lane never displays a QR and never opens a pairing window
+W04-725 D machine: this lane never displays a QR and never opens a pairing window
+W04-726 D machine: this lane never displays a QR and never opens a pairing window
+W04-727 D machine: this lane never displays a QR and never opens a pairing window
+W04-728 D machine: this lane never displays a QR and never opens a pairing window
+W04-729 D machine: this lane never displays a QR and never opens a pairing window
+W04-730 D machine: this lane never displays a QR and never opens a pairing window
+W04-731 D machine: this lane never displays a QR and never opens a pairing window
+W04-732 D machine: this lane never displays a QR and never opens a pairing window
+W04-733 D machine: this lane never displays a QR and never opens a pairing window
+W04-734 D machine: this lane never displays a QR and never opens a pairing window
+W04-735 D machine: this lane never displays a QR and never opens a pairing window
+W04-736 D machine: this lane never displays a QR and never opens a pairing window
+W04-737 D machine: this lane never displays a QR and never opens a pairing window
+W04-738 D machine: this lane never displays a QR and never opens a pairing window
+W04-739 D machine: this lane never displays a QR and never opens a pairing window
+W04-740 D machine: this lane never displays a QR and never opens a pairing window
+W04-741 D machine: this lane never displays a QR and never opens a pairing window
+W04-742 D machine: this lane never displays a QR and never opens a pairing window
+W04-743 D machine: this lane never displays a QR and never opens a pairing window
+W06-661 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W06-662 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W06-663 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W06-664 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W06-665 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W06-666 server-role decision (Handshake.onHello): this lane is requester-only and never listens
