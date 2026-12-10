@@ -66,15 +66,27 @@ class Bridge:
         flags = ["--bind-ip", a.bind_ip, "--iface", "en0", "--host", a.host] + ([] if native else ["--lender"])
         jvm = [f"-Dasom.engine.lib.dir={a.native_lib_dir}"] if native else []
         if native:
-            dst = os.path.join(home, "data", "asom", "models")
+            # the node's models root is <dataDir>/models, and dataDir depends on the host: --host mac (MacMode.DEV, no Team ID) is
+            # $HOME/Library/Application Support/xyz.mdhv.asom-dev (MacPaths.layout DEV_DIR); auto/Linux is the XDG layout.
+            if a.host == "mac":
+                dst = os.path.join(home, "Library", "Application Support", "xyz.mdhv.asom-dev", "models")
+            else:
+                dst = os.path.join(home, "data", "asom", "models")
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             import shutil
             shutil.copytree(a.native_models, dst, dirs_exist_ok=True)
+            if not any("stories15m" in f for f in os.listdir(dst)):
+                raise m.Fail(f"{x}: no stories15m file under {dst} (native models: {sorted(os.listdir(dst))})")
         n = m.Node(a, NAMES[x], home, flags, jvm)
         n.start()
         n.yes("mesh enable", r"Enable the mesh")
         n.yes("lan confirm en0", r"Confirm en0")
         self.nodes[x] = n
+        if native:
+            # a lender that came up without its engine would fail every borrow later, at the app; fail here instead
+            st = n.ok("mesh status")
+            if not re.search(r'"?engine"?\s*[:=]\s*true', st):
+                raise m.Fail(f"{x}: the lender has no local engine (stories15m not loaded): {st[-300:]}")
         self.log(f"lender {x} up on {a.bind_ip}")
 
     def want_uri(self, x, n_):

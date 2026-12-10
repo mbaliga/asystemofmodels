@@ -139,6 +139,21 @@ final class LedgerAndPolicyTests: XCTestCase {
         XCTAssertEqual(DestinationEligibility.check(addr: "127.0.0.1", port: 1, source: .qr, policy: .meshPlusLoopbackForTests()), .eligible)
     }
 
+    func testALoopbackPathIsLanOnlyForAnEligibleAddressOfThisHostsOwnInterface() {
+        let own: Set<String> = ["192.168.64.1", "fe80::1c2d:3e4f:5a6b:7c8d", "127.0.0.1", "::1", "100.101.7.9", "8.8.8.8"]
+        // the runner's own en0 address, dialled by a simulator on the same host
+        XCTAssertTrue(SameHostRouting.loopbackPathIsLan(addr: "192.168.64.1", port: 11436, policy: .mesh, ownInterfaceAddresses: own))
+        XCTAssertTrue(SameHostRouting.loopbackPathIsLan(addr: "fe80::1c2d:3e4f:5a6b:7c8d", port: 11436, policy: .mesh, ownInterfaceAddresses: own))
+        // an eligible address that is NOT on this host stays a refusal
+        XCTAssertFalse(SameHostRouting.loopbackPathIsLan(addr: "192.168.64.2", port: 11436, policy: .mesh, ownInterfaceAddresses: own))
+        // loopback, public and the overlay range stay refused even if a caller put them in the set
+        for a in ["127.0.0.1", "::1", "8.8.8.8", "100.101.7.9", "0.0.0.0"] {
+            XCTAssertFalse(SameHostRouting.loopbackPathIsLan(addr: a, port: 11436, policy: .mesh, ownInterfaceAddresses: own), a)
+        }
+        XCTAssertFalse(SameHostRouting.loopbackPathIsLan(addr: "192.168.64.1", port: 11436, policy: .mesh, ownInterfaceAddresses: []))
+        XCTAssertFalse(SameHostRouting.loopbackPathIsLan(addr: "192.168.64.1", port: 0, policy: .mesh, ownInterfaceAddresses: own))
+    }
+
     func testOverlayRangeNeedsTheSelectedOverlayInterface() {
         XCTAssertEqual(DestinationEligibility.check(addr: "100.101.7.9", port: 11436, source: .qr), .refused("OVERLAY_NOT_SELECTED"))
         XCTAssertEqual(DestinationEligibility.check(addr: "100.101.7.9", port: 11436, source: .qr, overlaySelected: true), .eligible)

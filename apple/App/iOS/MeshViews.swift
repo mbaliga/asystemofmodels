@@ -45,9 +45,12 @@ struct MeshDevicesView: View {
         )
     }
 
+    /// iOS only: the shared AppScreen.devices.marker stays the S2 text, which the watch still shows.
+    static let marker = "Use my devices lets this device borrow your other devices"
+
     var body: some View {
         ScreenScaffold(title: AppScreen.devices.title) {
-            BodyText(AppScreen.devices.marker)
+            BodyText(MeshDevicesView.marker)
             Toggle(isOn: switchBinding) {
                 Text("Use my devices")
                     .font(HyleSeam.font(.title))

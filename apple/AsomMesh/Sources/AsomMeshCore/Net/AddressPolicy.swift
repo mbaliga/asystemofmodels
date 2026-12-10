@@ -179,3 +179,17 @@ public enum DestinationEligibility {
         return Endpoints.eligible(e, policy: policy) ? .eligible : .refused("NOT_PRIVATE")
     }
 }
+
+/// A connection to an address that belongs to THIS host (for example the runner's own en0 address, dialled by a simulator app that shares the host's network)
+/// is routed by the OS over lo0, so Network.framework reports `.loopback` for it although the address is an ordinary private one. This decides, purely, whether
+/// such a loopback path may be read as a LAN path. Fail-closed: the destination must pass `DestinationEligibility` under `policy` with no overlay selected
+/// (so 127/8, ::1, wildcard, public and 100.64/10 are all refused here, whatever `ownInterfaceAddresses` holds), and must be one of the addresses the caller
+/// found on this host's own non-loopback interfaces.
+public enum SameHostRouting {
+    public static func loopbackPathIsLan(addr: String, port: Int, policy: AddressPolicy, ownInterfaceAddresses: Set<String>) -> Bool {
+        guard DestinationEligibility.check(addr: addr, port: port, source: .user, overlaySelected: false, policy: policy) == .eligible else { return false }
+        let text = addr.lowercased()
+        let canonical = text.contains(":") ? (Endpoints.parse("[\(text)]:\(port)")?.addr ?? text) : text
+        return ownInterfaceAddresses.contains(canonical)
+    }
+}

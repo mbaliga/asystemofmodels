@@ -36,7 +36,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
         case .status: return "Local engine"
         case .models: return "One-click models"
         case .tryIt: return "Try a local model"
-        case .devices: return "Use my devices lets this device borrow your other devices"
+        case .devices: return "Pairing and the mesh arrive in step 3"
         case .bench: return "The benchmark arrives in step 4"
         case .ledger: return "Ledger of network events"
         case .about: return "Hyle commit f2d9d47"

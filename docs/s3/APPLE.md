@@ -72,7 +72,7 @@ open square, paused = triangle, revoked = crossed square), and the provenance ba
 4. `apple/App/project.yml` still has the S1 watch-only note; its mention of the companion relation was reworded to say the relation is deferred (the guard bans the word it used).
 5. `apple-app.yml` and `apple-models.yml` (unedited) now build a project that links `AsomMesh`, whose `AsomMeshTransport` and `AsomMeshIdentity` have so far only been compiled for macOS (`apple-mesh.yml` has no iOS build).
    Their first run with this change is part of this package's acceptance. `apple-app.yml` does not copy `Package.resolved`, so there `swift-crypto` resolves anywhere in its `3.15.1 ..< 5.0.0` range; this workflow copies the pinned file.
-6. The S2 `ScreenTourUITests` row for Devices asserted the S1 placeholder text; it now asserts the new line (`Use my devices lets this device borrow your other devices`). The badge-legend assertions on Devices are unchanged and still hold with the switch off.
+6. The S2 `ScreenTourUITests` row for Devices asserted the S1 placeholder text; it now asserts the new line (`Use my devices lets this device borrow your other devices`), which `MeshDevicesView` (iOS only) shows itself; the shared `AppScreen.devices.marker` keeps its S2 text, so the watch's Devices screen is unchanged and makes no claim of borrowing. The badge-legend assertions on Devices are unchanged and still hold with the switch off.
 
 ## Verification
 
@@ -130,3 +130,8 @@ Also not run: the Linux jobs of `apple-mesh-app.yml` as a workflow (their comman
 2. Pairing (including a mismatch), borrow, failover and revoke with joins: written and, for the host side, exercised on Linux against two real nodes; the app side is **unverified**.
 3. Unsigned device build: written (`device-build` job), **not run**.
 4. S1/S2 Apple workflows green unedited, including the `apple-models` guard: the guard commands pass here; the Xcode builds of `apple-app.yml` with `AsomMesh` linked are **not run** (Errata 5).
+
+## Same-host routing (e2e) and the lender's models path
+
+- The simulator app dials the runner's own en0 address. macOS routes that over lo0, so Network.framework reports `.loopback`. `NetworkPeerDialer` reads such a path as LAN only when `SameHostRouting.loopbackPathIsLan` holds: the destination passes `DestinationEligibility` (overlay not selected) and is an address of one of this host's own up, non-loopback interfaces (`getifaddrs`). 127/8, `::1`, public, wildcard and 100.64/10 stay refused; the pure rule is unit-tested in `LedgerAndPolicyTests`. UNVERIFIED until a hosted macOS run; the owner may reject this relaxation, in which case the e2e is `BLOCKED(same-host routing)`.
+- With `--host mac` the bridge copies stories15m to `$HOME/Library/Application Support/xyz.mdhv.asom-dev/models` (MacMode.DEV), the XDG path otherwise, and fails before `ready.json` if the file is missing or `mesh status` does not report `engine` true.

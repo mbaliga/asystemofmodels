@@ -159,11 +159,39 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             // A connection to 127.0.0.1 runs over lo0, which Network.framework reports as `.loopback`. That is a LAN path only for a policy that allows loopback, and the
             // only such policy is the @testable test factory (the destination was already refused above for any other policy), so production is unchanged.
             if path == nil && policy.allowsLoopback && p.usesInterfaceType(.loopback) { path = .lan }
+            // A same-host private address (the runner's own en0 address, dialled by a simulator app) is routed over lo0 too. It is a LAN path only when the
+            // destination passed DestinationEligibility and is assigned to one of this host's own non-loopback interfaces; 127/8 and ::1 stay refused.
+            if path == nil && p.usesInterfaceType(.loopback)
+                && SameHostRouting.loopbackPathIsLan(addr: endpoint.addr, port: endpoint.port, policy: policy, ownInterfaceAddresses: NetworkPeerDialer.ownInterfaceAddresses()) { path = .lan }
             if p.usesInterfaceType(.cellular) { path = nil }
         }
         guard let peerPath = path else { conn.cancel(); throw DialFailure("local-network-denied") }
         NetworkPeerDialer.receiveLoop(conn, onReceive, onClose)
         return DialedConnection(connection: peer, presentedPin: pin, peerPath: peerPath)
+    }
+
+    /// The addresses assigned to this host's own interfaces that are up and not loopback (getifaddrs), in the canonical text the endpoint parser produces.
+    static func ownInterfaceAddresses() -> Set<String> {
+        var out = Set<String>()
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return out }
+        defer { freeifaddrs(head) }
+        var cur: UnsafeMutablePointer<ifaddrs>? = first
+        while let p = cur {
+            defer { cur = p.pointee.ifa_next }
+            let flags = Int32(p.pointee.ifa_flags)
+            guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0, let sa = p.pointee.ifa_addr else { continue }
+            let family = Int32(sa.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            var buf = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let len = socklen_t(family == AF_INET ? MemoryLayout<sockaddr_in>.size : MemoryLayout<sockaddr_in6>.size)
+            guard getnameinfo(sa, len, &buf, socklen_t(buf.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            var text = String(cString: buf).lowercased()
+            if let pct = text.firstIndex(of: "%") { text = String(text[text.startIndex..<pct]) }
+            if family == AF_INET6 { if let e = Endpoints.parse("[\(text)]:1") { text = e.addr } else { continue } }
+            out.insert(text)
+        }
+        return out
     }
 
     private final class OutcomeBox: @unchecked Sendable {
