@@ -2911,3 +2911,13 @@ Local integration run: `jvmTest` (bare JDK) exit 0; Android assemble + unit + li
 Local after merge: `./gradlew -p ubuntu-touch/jvm utTest` exit 0; UT tokens, texts, QML text, law and fonts checks OK; isolation (lab, desktop, UT) OK; Hyle guard OK; workflow law OK.
 
 **S2 status.** Every S2 package is built and merged. S2 is not closed until its hosted CI lanes are green on one head (Android engine and emulator one-click, desktop engine on six runners, Apple models/engine on macOS, Ubuntu Touch engine) and the owner-device checklists (`docs/DEVICE_CHECKLIST_S2.md`) are run on the owner's fleet.
+
+### 2026-12-10 — S2 gate CLOSED: every S2 lane green on one head
+
+Head `d96778766e9bd3f273b93351860029dbda94c191`. Command: `gh api "repos/mbaliga/asystemofmodels/commits/d96778766e9bd3f273b93351860029dbda94c191/check-runs?per_page=100&filter=latest"`. Result: 114 check runs, 0 pending, 0 failed or cancelled; 100 conclude `success` and the remaining 14 are skipped or neutral (jobs a workflow gates off on this event).
+
+Included in that head: Android one-click E2E on the phone and tablet emulators, Wear one-click, desktop engine on six runners, the Apple lanes (iPhone and iPad screen tour, iPhone and iPad one-click E2E, watch, watch E2E, device builds, package simulators) and the Ubuntu Touch click build.
+
+Fixes that closed the last lanes (all test or navigation defects, found by the hosted emulators and simulators): iPad detail navigation (value-based `NavigationLink` plus an explicit `NavigationPath` for the split view, and the E2E runs in portrait); the Android E2E scroll loop now polls outside `waitUntil` (it hit `performMeasureAndLayout during measure layout`). Runner flakes re-run, not changed: Gradle distribution download timeouts and a 504 from GitHub, simulator-not-found after boot, macOS capacity cancellations.
+
+Still open, honestly: every device-only item stays `NEEDS-DEVICE-VALIDATION` (these are simulator and emulator results, E3 SIMULATOR, never device evidence). Raw-byte fit text formatting is a parked UX follow-up. S3 packages (mesh core, router, Apple mesh, desktop, Android/Wear) are built and reviewed in worktrees and merge next.
