@@ -1,0 +1,307 @@
+name: android-mesh
+
+# S3 s3-android-wear: the phone and the watch as mesh members (Keystore NIK and leaf, platform TLS, Room registry and fail-closed ledger, Devices and Lend screens, the
+# Wear requester). Evidence levels: E0 JVM, E2 Robolectric, E3 EMULATOR EVIDENCE (CI only). Camera, real Wi-Fi, StrongBox, screen-off lending and battery are
+# NEEDS-DEVICE-VALIDATION: nothing here closes a device row. The APKs are UNSIGNED and not for release (AD-12).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "wear/**"
+      - "mesh-android/**"
+      - "ledger/**"
+      - "storage/**"
+      - "core/**"
+      - "server/**"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/android-mesh.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "wear/**"
+      - "mesh-android/**"
+      - "ledger/**"
+      - "storage/**"
+      - "core/**"
+      - "server/**"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/android-mesh.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: "27.3.13750724" # r27d, the version engine/android pins
+  NATIVE: "-Pasom.engine.native=true"
+
+jobs:
+  build-unit:
+    name: build-unit (E0/E2, native and noop APKs, policy, lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Install the pinned NDK and CMake (the native variant)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+
+      - name: Build the noop APKs (S1 engine behaviour) and keep them
+        run: |
+          ./gradlew --no-daemon --console=plain :app:assembleDebug :wear:assembleDebug :app:assembleRelease :wear:assembleRelease
+          mkdir -p apks
+          cp app/build/outputs/apk/debug/app-debug.apk apks/asom-app-noop-debug-UNSIGNED-not-for-release.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk apks/asom-wear-noop-debug-UNSIGNED-not-for-release.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk apks/asom-app-noop-release-UNSIGNED-not-for-release.apk
+          cp wear/build/outputs/apk/release/wear-release-unsigned.apk apks/asom-wear-noop-release-UNSIGNED-not-for-release.apk
+
+      - name: Build the native APKs, run the unit, Robolectric and migration tests, lint
+        run: |
+          ./gradlew --no-daemon --console=plain $NATIVE :app:assembleDebug :wear:assembleDebug :app:assembleRelease :wear:assembleRelease \
+            :ledger:testDebugUnitTest :mesh-android:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest \
+            :ledger:lintDebug :mesh-android:lintDebug :app:lintDebug :wear:lintDebug \
+            :mesh-android:assembleDebugAndroidTest :app:assembleDebugAndroidTest :wear:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk apks/asom-app-native-debug-UNSIGNED-not-for-release.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk apks/asom-wear-native-debug-UNSIGNED-not-for-release.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk apks/asom-app-native-release-UNSIGNED-not-for-release.apk
+          cp wear/build/outputs/apk/release/wear-release-unsigned.apk apks/asom-wear-native-release-UNSIGNED-not-for-release.apk
+          ls -l apks
+
+      - name: APK policy self-test (a mutant for every rule must be rejected)
+        run: bash app/ci/apk_policy.sh --selftest
+
+      - name: APK policy (CAMERA only; no GMS or ML Kit; no testkit, sentinel or FrameTap in ANY delivered APK, native and noop, app and wear)
+        run: ASOM_GRADLE_ARGS="$NATIVE" ASOM_APKS="$(ls apks/*.apk | tr '\n' ' ')" bash app/ci/apk_policy.sh
+
+      - name: Pure-JVM mode still works (no Android SDK visible), and the test kit is packaged
+        run: |
+          env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --no-daemon jvmTest
+          env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --no-daemon :core:mesh:testkitDist
+          ls -l core/mesh/build/testkit-dist/
+
+      - name: Record evidence
+        if: success()
+        run: |
+          : > evidence.jsonl
+          for platform in android-phone wear-os; do
+            for level in E0 E2; do
+              printf '{"schema":"asom.evidence/1","platform":"%s","step":"S3","level":"%s","sha":"%s","workflow":"android-mesh","job":"build-unit","runner":"%s","arch":"%s","artifact":"android-mesh-apks-UNSIGNED-not-for-release"}\n' \
+                "$platform" "$level" "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" >> evidence.jsonl
+            done
+          done
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: evidence-android-mesh-build-unit
+          path: evidence.jsonl
+          retention-days: 7
+      # only APKs that passed the policy step above reach this one (a failed policy skips it)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: android-mesh-apks-UNSIGNED-not-for-release
+          path: apks/*.apk
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: mesh-testkit-UNSIGNED-not-for-release
+          path: core/mesh/build/testkit-dist/mesh-testkit-UNSIGNED-not-for-release.zip
+          retention-days: 7
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-mesh-build-unit-reports
+          path: |
+            ledger/build/test-results/
+            mesh-android/build/test-results/
+            app/build/test-results/
+            wear/build/test-results/
+            mesh-android/build/reports/
+            app/build/reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+  emulator-phone:
+    name: emulator-phone (pixel_7, E3 or BLOCKED)
+    needs: build-unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install the pinned NDK and CMake, and tcpdump
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+          sudo apt-get update -y && sudo apt-get install -y tcpdump
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mesh-testkit-UNSIGNED-not-for-release
+          path: kit-zip
+      - name: Unpack the host test kit (host JVM only; loopback is allowed there and labelled)
+        run: |
+          mkdir -p "$RUNNER_TEMP/kit" && unzip -q kit-zip/mesh-testkit-UNSIGNED-not-for-release.zip -d "$RUNNER_TEMP/kit"
+          ls "$RUNNER_TEMP/kit" "$RUNNER_TEMP/kit/bin"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The host reaches the emulator ONLY through `adb emu redir` (never `adb forward`); the emulator reaches the host lender at 10.0.2.2. The driver records the guest
+      # address and says BLOCKED(emulator networking) with evidence if the redirect cannot reach the confirmed interface.
+      - name: EMULATOR EVIDENCE - phone mesh cases (API 34, AOSP default image, x86_64, pixel_7)
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        env:
+          KIT: ${{ runner.temp }}/kit
+          OUT: ${{ github.workspace }}/e3-out
+          PCAP: ${{ runner.temp }}/e3.pcap
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -tcpdump ${{ runner.temp }}/e3.pcap
+          script: bash mesh-android/ci/emu_phone_job.sh
+
+      - name: Record evidence
+        if: success()
+        run: |
+          grep -E 'FAIL' e3-out/summary.txt e3-out/summary-pre.txt && exit 1 || true
+          printf '{"schema":"asom.evidence/1","platform":"android-phone","step":"S3","level":"E3","sha":"%s","workflow":"android-mesh","job":"emulator-phone","runner":"%s","arch":"%s","artifact":"android-mesh-emulator-phone-UNSIGNED-not-for-release","note":"see summary.txt for PASS and BLOCKED per case"}\n' \
+            "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" > evidence.jsonl
+          cat evidence.jsonl e3-out/summary-pre.txt e3-out/summary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: evidence-android-mesh-emulator-phone
+          path: evidence.jsonl
+          retention-days: 7
+      - name: Upload the case logs, ledgers and the packet capture (EMULATOR EVIDENCE)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-mesh-emulator-phone-UNSIGNED-not-for-release
+          path: |
+            e3-out/
+            ${{ runner.temp }}/e3.pcap
+            app/build/outputs/androidTest-results/
+            mesh-android/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  emulator-wear:
+    name: emulator-wear (wearos_large_round, E3 or BLOCKED)
+    needs: build-unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Check the Wear OS system image exists (BLOCKED, not a failure, if absent)
+        id: wearimg
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null > sdk-list.txt || true
+          if grep -qF 'system-images;android-34;android-wear;x86_64' sdk-list.txt; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "BLOCKED(wear emulator): system-images;android-34;android-wear;x86_64 is not offered by sdkmanager"; echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.wearimg.outputs.present == 'true'
+        with:
+          name: mesh-testkit-UNSIGNED-not-for-release
+          path: kit-zip
+      - name: Unpack the host test kit and enable KVM
+        if: steps.wearimg.outputs.present == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/kit" && unzip -q kit-zip/mesh-testkit-UNSIGNED-not-for-release.zip -d "$RUNNER_TEMP/kit"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: EMULATOR EVIDENCE - the watch is D, the host requester joins, one borrow (API 34, Wear OS image, x86_64)
+        if: steps.wearimg.outputs.present == 'true'
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        env:
+          KIT: ${{ runner.temp }}/kit
+          OUT: ${{ github.workspace }}/e3-out
+          WEAR: "1"
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon --console=plain :wear:installDebug :wear:installDebugAndroidTest && bash mesh-android/ci/emulator_mesh.sh
+      - name: Record evidence
+        if: success() && steps.wearimg.outputs.present == 'true'
+        run: |
+          grep -E 'FAIL' e3-out/summary.txt && exit 1 || true
+          printf '{"schema":"asom.evidence/1","platform":"wear-os","step":"S3","level":"E3","sha":"%s","workflow":"android-mesh","job":"emulator-wear","runner":"%s","arch":"%s","artifact":"android-mesh-emulator-wear-UNSIGNED-not-for-release","note":"see summary.txt"}\n' \
+            "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" > evidence.jsonl
+          cat evidence.jsonl e3-out/summary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success() && steps.wearimg.outputs.present == 'true'
+        with:
+          name: evidence-android-mesh-emulator-wear
+          path: evidence.jsonl
+          retention-days: 7
+      - name: Upload the case logs (EMULATOR EVIDENCE)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-mesh-emulator-wear-UNSIGNED-not-for-release
+          path: |
+            e3-out/
+            sdk-list.txt
+            wear/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 7

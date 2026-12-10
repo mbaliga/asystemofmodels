@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
@@ -39,6 +40,7 @@ import xyz.mdhv.asom.contract.RouteRecord
 import xyz.mdhv.asom.ledger.LedgerExport
 import xyz.mdhv.asom.ledger.RouteLogEntity
 import xyz.mdhv.asom.ui.theme.AsomTokens
+import xyz.mdhv.asom.ui.theme.ProvenanceKind
 
 /**
  * The watched object (§0/§9): every route — served or failed, local or
@@ -157,19 +159,26 @@ private fun LedgerRow(row: RouteLogEntity) {
         SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(row.ts))
     }
     val cloud = row.egress == "cloud"
+    val peer = row.egress == "peer"
 
     Card {
         Column(Modifier.fillMaxWidth().padding(AsomTokens.Space.S3), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S1)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     // §1.6 shape+label redundancy for the egress state.
-                    text = (if (cloud) "${AsomTokens.StateGlyph.CLOUD} cloud" else "${AsomTokens.StateGlyph.LOCAL} ${row.egress}"),
-                    color = if (cloud) AsomTokens.Violet else AsomTokens.Cyan,
+                    // S3: a peer row is a diamond and the word "peer" (violet), never colour alone; a cloud row stays the triangle.
+                    text = (if (peer) "${ProvenanceKind.PEER.glyph} ${ProvenanceKind.PEER.label}" else if (cloud) "${AsomTokens.StateGlyph.CLOUD} cloud" else "${AsomTokens.StateGlyph.LOCAL} ${row.egress}"),
+                    color = if (cloud || peer) AsomTokens.Violet else AsomTokens.Cyan,
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Text(time, color = AsomTokens.OnSurfaceDim, style = MaterialTheme.typography.labelSmall)
             }
             Text("${row.callerPkg} → ${row.requestedModel}")
+            // S3 mesh rows: what the row is (kind, phase, code) and where it went, as stored (the export carries the same keys).
+            if (row.meshKind != null || row.phase != null || row.failover != null) {
+                val bits = listOfNotNull(row.meshKind, row.phase?.lowercase(), row.meshCode, row.destAddr, row.peerNode?.let { "peer $it" }, row.failover?.let { "failover $it" })
+                Text(bits.joinToString(" · "), Modifier.testTag("ledger_mesh_${row.id}"), style = MaterialTheme.typography.bodySmall)
+            }
             val served = row.servedProvider?.let { "${it}/${row.servedModel}" } ?: "—"
             Text("served by $served · HTTP ${row.status} · ${row.latencyMs}ms", style = MaterialTheme.typography.bodySmall)
             val cost = row.costEst?.let { "${RouteRecord.formatUsd(it)} USD (${row.costBasis})" } ?: "cost n/a"

@@ -113,10 +113,10 @@ class WearRobolectricTest {
     }
 
     @Test
-    fun devicesShowsPlaceholderAndAllThreeBadges() {
+    fun devicesWithoutAMeshSaysSoAndShowsAllThreeBadges() {
         rule.setContent { TestRoot() }
         open(WearDest.Devices)
-        rule.onNodeWithText("Pairing arrives in step 3").assertExists()
+        rule.onNodeWithTag("devices_no_mesh").assertExists()
         for (kind in listOf("local", "peer", "cloud")) {
             rule.onNodeWithTag("provenance_badge_$kind").assertExists()
         }
@@ -136,5 +136,26 @@ class WearRobolectricTest {
         for (face in WearFonts.Face.values()) {
             rule.onNodeWithTag("specimen_${face.label.lowercase()}").assertExists()
         }
+    }
+
+    @Test
+    fun devicesWithTheMeshOffShowsAmendment3AndOnlyTheSwitch_keylessRequester() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val mesh = xyz.mdhv.asom.wear.mesh.WearMesh(
+            ctx, ctx.getSharedPreferences("t", android.content.Context.MODE_PRIVATE), { throw UnsupportedOperationException("no ledger before the first enable") },
+            { NoopEngine }, { xyz.mdhv.asom.catalogue.StarterCatalogue.load() },
+        )
+        rule.setContent { TestRoot(FakeWearHost(NoopEngine, mesh)) }
+        open(WearDest.Devices)
+        rule.onNodeWithTag("mesh_state").assertTextContains("OFF", substring = true)
+        rule.onNodeWithTag("amendment3_copy").assertTextContains("never lends", substring = true)
+        rule.onNodeWithTag("mesh_switch").assertExists()
+        rule.onNodeWithTag("show_code").assertDoesNotExist()
+        rule.onNodeWithTag("confirm_wlan0").assertDoesNotExist()
+        // the consent step comes first; nothing is created by the first tap
+        rule.onNodeWithTag("mesh_switch").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("mesh_consent_yes").assertExists()
+        kotlin.test.assertNull(mesh.node)
     }
 }

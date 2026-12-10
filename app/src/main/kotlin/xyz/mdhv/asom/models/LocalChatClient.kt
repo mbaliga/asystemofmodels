@@ -18,7 +18,7 @@ import xyz.mdhv.asom.contract.Asom
 import xyz.mdhv.asom.contract.AsomHeaders
 
 /** What the Try screen shows besides the text: the echo headers of the response (they are built from the ledger's RouteRecord). */
-data class ChatEcho(val status: Int, val egress: String?, val servedBy: String?)
+data class ChatEcho(val status: Int, val egress: String?, val servedBy: String?, val failover: String? = null)
 
 /**
  * The Try screen's client. It talks to the daemon the same way any paired app does: HTTP to `127.0.0.1:11435` with the
@@ -47,6 +47,35 @@ object LocalChatClient {
             delta["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /**
+     * One NON-stream request with `X-Asom-Policy: [policy]` (the Mesh test burst uses `auto`), through the same 127.0.0.1 API as any app. Returns the echo headers;
+     * the body is read and dropped. Blocking; run it off the main thread.
+     */
+    fun completeOnce(token: String, model: String, prompt: String, policy: String): ChatEcho {
+        val conn = URL("http://${Asom.BIND_HOST}:${Asom.DEFAULT_PORT}/v1/chat/completions").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 5_000
+            conn.readTimeout = 180_000
+            conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty(AsomHeaders.POLICY, policy)
+            val body = buildJsonObject {
+                put("model", model)
+                put("stream", false)
+                put("max_tokens", 16)
+                put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", prompt) }) })
+            }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = conn.responseCode
+            (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
+            return ChatEcho(status, conn.getHeaderField(AsomHeaders.EGRESS), conn.getHeaderField(AsomHeaders.SERVED_BY), conn.getHeaderField(AsomHeaders.FAILOVER))
+        } finally {
+            conn.disconnect()
         }
     }
 

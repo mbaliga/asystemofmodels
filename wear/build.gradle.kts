@@ -60,6 +60,11 @@ dependencies {
     implementation(project(":core:inference-api"))
     implementation(project(":storage"))
     implementation(project(":ledger"))
+    // S3: the watch is a mesh REQUESTER only (it never lends and holds no cloud key). It depends on the Android mesh host layer and the router, NOT on :server.
+    implementation(project(":mesh-android"))
+    implementation(project(":core:mesh"))
+    implementation(project(":core:mesh-router"))
+    implementation(project(":core:manifest"))
     // S2: the llama.cpp binding (pure JVM, no NDK). The native AAR is opt-in (-Pasom.engine.native=true).
     implementation(project(":engine:jni"))
     if (findProject(":engine:android") != null) implementation(project(":engine:android"))
@@ -95,6 +100,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.kotlin.test) // the S3 E3 test (WearMeshE3Test) uses kotlin.test assertions
 }
 
 tasks.withType<Test> {

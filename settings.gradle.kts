@@ -44,6 +44,8 @@ if (hasAndroidSdk) {
     include(":pairing")
     include(":storage")
     include(":ledger")
+    // S3 (s3-android-wear): the Android half of the mesh (Keystore NIK/leaf, platform TLS, interfaces, Room registry and sink).
+    include(":mesh-android")
     include(":app")
     include(":wear")
     include(":client")

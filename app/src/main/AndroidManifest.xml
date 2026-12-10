@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- S3: the ONLY permission the mesh adds. Requested at the first tap on Scan (the pairing QR) and nowhere else; the camera is optional, Paste always works.
+         No location, no NEARBY_WIFI_DEVICES, no ACCESS_LOCAL_NETWORK, no battery-optimisation exemption (targetSdk 35). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <application
         android:name=".AsomApplication"
         android:label="asom"
@@ -35,6 +40,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- S3: scans the other device's pairing QR; not exported, started only by the Scan button. -->
+        <activity
+            android:name=".ui.ScanActivity"
+            android:exported="false" />
 
         <!-- Discovery (§5.1): no permission — port/version/capabilities only,
              no secrets. -->

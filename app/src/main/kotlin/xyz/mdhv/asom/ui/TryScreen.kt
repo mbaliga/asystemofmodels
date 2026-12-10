@@ -99,6 +99,23 @@ fun TryPanel(modelId: String, onClose: (() -> Unit)?) {
                     }
                 },
             ) { Text(if (busy) "Generating…" else "Send") }
+            // S3: the same request under `auto`, so the router may place it on a paired device or the cloud (needs "devices" on for this app in Devices).
+            OutlinedButton(
+                enabled = running && !busy,
+                modifier = Modifier.testTag("try_send_devices"),
+                onClick = {
+                    busy = true; text = ""; echo = null; error = null
+                    scope.launch {
+                        try {
+                            echo = withContext(Dispatchers.IO) { LocalChatClient.completeOnce(ServiceLocator.devToken, modelId, prompt, "auto") }
+                        } catch (e: Exception) {
+                            error = e.message ?: e.javaClass.simpleName
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+            ) { Text("Send via my devices") }
             onClose?.let { OutlinedButton(onClick = it) { Text("Close") } }
         }
         if (!running) Text("The daemon is stopped; start it to answer on 127.0.0.1:11435.", color = AsomTokens.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
@@ -110,7 +127,12 @@ fun TryPanel(modelId: String, onClose: (() -> Unit)?) {
             Text("HTTP ${e.status}", Modifier.testTag("try_status"), style = MaterialTheme.typography.bodySmall)
             Text("X-Asom-Egress: ${e.egress ?: "absent"}", Modifier.testTag("try_egress"), style = MaterialTheme.typography.bodySmall)
             Text("X-Asom-Served-By: ${e.servedBy ?: "absent"}", Modifier.testTag("try_served_by"), style = MaterialTheme.typography.bodySmall)
-            if (e.egress == "local") ProvenanceBadge(ProvenanceKind.LOCAL)
+            e.failover?.let { Text("X-Asom-Failover: $it", Modifier.testTag("try_failover"), style = MaterialTheme.typography.bodySmall) }
+            when (e.egress) {
+                "local" -> ProvenanceBadge(ProvenanceKind.LOCAL)
+                "peer" -> ProvenanceBadge(ProvenanceKind.PEER)
+                "cloud" -> ProvenanceBadge(ProvenanceKind.CLOUD)
+            }
         }
     }
 }

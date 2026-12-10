@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Read-only network state for ConnectivityManager (Network handle, transports, link properties). A normal, install-time permission; it is already in the merged
+         manifest through WorkManager, and is declared here so the mesh does not depend on that. It is not a user-visible permission and grants no network access. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

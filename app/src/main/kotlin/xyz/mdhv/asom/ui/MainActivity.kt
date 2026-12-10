@@ -60,6 +60,7 @@ private fun Dashboard() {
             Dest.Ledger -> LedgerScreen()
             Dest.Devices -> DevicesScreen()
             Dest.Try -> TryScreen()
+            Dest.Lend -> LendScreen()
             Dest.Bench -> BenchScreen()
             Dest.About -> AboutScreen()
             Dest.More -> Unit // rendered by the shell itself

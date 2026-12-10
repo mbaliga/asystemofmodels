@@ -118,6 +118,9 @@ object AsomTokens {
         /** Screen width in dp at which the shell uses a NavigationRail. */
         const val EXPANDED_MIN_WIDTH_DP: Int = HyleSeam.ExpandedMinWidthDp
         val DialogListMaxHeight: Dp = HyleSeam.DialogListMaxHeight.dp
+
+        /** The pairing QR: a whole multiple of Hyle's largest spacing step. Dark modules are [Background], light ones [InverseSurface] (a normal-polarity code). */
+        val QrSize: Dp = (HyleSeam.Space.S16 * 4).dp
     }
 
     /**

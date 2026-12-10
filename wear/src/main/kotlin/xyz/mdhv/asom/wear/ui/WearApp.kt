@@ -72,7 +72,7 @@ fun WearApp(host: WearHost) {
             WearScreen(WearDest.Model) { modelDetailItems(host, selected) { nav.navigate(WearDest.Try.id) } }
         }
         composable(WearDest.Try.id) { WearScreen(WearDest.Try) { tryItems(host, selected) } }
-        composable(WearDest.Devices.id) { WearScreen(WearDest.Devices) { devicesItems() } }
+        composable(WearDest.Devices.id) { WearScreen(WearDest.Devices) { devicesItems(host) } }
         composable(WearDest.About.id) { WearScreen(WearDest.About) { aboutItems() } }
     }
 }
@@ -107,8 +107,14 @@ private fun androidx.wear.compose.foundation.lazy.ScalingLazyListScope.statusIte
     item { Text("Contract ${Asom.VERSION}", color = WearTokens.OnSurfaceDim, textAlign = TextAlign.Center) }
 }
 
-private fun androidx.wear.compose.foundation.lazy.ScalingLazyListScope.devicesItems() {
-    item { Text("Pairing arrives in step 3", textAlign = TextAlign.Center) }
+private fun androidx.wear.compose.foundation.lazy.ScalingLazyListScope.devicesItems(host: WearHost) {
+    val mesh = host.mesh
+    if (mesh == null) {
+        item { Text("This build has no mesh.", Modifier.testTag("devices_no_mesh"), textAlign = TextAlign.Center) }
+    } else {
+        wearDevicesItems(mesh)
+    }
+    item { Text("Where a result comes from is shown with a shape and a word:", color = WearTokens.OnSurfaceDim, textAlign = TextAlign.Center) }
     ProvenanceKind.values().forEach { kind -> item { ProvenanceBadge(kind) } }
 }
 

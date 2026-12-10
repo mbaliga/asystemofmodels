@@ -38,6 +38,7 @@ object WearTokens {
         const val INACTIVE = "○"
         const val PENDING = "◐"
         const val FAILED = "✕"
+        const val WARNING = "⚠"
     }
 }
 

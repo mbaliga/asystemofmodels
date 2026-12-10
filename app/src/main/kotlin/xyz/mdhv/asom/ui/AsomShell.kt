@@ -37,12 +37,13 @@ enum class Dest(val id: String, val title: String, val inBottomBar: Boolean) {
     Hotspot("hotspot", "Hotspot", false),
     Keys("keys", "Keys", false),
     Try("try", "Try", false),
+    Lend("lend", "Lend", false),
     Bench("bench", "Bench", false),
     About("about", "About", false),
 }
 
 /** Destinations behind the compact-width "More" entry. */
-private val MoreDests = listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Bench, Dest.About)
+private val MoreDests = listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Lend, Dest.Bench, Dest.About)
 
 /** Destinations shown in the expanded-width rail (everything except the "More" menu). */
 private val RailDests = Dest.values().filter { it != Dest.More }
@@ -75,14 +76,17 @@ fun AsomShell(content: @Composable (Dest) -> Unit) {
     if (expanded) {
         Row(Modifier.fillMaxSize().testTag("shell_expanded")) {
             NavigationRail(Modifier.testTag("nav_rail")) {
-                RailDests.forEach { dest ->
-                    NavigationRailItem(
-                        selected = selected == dest,
-                        onClick = { select(dest) },
-                        icon = { Text(if (selected == dest) AsomTokens.StateGlyph.ACTIVE else AsomTokens.StateGlyph.INACTIVE) },
-                        label = { Text(dest.title) },
-                        modifier = Modifier.testTag("nav_${dest.id}"),
-                    )
+                // eleven destinations no longer fit a tablet's rail height: the items scroll inside the rail
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    RailDests.forEach { dest ->
+                        NavigationRailItem(
+                            selected = selected == dest,
+                            onClick = { select(dest) },
+                            icon = { Text(if (selected == dest) AsomTokens.StateGlyph.ACTIVE else AsomTokens.StateGlyph.INACTIVE) },
+                            label = { Text(dest.title) },
+                            modifier = Modifier.testTag("nav_${dest.id}"),
+                        )
+                    }
                 }
             }
             Box(Modifier.weight(1f).fillMaxSize().testTag("detail_pane")) { body() }

@@ -25,6 +25,9 @@ import java.io.IOException
 import xyz.mdhv.asom.catalogue.ProviderKind
 import xyz.mdhv.asom.contract.Asom
 import xyz.mdhv.asom.ledger.LedgerDatabase
+import xyz.mdhv.asom.ledger.LedgerWriter
+import xyz.mdhv.asom.mesh.MeshController
+import xyz.mdhv.asom.mesh.OccupancyEngine
 import xyz.mdhv.asom.ledger.VerboseLogEntity
 import xyz.mdhv.asom.ledger.VerbosePurgeWorker
 import xyz.mdhv.asom.ledger.toEntity
@@ -146,6 +149,20 @@ object ServiceLocator {
     }
 
     val ledgerDb: LedgerDatabase by lazy { LedgerDatabase.open(appContext) }
+
+    /** The engine every consumer shares (the local daemon, the lender, the router's SELF queue term), with the queue-counting decorator. */
+    val occupancyEngine: xyz.mdhv.asom.inference.LocalEngine by lazy { OccupancyEngine(engineSelection.engine) }
+
+    /** S3: the phone's mesh. Nothing in it runs until the owner turns "Use my devices" on (every default is off). */
+    val mesh: MeshController by lazy {
+        MeshController(appContext, Settings(appContext), { ledgerDb.dao() }, { occupancyEngine }, { catalogue }, { ledgerDegraded.value = true })
+    }
+
+    /**
+     * The one write path for server ledger rows (S3 D5(b)): intent, control, frame and every peer row THROW when Room refuses them, so the frame or attempt that
+     * depended on the row is not made; only a plain cloud OUTCOME row degrades (flagged in the Status tab). See [xyz.mdhv.asom.ledger.LedgerFailClosed].
+     */
+    private val ledgerWriter: LedgerWriter by lazy { LedgerWriter(ledgerDb.dao()) { ledgerDegraded.value = true } }
 
     val modelDownloadManager: ModelDownloadManager by lazy {
         ModelDownloadManager(appContext) { catalogue }
@@ -277,12 +294,11 @@ object ServiceLocator {
             // this returns. Handing it to a background scope would lose the row
             // to a process kill in exactly that window.
             ledger = LedgerSink { record ->
-                withContext(Dispatchers.IO) {
-                    runCatching { ledgerDb.dao().insert(record.toEntity()) }
-                        .onFailure { ledgerDegraded.value = true }
-                }
+                // LedgerWriter rethrows for intent/control/frame/peer rows and degrades only a plain cloud outcome row.
+                withContext(Dispatchers.IO) { ledgerWriter.append(record) }
             },
-            engine = engineSelection.engine,
+            engine = occupancyEngine,
+            meshRuntime = mesh.runtime,
             bodies = verboseBodySink,
             cooldowns = cooldowns,
             latency = latency,

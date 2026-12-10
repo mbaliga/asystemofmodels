@@ -91,6 +91,7 @@ fun StatusScreen() {
             }
         }
 
+        MeshStatusRows()
         InfoRow("Endpoint", "http://${Asom.BIND_HOST}:${Asom.DEFAULT_PORT}")
         InfoRow("Version", Asom.VERSION)
         InfoRow("Catalogue version", ServiceLocator.catalogue.version.toString())
@@ -160,4 +161,22 @@ private fun LocalEngineRows() {
     val models = remember { selection.engine.installedModels() }
     InfoRow("Installed models", if (models.isEmpty()) "none" else models.joinToString { it.id })
     InfoRow("Loaded model", models.firstOrNull { it.loaded }?.id ?: "none")
+}
+
+/** S3: what the mesh is doing, with shapes and words. Reading it never starts the mesh (the controller is built only on the first enable). */
+@Composable
+private fun MeshStatusRows() {
+    val ui by ServiceLocator.mesh.ui.collectAsState()
+    val lend = ui.lend
+    InfoRow("Use my devices", if (ui.meshOn) "${AsomTokens.StateGlyph.ACTIVE} on" else "${AsomTokens.StateGlyph.INACTIVE} off")
+    if (ui.meshOn) {
+        InfoRow("Peer listener", if (ui.boundAddresses.isEmpty()) "${AsomTokens.StateGlyph.INACTIVE} closed" else "${AsomTokens.StateGlyph.ACTIVE} ${ui.boundAddresses.joinToString()}")
+        InfoRow("Lending", when (lend) {
+            is xyz.mdhv.asom.mesh.android.LendDecision.Open -> "${AsomTokens.StateGlyph.ACTIVE} ${lend.why}"
+            is xyz.mdhv.asom.mesh.android.LendDecision.Closed -> "${AsomTokens.StateGlyph.INACTIVE} ${lend.text}"
+            null -> "${AsomTokens.StateGlyph.INACTIVE} off"
+        })
+        InfoRow("Paired devices", ui.peers.size.toString())
+        ui.reconfirmWhy.forEach { Text("${AsomTokens.StateGlyph.WARNING} $it", color = AsomTokens.Violet, style = MaterialTheme.typography.bodySmall) }
+    }
 }

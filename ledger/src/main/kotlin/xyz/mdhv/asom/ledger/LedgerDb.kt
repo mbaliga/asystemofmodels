@@ -28,6 +28,32 @@ data class RouteLogEntity(
     val costBasis: String,
     val latencyMs: Long,
     val status: Int,
+    // ---- S3 A9: the 24 additive columns (all nullable; a v1/S2 row has them all null). Added by MIGRATION_1_2.
+    val requestId: String? = null,
+    val attemptId: String? = null,
+    val phase: String? = null,
+    val attemptIndex: Int? = null,
+    val reach: String? = null,
+    val terminal: Boolean? = null,
+    val servedClass: String? = null,
+    val peerNode: String? = null,
+    val peerAlias: String? = null,
+    val peerPath: String? = null,
+    val meshKind: String? = null,
+    val bytesIn: Long? = null,
+    val meshCode: String? = null,
+    val destAddr: String? = null,
+    val addrSource: String? = null,
+    val routeReason: String? = null,
+    val routeDetail: String? = null,
+    /** JSON array text of the dropped request-body field names. */
+    val droppedFields: String? = null,
+    val overheadBytes: Long? = null,
+    val overheadBasis: String? = null,
+    val sessionId: String? = null,
+    val failover: String? = null,
+    val adviceCode: String? = null,
+    val adviceDetail: String? = null,
 )
 
 /**
@@ -76,7 +102,7 @@ interface LedgerDao {
 
 @Database(
     entities = [RouteLogEntity::class, VerboseLogEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -95,7 +121,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     context.applicationContext,
                     LedgerDatabase::class.java,
                     "asom-ledger.db",
-                ).build().also { instance = it }
+                ).addMigrations(LedgerMigrations.MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

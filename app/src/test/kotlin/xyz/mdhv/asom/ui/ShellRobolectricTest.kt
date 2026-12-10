@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +41,9 @@ private fun TestContent(dest: Dest) {
 
 @Composable
 private fun TestRoot() {
+    // The real Devices screen reads the app-scope mesh controller (built lazily; with the switch off it touches no key, no node, no network).
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember(appContext) { xyz.mdhv.asom.ServiceLocator.init(appContext); true }
     MaterialTheme(typography = asomTypography(null)) {
         AsomShell { dest -> TestContent(dest) }
     }
@@ -70,7 +74,7 @@ class ShellCompactRobolectricTest {
         }
         rule.onNodeWithTag("nav_more").performClick()
         assertScreen(Dest.More)
-        for (dest in listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Bench, Dest.About)) {
+        for (dest in listOf(Dest.Hotspot, Dest.Keys, Dest.Try, Dest.Lend, Dest.Bench, Dest.About)) {
             rule.onNodeWithTag("nav_more").performClick()
             rule.onNodeWithTag("more_${dest.id}").performClick()
             assertScreen(dest)
@@ -78,10 +82,14 @@ class ShellCompactRobolectricTest {
     }
 
     @Test
-    fun devicesShowsPlaceholderAndAllThreeProvenanceBadges() {
+    fun devicesShowsTheSwitchOffByDefaultAmendment3AndAllThreeProvenanceBadges() {
         rule.setContent { TestRoot() }
         rule.onNodeWithTag("nav_devices").performClick()
-        rule.onNodeWithText("Device pairing and the mesh arrive in step 3").assertExists()
+        rule.onNodeWithTag("devices_screen").assertExists()
+        rule.onNodeWithTag("mesh_state").assertTextContains("OFF", substring = true)
+        rule.onNodeWithTag("amendment3_copy").assertExists()
+        rule.onNodeWithTag("mesh_off_note").assertExists()
+        rule.onNodeWithTag("show_code").assertDoesNotExist()
         for (kind in listOf("local", "peer", "cloud")) {
             rule.onNodeWithTag("provenance_badge_$kind").assertExists()
         }
@@ -133,7 +141,8 @@ class ShellExpandedRobolectricTest {
         rule.onNodeWithTag("detail_pane").assertExists()
         rule.onNodeWithTag("nav_bottom").assertDoesNotExist()
         for (dest in Dest.values().filter { it != Dest.More }) {
-            rule.onNodeWithTag("nav_${dest.id}").performClick()
+            // eleven rail items are taller than the 768 dp window: the rail scrolls, so bring the item into view first
+            rule.onNodeWithTag("nav_${dest.id}").performScrollTo().performClick()
             rule.onNodeWithTag("screen_${dest.id}").assertIsDisplayed()
             rule.onNodeWithTag("title_${dest.id}").assertTextContains(dest.title)
         }

@@ -39,6 +39,9 @@ interface WearHost {
     fun cancel(modelId: String)
 
     fun evict(modelId: String)
+
+    /** S3: the watch's mesh requester. Null in a host that has none (the Robolectric fakes of S2). */
+    val mesh: xyz.mdhv.asom.wear.mesh.WearMesh? get() = null
 }
 
 /** Wording of the watch screens, as pure functions (unit-tested). */

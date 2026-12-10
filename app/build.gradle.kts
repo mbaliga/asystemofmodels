@@ -69,6 +69,11 @@ dependencies {
     implementation(project(":pairing"))
     implementation(project(":storage"))
     implementation(project(":ledger"))
+    // S3: the Android half of the mesh (Keystore NIK/leaf, platform TLS, interfaces, Room registry, QR on zxing-core). The core testkit is NEVER a dependency.
+    implementation(project(":mesh-android"))
+    implementation(project(":core:mesh"))
+    implementation(project(":core:mesh-router"))
+    implementation(project(":core:manifest"))
     // S2: the llama.cpp binding (pure JVM, no NDK). The native AAR is opt-in (-Pasom.engine.native=true).
     implementation(project(":engine:jni"))
     if (findProject(":engine:android") != null) implementation(project(":engine:android"))
@@ -82,6 +87,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+    // S3: the QR scan (CAMERA, required=false). CameraX only; no ML Kit, no GMS (zxing-core decodes).
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     testImplementation(libs.kotlin.test)
     // Robolectric + Compose UI tests are JUnit4; the vintage engine runs them under the
@@ -100,6 +110,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.kotlin.test) // the S3 E3 test (MeshE3Test) uses kotlin.test assertions
 }
 
 tasks.withType<Test> {

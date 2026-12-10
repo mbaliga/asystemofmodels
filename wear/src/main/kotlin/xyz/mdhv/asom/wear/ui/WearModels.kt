@@ -168,6 +168,26 @@ fun ScalingLazyListScope.tryItems(host: WearHost, modelId: String) {
                 label = { Text(if (busy) "Generating" else "Send") },
                 modifier = Modifier.fillMaxWidth().testTag("try_send"),
             )
+            // S3: the same request through the mesh pipeline (SELF first, then the paired devices the owner allowed; never a cloud: the watch holds no key).
+            host.mesh?.let { mesh ->
+                val mui by mesh.ui.collectAsState()
+                var viaResult by remember { mutableStateOf<xyz.mdhv.asom.wear.mesh.WearTryResult?>(null) }
+                if (mui.on) {
+                    Chip(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true; viaResult = null
+                            scope.launch { try { viaResult = mesh.tryVia(modelId, "Say hello in five words.") } finally { busy = false } }
+                        },
+                        label = { Text("Send via my devices") },
+                        modifier = Modifier.fillMaxWidth().testTag("try_send_devices"),
+                    )
+                    viaResult?.let { r ->
+                        Text(r.text, Modifier.testTag("try_mesh_text"))
+                        WearEcho(r)
+                    }
+                }
+            }
             if (!host.engine.hasLocalEngine) Text(host.engineStatus, Modifier.testTag("try_no_engine"))
             Text(text, Modifier.testTag("try_text"))
             error?.let { Text("${WearTokens.StateGlyph.FAILED} $it", Modifier.testTag("try_error")) }

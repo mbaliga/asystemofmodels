@@ -35,7 +35,7 @@ class FakeEngine(private val reply: String) : LocalEngine {
     }
 }
 
-class FakeWearHost(override val engine: LocalEngine) : WearHost {
+class FakeWearHost(override val engine: LocalEngine, override val mesh: xyz.mdhv.asom.wear.mesh.WearMesh? = null) : WearHost {
     override val engineStatus: String =
         if (engine.hasLocalEngine) "llama.cpp engine ready (in process)" else "No local engine in this build"
     override val profile = DeviceProfile(

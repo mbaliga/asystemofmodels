@@ -12,6 +12,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import xyz.mdhv.asom.ServiceLocator
@@ -33,6 +35,7 @@ class AsomService : Service() {
     private var server: AsomServer? = null
     private var startFailed = false
     private var verboseWatch: Job? = null
+    private var meshTick: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -52,6 +55,16 @@ class AsomService : Service() {
         // the daemon is already running.
         verboseWatch = ServiceLocator.scope.launch {
             ServiceLocator.verboseMode.collect { updateNotification() }
+        }
+
+        // S3: local state only. Rebuilds the node from the existing NIK when the switch is on, then re-reads the gate every few seconds (the listener exists only while
+        // lending, in a pairing window, or while an app borrows; a changed Network closes it). It never dials and never sends.
+        meshTick = ServiceLocator.scope.launch {
+            ServiceLocator.mesh.resume()
+            while (isActive) {
+                delay(MESH_TICK_MS)
+                ServiceLocator.mesh.reevaluate()
+            }
         }
 
         val config = ServiceLocator.serverConfig(
@@ -100,6 +113,9 @@ class AsomService : Service() {
         server = null
         verboseWatch?.cancel()
         verboseWatch = null
+        meshTick?.cancel()
+        meshTick = null
+        ServiceLocator.mesh.suspend()
         running.value = false
         activity.value = Activity.Idle
         // §7 EWMA is only useful across restarts if it is written on the way out.
@@ -162,6 +178,7 @@ class AsomService : Service() {
     companion object {
         const val CHANNEL_ID = "asom-daemon"
         const val NOTIFICATION_ID = 1
+        private const val MESH_TICK_MS = 5_000L
 
         /** Shown for as long as §9 verbose mode is capturing. */
         const val VERBOSE_NOTICE = "⦿ verbose ledger ON — request bodies stored on this device"

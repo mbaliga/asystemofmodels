@@ -116,6 +116,11 @@ object WearServiceLocator {
         )
     }
 
+    /** S3: the watch as a mesh requester. Built lazily; nothing runs (no key, no node, no socket) until the owner turns "Use my devices" on. */
+    val mesh: xyz.mdhv.asom.wear.mesh.WearMesh by lazy {
+        xyz.mdhv.asom.wear.mesh.WearMesh(appContext, appContext.getSharedPreferences("asom-wear-mesh", Context.MODE_PRIVATE), { ledgerDb.dao() }, { engine }, { catalogue })
+    }
+
     val host: WearHost by lazy { RealWearHost() }
 
     private class RealWearHost : WearHost {
@@ -123,6 +128,7 @@ object WearServiceLocator {
         override val engineStatus: String
             get() = if (engine.hasLocalEngine) "llama.cpp engine ready (in process)" else WearPresentation.NO_ENGINE
         override val profile: DeviceProfile get() = profile()
+        override val mesh: xyz.mdhv.asom.wear.mesh.WearMesh get() = WearServiceLocator.mesh
 
         override fun items(): List<OneClickItem> {
             // The CI-only test models are not watch models; the emulator walk lists them under a phone-class fit,
