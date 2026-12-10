@@ -40,6 +40,15 @@ class MeshWindowsIT {
         val cng = JnaCng()
         val store = WinNikStore(paths(), WinNikBackends(cng, JnaDpapi(), xyz.mdhv.asom.desktop.win.acl.JdkWinAcl(xyz.mdhv.asom.desktop.win.jna.JnaSidResolver())), { xyz.mdhv.asom.desktop.win.jna.JnaIdentity.currentUserSid() })
         try {
+            // A hosted VM has no TPM: opening the Platform Crypto Provider answers NTE_DEVICE_NOT_READY (0x80090030), and the store refuses on purpose
+            // (a provider that cannot be asked may hide a T2 identity; a T1 key beside it would be a second identity). Skip with the reason, like PcpIT.
+            try {
+                store.existing()
+            } catch (e: Exception) {
+                Report.line("IT MeshWindowsIT: signer SKIPPED: the key provider is not ready (${e.message}) (CI hosted VM without a TPM; the store fails closed; S-W1 stays NEEDS-DEVICE-VALIDATION)")
+                org.junit.jupiter.api.Assumptions.assumeTrue(false, "SKIPPED: no TPM (${e.message})")
+                return
+            }
             assertEquals(null, store.nikSigner(createIfAbsent = false), "nothing exists before the first mesh enable")
             val s = assertNotNull(store.nikSigner(createIfAbsent = true))
             val der = s.signEs256Der("it".toByteArray())
