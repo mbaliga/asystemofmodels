@@ -275,16 +275,22 @@ final class RequesterSessionTests: XCTestCase {
         XCTAssertThrowsError(try rig.session.offer(spec(), body: Array("{}".utf8), listener: Recorder())) { XCTAssertEqual($0 as? RequesterSession.OfferError, .tooManyStreams) }
     }
 
-    func testStateRequestRoundTripsAStrictObject() throws {
+    static let stateJson = """
+    {"availability":{"fsm":"SERVING"},"engine":{"backend":"vulkan","commit":"4f1c2ab","confVersion":"1.0.0","held":[]},"manifest":null,"power":{"batteryBand":null,"charging":false,"source":"ac"},"queue":{"bucket":1,"queuePos":4},"sampledAgeMs":0,"seq":3,"thermal":{"band":0,"governor":"RUN"},"v":1,"x":2}
+    """
+
+    func testStateRequestRoundTripsATypedStateAndDropsUnknownMembers() throws {
         let rig = try Rig.make()
         let box = ResultBox()
         rig.lender.script = { l, f in
-            if f.type == FrameTypes.stateReq { l.replyRaw(try! FrameEncoder.encode(RawFrame(type: FrameTypes.state, stream: f.stream, payload: Array("{\"v\":1,\"x\":2}".utf8)))) }
+            if f.type == FrameTypes.stateReq { l.replyRaw(try! FrameEncoder.encode(RawFrame(type: FrameTypes.state, stream: f.stream, payload: Array(Self.stateJson.utf8)))) }
         }
         rig.session.requestState { box.set($0) }
         rig.lender.pump(into: rig.session)
         guard case let .ok(doc)? = box.value else { return XCTFail("no state result") }
-        XCTAssertEqual(doc.member("v")?.intValue, 1)
+        XCTAssertEqual(doc.seq, 3)
+        XCTAssertEqual(doc.fsm, .serving)
+        XCTAssertEqual(doc.queueBucket, 1)
         XCTAssertTrue(rig.rows().contains { $0.meshCode == "STATE_REQ" } && rig.rows().contains { $0.meshCode == "STATE" })
     }
 

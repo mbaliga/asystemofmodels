@@ -227,8 +227,8 @@ public enum Message: Sendable, Equatable {
     case inferEnd(InferEnd)
     case cancel(Cancel)
     case stateReq
-    /// `asom.state/1`: strict-JSON checked and kept as the parsed object. The requester does not interpret it in this package (W07 is NOT RUN, see docs/s3/APPLE_MESH.md).
-    case state(JValue)
+    /// `asom.state/1`, parsed by `StateParser` (unknown and presence members are never stored).
+    case state(StateDoc)
     case manifestReq(ManifestReq)
     /// The manifest container, strict JSON, otherwise opaque to the wire layer.
     case manifest([UInt8])

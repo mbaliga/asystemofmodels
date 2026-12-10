@@ -135,7 +135,7 @@ public struct FamilyResult: Sendable {
 }
 
 public enum Runner {
-    public static func families(loopback: AddressPolicy? = nil) -> [Family] { [W06(), W10(loopback: loopback), W04(loopback: loopback), W05(), L02()] }
+    public static func families(loopback: AddressPolicy? = nil) -> [Family] { [W06(), W07(), W10(loopback: loopback), W04(loopback: loopback), W05(), L02()] }
 
     public static func compare(_ v: Vector, _ o: Observed, _ fam: Family? = nil) -> Outcome {
         switch o {

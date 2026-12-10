@@ -20,7 +20,7 @@ public enum MessageCodec {
         switch msg {
         case let .inferBody(b), let .inferChunk(b), let .manifest(b): return b
         case let .pair(_, p): return p
-        case let .state(v): return try serialize(v)
+        case .state: return try serialize(try members(msg))
         default: return try serialize(try members(msg))
         }
     }
@@ -74,7 +74,7 @@ public enum MessageCodec {
         case .stateReq: return obj([("v", int(1))])
         case let .manifestReq(m): return obj([("challenge", .string(m.challenge)), ("v", int(1))])
         case .revokeNotice: return obj([("reason", .string("user")), ("v", int(1))])
-        case let .state(v): return v
+        case let .state(d): return try StateParser.normalForm(d)
         case .inferBody, .inferChunk, .manifest, .pair: preconditionFailure("this message has no members")
         }
     }
@@ -98,9 +98,16 @@ public enum MessageCodec {
             root = v
         }
         if FrameTypes.isPair(spec.type) { return .pair(type: spec.type, payload: frame.payload) }
-        if spec.type == FrameTypes.state { return .state(root) }
+        if spec.type == FrameTypes.state { return try parseState(root) }
         if spec.type == FrameTypes.manifest { return .manifest(try serialize(root)) }
         return try fromMembers(spec.type, root)
+    }
+
+    private static func parseState(_ root: JValue) throws -> Message {
+        switch StateParser.parse(members: root) {
+        case let .ok(d): return .state(d)
+        case let .reject(code): throw bad(code)
+        }
     }
 
     private static func toInt(_ v: Int64) throws -> Int {
@@ -144,7 +151,7 @@ public enum MessageCodec {
         case FrameTypes.stateReq:
             try r.version()
             return .stateReq
-        case FrameTypes.state: return .state(root)
+        case FrameTypes.state: return try parseState(root)
         case FrameTypes.manifest: return .manifest(try serialize(root))
         case FrameTypes.manifestReq:
             let c = try r.str("challenge")

@@ -156,6 +156,9 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         var path: PeerPath?
         if let p = conn.currentPath {
             if p.usesInterfaceType(.wifi) || p.usesInterfaceType(.wiredEthernet) { path = .lan } else if overlay && p.usesInterfaceType(.other) { path = .overlay }
+            // A connection to 127.0.0.1 runs over lo0, which Network.framework reports as `.loopback`. That is a LAN path only for a policy that allows loopback, and the
+            // only such policy is the @testable test factory (the destination was already refused above for any other policy), so production is unchanged.
+            if path == nil && policy.allowsLoopback && p.usesInterfaceType(.loopback) { path = .lan }
             if p.usesInterfaceType(.cellular) { path = nil }
         }
         guard let peerPath = path else { conn.cancel(); throw DialFailure("local-network-denied") }
@@ -197,6 +200,7 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             case .ECONNREFUSED: return "refused"
             case .ETIMEDOUT: return "timeout"
             case .EHOSTUNREACH, .ENETUNREACH, .ENETDOWN, .EPERM, .EACCES: return "local-network-denied"
+            case .EPROTO: return "not-tls"
             default: return "refused"
             }
         case .tls: return "not-tls"

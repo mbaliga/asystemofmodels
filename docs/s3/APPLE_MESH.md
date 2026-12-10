@@ -89,9 +89,11 @@ Network.framework exposes no TLS records, so this lane never claims `MEASURED`.
 
 ## Not built, not run, and deviations (stated plainly)
 
-- **NOT RUN: W07.** The requester's STATE decoder (`wireStateDecode`, `wireStateProducer`, `policy/W07-live-state.json`) is not ported: a received `STATE` is strict-JSON checked and kept
-  as the parsed object, unread. The brief asked for the W07 requester subset; it is not met. The four W06 vectors that carry a STATE frame (W06-029, -030, -419, -420) pass on this generic path.
-- **NOT IMPLEMENTED (vector kinds, each listed with its reason in `apple/AsomMesh/ci/not-implemented.txt`, 96 vectors of the 938 the JVM lane prints):** W04 `fsm` machine D (68: this lane
+- **W07 requester subset: BUILT (review fix).** `AsomMeshCore/Routing/LiveState.swift` holds the receiver's strict-but-tolerant `StateParser` (unknown and presence members are never stored), the normal
+  form, `ProducerStrict`, and `Staleness` (FRESH/WARM/STALE/EXPIRED, the STALE pessimistic substitution; the peer's wall clock is not an input). A received STATE is now a typed `StateDoc`
+  (`StateResult.ok(StateDoc)`). `AsomMeshConformance/W07.swift` runs `stateParse`, `producerCheck`, `staleness`, `skew` (policy/W07-live-state.json) and `wireStateDecode`, `wireStateProducer`
+  (wire/W07-state-frames.json); the lender's STATE builder (`stateBuild`, `wireStateBuild`, 12 vectors) is NOT implemented: this lane never lends.
+- **NOT IMPLEMENTED (vector kinds, each listed with its reason in `apple/AsomMesh/ci/not-implemented.txt`, 108 vectors of the 1,052 the JVM lane prints, 96 of them listed below and the 12 W07 builder vectors above):** W04 `fsm` machine D (68: this lane
   never displays a QR) and profile `r0` (17: the first-built machines, never selected by a host), W06 `helloDecision` (6: the server's decision), L02 vectors that need the lender's behaviour
   for the requester's rows (2), the request-level terminal rows (1, the router's) and the listener's `INBOUND_REFUSED` counter (1), and 1 W04 vector that needs the loopback policy (it runs in the
   test target, where `@testable` is available, and passes there).
@@ -104,7 +106,11 @@ Network.framework exposes no TLS records, so this lane never claims `MEASURED`.
   test-only `NWListener` that lives in the test target; they are **CI-ONLY**.
 - **DV-3 (the macOS lender address).** The brief says to bind the testkit lender to en0 when it is RFC 1918. The testkit's `JvmInterfaceProvider` classifies every non-Linux interface `OTHER`
   (MESH_CORE.md), so the lender cannot confirm or bind en0 on macOS: the integration job runs the lender with `--loopback` and the Swift side uses the `@testable` loopback policy, labelled
-  "testkit loopback, test-only". The test still probes en0 and writes what it found, and which mode ran, to `$ASOM_IT_REPORT`.
+  "testkit loopback, test-only". The test ALWAYS runs the lender with `--loopback` (it never starts one without it and never uses the production policy on macOS); it only probes en0 and writes what it found, and that loopback ran,
+  to `$ASOM_IT_REPORT`. A dial to 127.0.0.1 runs over `lo0`, which Network.framework reports as `.loopback`: `NetworkPeerDialer` maps that to the LAN path only when `policy.allowsLoopback`, which only the
+  `@testable` test factory sets, so production dialling is unchanged. Once `ASOM_TESTKIT_DIR` is set, a lender that prints no QR line FAILS the test (`LenderStartFailure`), and the workflow step fails if the
+  integration log reports any skipped test or fewer than 4 passed test cases. The hostile-server test asserts the expected code per case (`pin-mismatch` for an honest chain with another pin, `not-tls` for TLS 1.2
+  only, wrong ALPN and plain TCP). Still CI-ONLY: none of this has run on macOS.
 - **DV-4 (L02).** Only the requester's rows ("A") are compared; the lender's ("B") are not produced. The lender simulation, the trace laws L-L1..L-L16 and the TLS-record model were not ported.
   Rows are checked against the CONTRACT_S3 table by this lane's own tests instead.
 - **DV-5 (package placement and platforms).** `apple/AsomMesh` is its own package with macOS 14 and iOS 17, as the brief says; `apple/Package.swift` declares macOS 15, so the two packages are not linked.
@@ -126,14 +132,15 @@ Run on this builder (Linux x86_64, Swift 6.1.2, JDK 21 from the image, Gradle th
 ### `swift test --package-path apple/AsomMesh` (three consecutive runs gave the same count)
 
 ```
-Test Suite 'FamilyTests'                    Executed 5 tests, with 0 failures
+Test Suite 'FamilyTests'                    Executed 6 tests, with 0 failures
 Test Suite 'IdentityAndNormaliserTests'     Executed 16 tests, with 0 failures
+Test Suite 'LiveStateTests'                  Executed 3 tests, with 0 failures
 Test Suite 'LedgerAndPolicyTests'           Executed 14 tests, with 0 failures
 Test Suite 'MeshClientTests'                Executed 15 tests, with 0 failures
 Test Suite 'PairingSessionTests'            Executed 10 tests, with 0 failures
 Test Suite 'ProviderOrderTests'             Executed 19 tests, with 0 failures
 Test Suite 'RequesterSessionTests'          Executed 26 tests, with 0 failures
-Executed 106 tests, with 1 test skipped and 0 failures      (the skipped one is TestkitIntegrationTests: it needs macOS and the JVM testkit)
+Executed 110 tests, with 1 test skipped and 0 failures      (the skipped one is TestkitIntegrationTests: it needs macOS and the JVM testkit)
 ```
 
 ### Families, read in place from `lab/conformance` and the W10 fixture (`asom-mesh-lines check`, the loopback vectors run in the test target)
@@ -142,17 +149,18 @@ Executed 106 tests, with 1 test skipped and 0 failures      (the skipped one is 
 family W04: 444 vectors, 359 pass, 0 fail, 85 not-implemented, oracle: self      (358 in the CLI; 1 more in the test target, the loopback one)
 family W05: 185 vectors, 185 pass, 0 fail, 0 not-implemented, oracle: self
 family W06: 284 vectors, 278 pass, 0 fail, 6 not-implemented, oracle: self
+family W07: 114 vectors, 102 pass, 0 fail, 12 not-implemented, oracle: self       (requester subset; the 12 are the lender's STATE builder)
 family W10: 39 vectors, 39 pass, 0 fail, 0 not-implemented, oracle: self          (37 in the CLI; the 2 loopback ones in the test target)
 family L02: 25 vectors, 21 pass, 0 fail, 4 not-implemented, oracle: self          (requester rows only)
 ```
 Evidence label: LAB, `oracle: self`. This lane was written from the Kotlin lane's behaviour and the same vectors: **cross-lane agreement is not independence**, and no oracle tag was changed.
 
-### The lane diff (JVM runner `lines W04,W05,W06,L02` against `asom-mesh-lines lines`)
+### The lane diff (JVM runner `lines W04,W05,W06,W07,L02` against `asom-mesh-lines lines`)
 
 ```
-vectors: jvm=938 swift=842 agree=842 disagree=0 (known 0) jvm-only=96 (not implemented 96)
+vectors: jvm=1052 swift=944 agree=944 disagree=0 (known 0) jvm-only=108 (not implemented 108)
 ```
-`apple/ci/lane_diff.py` exits 0 with no `PROBLEM` line and an empty known-disagreements file. The 96 are the not-implemented list above.
+`apple/ci/lane_diff.py` exits 0 with no `PROBLEM` line and an empty known-disagreements file. The 108 are the not-implemented list above.
 
 ### Guards (`apple/AsomMesh/ci/guards.sh`)
 
@@ -190,4 +198,4 @@ for that reason).
 
 Everything on macOS: `AsomMeshTransport`, `AsomMeshIdentity`, `AppleMesh.makeClient` (never type-checked; syntax only, parsed with `swiftc -parse` after removing the `#if` lines), the Secure Enclave
 and Keychain paths, Network.framework TLS, the pairing and borrowing integration against the JVM testkit (pair with a typed SAS, a wrong code refused, 5 borrows streamed and not, kill and
-failover, revoke, joins on attemptId), the hostile live servers, the macOS lane diff, and `swift test` with CryptoKit; hosted CI altogether; W07; the `xcodebuild` iOS-simulator build; any device.
+failover, revoke, joins on attemptId), the hostile live servers, the macOS lane diff, and `swift test` with CryptoKit; hosted CI altogether; the `xcodebuild` iOS-simulator build; any device.

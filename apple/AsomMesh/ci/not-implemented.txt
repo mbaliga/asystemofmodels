@@ -1,5 +1,5 @@
 # Vectors the JVM lane prints and the Swift mesh lane does not (BLOCKED for this lane, with the reason). One `<id> <reason>` per line.
-# Generated from `asom-mesh-lines lines W04,W05,W06,L02` (stderr); a stale or mistyped entry fails apple/ci/lane_diff.py.
+# Generated from `asom-mesh-lines lines W04,W05,W06,W07,L02` (stderr); a stale or mistyped entry fails apple/ci/lane_diff.py.
 L02-009 INBOUND_REFUSED is the listener's counter; this lane never listens
 L02-016 a failure injected on the lender (node B) changes what B sends to A: the lender sim is not ported
 L02-017 a failure injected on the lender (node B) changes what B sends to A: the lender sim is not ported
@@ -96,3 +96,15 @@ W06-663 server-role decision (Handshake.onHello): this lane is requester-only an
 W06-664 server-role decision (Handshake.onHello): this lane is requester-only and never listens
 W06-665 server-role decision (Handshake.onHello): this lane is requester-only and never listens
 W06-666 server-role decision (Handshake.onHello): this lane is requester-only and never listens
+W07-001 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-002 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-003 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-004 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-005 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-300 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-301 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-302 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-303 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-304 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-305 the STATE builder is the lender's: this lane is requester-only and never lends
+W07-306 the STATE builder is the lender's: this lane is requester-only and never lends

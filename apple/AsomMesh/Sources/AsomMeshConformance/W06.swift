@@ -160,7 +160,7 @@ public struct W06: Family {
         return [head + body]
     }
 
-    private func decode(_ v: Vector, typed: Bool) throws -> Observed {
+    func decode(_ v: Vector, typed: Bool) throws -> Observed {
         let bytes = try expandBytes(try v.input.arr("bytes"))
         let rx = try receiver(v), md = try mode(v)
         let whole = decodeAll(bytes, rx, md, nil)

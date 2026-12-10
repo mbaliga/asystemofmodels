@@ -1,4 +1,4 @@
-// Runs the lab's conformance families read in place (lab/conformance, core/mesh testFixtures): W04 S-role, W05, W06, W07 requester subset (not run),
+// Runs the lab's conformance families read in place (lab/conformance, core/mesh testFixtures): W04 S-role, W05, W06, W07 requester subset,
 // W10 and L02 requester rows. LAB, oracle: self. Cross-lane agreement with the JVM lane is NOT independence.
 import XCTest
 @testable import AsomMeshCore
@@ -19,6 +19,7 @@ final class FamilyTests: XCTestCase {
     }
 
     func testW06() throws { try runFamily("W06", minPass: 1) }
+    func testW07() throws { try runFamily("W07", minPass: 102) }
     func testW10() throws { try runFamily("W10", minPass: 39) }
     func testW05() throws { try runFamily("W05", minPass: 1) }
     func testL02() throws { try runFamily("L02", minPass: 1) }

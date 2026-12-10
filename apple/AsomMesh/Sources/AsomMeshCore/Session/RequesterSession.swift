@@ -67,7 +67,7 @@ public protocol AttemptListener: AnyObject, Sendable {
 }
 
 public enum StateResult: Sendable {
-    case ok(JValue)
+    case ok(StateDoc)
     case failed(MeshError)
     case lost
 }
@@ -450,7 +450,7 @@ public final class RequesterSession: @unchecked Sendable {
         return true
     }
 
-    private func state(_ f: RawFrame, _ doc: JValue) {
+    private func state(_ f: RawFrame, _ doc: StateDoc) {
         guard let p = pendingState.removeValue(forKey: f.stream) else {
             if let i = lapsed.firstIndex(of: f.stream) { lapsed.remove(at: i); return }
             return fail(.protocolError)

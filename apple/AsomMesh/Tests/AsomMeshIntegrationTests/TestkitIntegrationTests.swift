@@ -1,10 +1,13 @@
 // macOS integration (CI-ONLY, evidence level E5: "two stacks, one runner, CI hosted VM"): this Swift requester over Network.framework against the JVM testkit
 // lender (core/mesh TestLenderMain) on the same runner. NOT DEVICE EVIDENCE, and it has never run in the session that wrote it (no macOS here).
 //
-// Mode (recorded in the evidence file): the JVM testkit's interface provider classifies every non-Linux interface OTHER (MESH_CORE.md, JvmInterfaceProvider), so a
-// testkit lender on macOS can only listen in its test-only loopback mode. The test still probes en0 first: it starts the lender WITHOUT --loopback, and uses
-// production AddressPolicy only if the lender reports it bound en0's RFC1918 address; otherwise it restarts it with --loopback and the Swift side uses the
-// @testable loopback policy, labelled 'testkit loopback, test-only'. Which one ran is written to $ASOM_IT_REPORT.
+// Mode (recorded in the evidence file): ALWAYS 'testkit loopback, test-only' on macOS. The JVM testkit's interface provider classifies every non-Linux interface OTHER
+// (MESH_CORE.md, JvmInterfaceProvider), so a testkit lender on macOS can neither confirm nor bind en0's RFC1918 address and can only listen in its test-only
+// loopback mode. This test does NOT start a lender without --loopback and does NOT use the production AddressPolicy: it always passes --loopback and the Swift side
+// uses the @testable loopback policy. It only probes en0 and writes what it found (and that loopback was used) to $ASOM_IT_REPORT. A connection to 127.0.0.1 runs over
+// lo0, which NetworkPeerDialer maps to the LAN path only for a policy that allows loopback (the test factory), so production dialling is unchanged.
+//
+// Once ASOM_TESTKIT_DIR is set this is the E5 evidence, so a lender that cannot start FAILS the test; it is never skipped.
 //
 // Needs: ASOM_TESTKIT_DIR (the unzipped mesh-testkit-UNSIGNED-not-for-release.zip), `java` on PATH, an unlocked default keychain (the workflow makes one).
 #if canImport(Network) && canImport(Security) && canImport(CryptoKit)
@@ -71,6 +74,12 @@ struct ITNik: NikSigner {
     func signRaw(_ message: [UInt8]) throws -> [UInt8] { Array(try key.signature(for: Data(message)).rawRepresentation) }
 }
 
+/// The testkit lender printed no QR line within the wait. A failure, never a skip: the integration evidence would otherwise be vacuous.
+struct LenderStartFailure: Error, CustomStringConvertible {
+    let output: String
+    var description: String { "the testkit lender did not start (no QR line): \(output)" }
+}
+
 final class TestkitIntegrationTests: XCTestCase {
     private var testkit: String!
     private var report: String?
@@ -126,7 +135,7 @@ final class TestkitIntegrationTests: XCTestCase {
     }
 
     private func startLender(_ extra: [String] = [], port: Int) throws -> (JvmNode, String) {
-        // probe: the production-policy route is used only if the testkit lender bound en0's RFC1918 address; on macOS it cannot (non-Linux interfaces are OTHER)
+        // probe (recorded only): the lender is ALWAYS started with --loopback below, because the testkit cannot bind en0 on macOS (non-Linux interfaces are OTHER)
         if let ip = en0() {
             let rfc = Endpoints.parse("\(ip):1").map { Endpoints.eligible($0, policy: .mesh) } ?? false
             note("probe | en0=\(ip) rfc1918_or_private=\(rfc) | testkit JvmInterfaceProvider is Linux-only, so the lender cannot bind it; using test-only loopback")
@@ -134,7 +143,7 @@ final class TestkitIntegrationTests: XCTestCase {
             note("probe | en0 has no IPv4 address | using test-only loopback")
         }
         let n = try JvmNode(testkit: testkit, args: ["--role", "lender", "--loopback", "--port", String(port), "--sas-stdin", "--decode-tps", "200", "--ttft-ms", "30"] + extra)
-        guard let qr = n.waitFor(prefix: "QR: ") else { throw XCTSkip("the testkit lender printed no QR: \(n.all.joined(separator: " | "))") }
+        guard let qr = n.waitFor(prefix: "QR: ") else { n.kill(); throw LenderStartFailure(output: n.all.joined(separator: " | ")) }
         return (n, String(qr.dropFirst(4)))
     }
 
@@ -278,9 +287,11 @@ final class TestkitIntegrationTests: XCTestCase {
         let clock: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
         let dialer = NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock)
         let expected = Pin.ofHash([UInt8](repeating: 0xEE, count: 32))!  // not the pin of anything the servers below present
-        let cases: [(String, HostileServer.Kind)] = [("honest chain, other pin", .otherPin), ("TLS 1.2 only", .tls12), ("wrong ALPN", .wrongAlpn), ("plain TCP", .plainTcp)]
+        // The expected refusal code of each case: the pin check for an honest chain with another pin, a failed TLS 1.3 / ALPN handshake for the others.
+        let cases: [(String, HostileServer.Kind, String)] = [("honest chain, other pin", .otherPin, "pin-mismatch"), ("TLS 1.2 only", .tls12, "not-tls"), ("wrong ALPN", .wrongAlpn, "not-tls"),
+                                                             ("plain TCP", .plainTcp, "not-tls")]
         var refused = 0
-        for (label, kind) in cases {
+        for (label, kind, code) in cases {
             let server = try HostileServer(kind: kind)
             let port = try await server.start()
             defer { server.stop() }
@@ -288,8 +299,9 @@ final class TestkitIntegrationTests: XCTestCase {
                 _ = try dialer.dial(endpoint: Endpoints.parse("127.0.0.1:\(port)")!, expect: .expectPaired(expected), policy: loopbackPolicy, overlay: false, onReceive: { _ in }, onClose: {})
                 XCTFail("the dialer accepted a hostile server: \(label)")
             } catch let f as DialFailure {
+                XCTAssertEqual(f.code, code, "\(label): refused for the wrong reason")
                 refused += 1
-                note("w08-client | \(label) | refused \(f.code)")
+                note("w08-client | \(label) | refused \(f.code) (expected \(code))")
             }
         }
         XCTAssertEqual(refused, cases.count)
