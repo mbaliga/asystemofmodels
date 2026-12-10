@@ -173,6 +173,35 @@ class MeshServerTest {
         }
     }
 
+    @Test fun `a caller that hangs up mid-stream leaves exactly one terminal row with status 499 and peer reach`() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val exec = FakePeerExec { _, ctx ->
+            ctx.out.chunk("data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n".toByteArray())
+            started.countDown()
+            repeat(200) { delay(25); ctx.out.chunk("data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".toByteArray()) }
+            served(ctx)
+        }
+        withServer(runtime(listOf(peer("peer-aaa")), exec)) { port, ledger ->
+            val payload = chat.replace("\"max_tokens\"", "\"stream\":true,\"max_tokens\"")
+            java.net.Socket("127.0.0.1", port).use { sock ->
+                val out = sock.getOutputStream()
+                out.write(("POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer tok\r\nContent-Type: application/json\r\nContent-Length: ${payload.toByteArray().size}\r\n\r\n$payload").toByteArray())
+                out.flush()
+                assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                val buf = ByteArray(256)
+                assertTrue(sock.getInputStream().read(buf) > 0, "the headers reached the caller before it hung up")
+            }
+            val deadline = System.currentTimeMillis() + 10_000
+            while (ledger.all().none { it.terminal == true } && System.currentTimeMillis() < deadline) Thread.sleep(25)
+            Thread.sleep(200)
+            val terminals = ledger.all().filter { it.terminal == true }
+            assertEquals(1, terminals.size, "exactly one terminal row: ${ledger.all()}")
+            assertEquals(499, terminals.single().status)
+            assertEquals("client-closed", terminals.single().meshCode)
+            assertEquals(Egress.PEER, terminals.single().reach)
+        }
+    }
+
     @Test fun `a completed stream is written as SSE with the committed headers`() {
         val exec = FakePeerExec { _, ctx ->
             ctx.out.chunk("data: {\"x\":1}\n\n".toByteArray()); ctx.out.chunk("data: [DONE]\n\n".toByteArray())

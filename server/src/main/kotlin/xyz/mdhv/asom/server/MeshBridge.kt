@@ -173,7 +173,7 @@ internal class MeshBridge(private val server: AsomServer, private val config: As
                     job.await()
                 }
             } catch (e: Throwable) {
-                // the caller hung up (or the write failed): the attempt is cancelled, and its terminal row is still owed and written by the pipeline
+                // the caller hung up (or the write failed): the attempt is cancelled, and the pipeline catches that cancellation and writes the attempt's outcome row and the one terminal row (status 499) under NonCancellable before it continues
                 withContext(NonCancellable) { job.cancel(); runCatching { job.join() } }
                 throw e
             }
@@ -198,6 +198,15 @@ internal class MeshBridge(private val server: AsomServer, private val config: As
 
     // ------------------------------------------------------------------------------------------------------------------------------------ cloud executor
 
+    private fun cancelledRow(ctx: AttemptCtx, started: Long, bytesOut: Long, usage: Usage?, outChars: Long, upstream: JsonObject): RouteRecord {
+        val cand = ctx.planned.cloud!!
+        return server.completedRecord(
+            started, ctx.request.callerPkg, ctx.request.requestedModel, cand.provider.id, cand.modelId, bytesOut, usage, cand.pricing?.let { p -> usage?.let { usageCost(p, it) } },
+            heuristicIn = estimateTokens(upstream), status = AsomServer.CLIENT_CLOSED_REQUEST, usagePresent = usage != null, pricing = cand,
+            heuristicOut = (outChars / 4).coerceAtLeast(if (outChars > 0) 1 else 0),
+        )
+    }
+
     /** One cloud attempt exactly as the S2 [RoutePipeline] makes it: the same driver, key, cooldown and EWMA, the same retryable/fatal split, the same v1 rows. */
     inner class CloudExecutorImpl : CloudExecutor {
         override suspend fun execute(ctx: AttemptCtx): ExecResult {
@@ -211,6 +220,8 @@ internal class MeshBridge(private val server: AsomServer, private val config: As
             val outcome = try {
                 driver.chat(cand.provider, apiKey, upstream, req.stream)
             } catch (e: CancellationException) {
+                // the request bytes may already be at the provider: hand the pipeline the v1 row it owes (no usage is known yet)
+                ctx.partialRow = cancelledRow(ctx, started, bytesOut, null, 0, upstream)
                 throw e
             } catch (e: AsomException) {
                 return ExecResult.Failed(e.code.name, e.code.httpStatus, contentLeft = false, breaker = false)
@@ -243,6 +254,7 @@ internal class MeshBridge(private val server: AsomServer, private val config: As
                             ctx.out.chunk(b)
                         }
                     } catch (e: CancellationException) {
+                        ctx.partialRow = cancelledRow(ctx, started, bytesOut, tail, outChars, upstream)
                         throw e
                     } catch (e: Exception) {
                         return ExecResult.Failed("UPSTREAM_STREAM", 502, contentLeft = true, outcomeObserved = true)

@@ -6,6 +6,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -236,6 +242,48 @@ class PipelineTest {
         assertEquals(client.headers.get()!!["X-Asom-Served-By"], res.headers["X-Asom-Served-By"])
         assertNull(res.body)
         assertLedgerLaws(r, res, client.headers.get()!!)
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ cancellation (the caller hangs up)
+
+    @Test fun `a committed cloud stream cancelled by the caller still writes the attempt outcome row and exactly one terminal row`() = runBlocking {
+        val client = RecordingClient()
+        val r = rig(emptyList(), keys = setOf("openrouter"), cloudRun = { p, ctx ->
+            ctx.out.chunk("data: {\"x\":1}\n\n".toByteArray())
+            ctx.partialRow = servedRecord(Egress.CLOUD, p, ctx.planned.cloud!!.modelId, ctx.request, status = 499, tokens = 7)
+            awaitCancellation()
+        })
+        val job = launch(Dispatchers.Default) { r.pipe.handle(req(stream = true), client) }
+        withTimeout(5_000) { while (client.chunks.isEmpty()) delay(5) }
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        val terminals = r.ledger.rows.filter { it.terminal == true }
+        assertEquals(1, terminals.size, "exactly one terminal row: ${r.ledger.events}")
+        val t = terminals.single()
+        assertEquals(499, t.status)
+        assertEquals("client-closed", t.meshCode)
+        assertEquals(Egress.CLOUD, t.egress)
+        assertEquals(Egress.CLOUD, t.reach)
+        assertEquals(7L, t.tokensOut, "what the executor had seen is on the row")
+        val outcome = r.ledger.rows.single { it.phase == Phase.OUTCOME && it.terminal != true }
+        assertEquals(499, outcome.status)
+        assertEquals(r.ledger.rows.single { it.phase == Phase.INTENT }.attemptId, outcome.attemptId)
+        assertEquals(0, r.pipe.book.liveAttempts(), "the reservation is released")
+    }
+
+    @Test fun `a committed peer stream cancelled by the caller writes exactly one terminal row with peer reach`() = runBlocking {
+        val client = RecordingClient()
+        val r2 = rig(peers("peer-a"), behaviour = { _, ctx -> ctx.out.chunk("data: a\n\n".toByteArray()); FakePeers.Behaviour.HangUntilCancelled() })
+        val job = launch(Dispatchers.Default) { r2.pipe.handle(req(stream = true), client) }
+        withTimeout(5_000) { while (client.chunks.isEmpty()) delay(5) }
+        job.cancel()
+        job.join()
+        val terminals = r2.ledger.rows.filter { it.terminal == true }
+        assertEquals(1, terminals.size, "exactly one terminal row: ${r2.ledger.events}")
+        assertEquals(499, terminals.single().status)
+        assertEquals(Egress.PEER, terminals.single().reach)
+        assertEquals("client-closed", terminals.single().meshCode)
     }
 
     // ------------------------------------------------------------------------------------------------------------------------ FC-1

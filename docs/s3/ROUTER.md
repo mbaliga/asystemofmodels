@@ -194,3 +194,11 @@ engine: tests=36 failures=0 skipped=0
 - `LlamaLocalEngine.occupancy()` (not owned); `OfferSpec` advice fields (not owned); the `loadgen` module and its build file (s3-desktop).
 - The lab's and UT's known-red tests above were not re-run at the base commit.
 - Android instrumented tests; the native engine; the Ubuntu Touch click build.
+
+## Cancellation (caller hang-up)
+
+A request cancelled after an attempt has started (client disconnect, or `MeshBridge` cancelling its job when a write fails) still writes its rows, under `NonCancellable`, before the
+cancellation continues (section 1.3, L-L5b): with the mesh on, the cloud attempt's own outcome row (status 499, `meshCode` `client-closed`) when a cloud attempt was live, then the one
+terminal row (`terminal = true`, `egress` and `reach` = the furthest class an attempt reached, status 499, `meshCode` `client-closed`). A live peer attempt counts as having reached the peer (the
+offer was made); its own rows are the session's. With the mesh off a v1 row (status 499) is written only when content left. `CloudExecutorImpl` hands the pipeline what it had seen (usage, output
+size) through `AttemptCtx.partialRow`, so the row carries tokens and cost where known.

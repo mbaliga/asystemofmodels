@@ -75,7 +75,13 @@ class AttemptCtx(
     /** Every chunk the executor produces goes here; the first one commits the response headers (stream) before it reaches the client. */
     val out: ChunkSink,
     val deadlineAtMs: Long,
-)
+) {
+    /**
+     * What a cloud executor knew when the attempt was cancelled after it started (client hang-up, failed write): its v1 attempt row with status 499 and whatever usage,
+     * cost and output size it had seen. The pipeline owes the attempt outcome row and the one terminal row for that egress and builds them from this (section 1.3).
+     */
+    @Volatile var partialRow: RouteRecord? = null
+}
 
 fun interface ChunkSink {
     fun chunk(bytes: ByteArray)

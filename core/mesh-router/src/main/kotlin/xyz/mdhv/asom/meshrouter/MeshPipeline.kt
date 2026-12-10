@@ -3,6 +3,8 @@ package xyz.mdhv.asom.meshrouter
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -157,6 +159,7 @@ class MeshPipeline(
         }
         var committed = false
         var firstId = placed.firstAttemptId
+        var live: LiveAttempt? = null // the attempt that is running now, for the rows a cancellation still owes
 
         try {
         // The offer-only probe of RP-2: the one probe-only peer whose score beats the first non-probe usable sovereign attempt is asked whether it would serve, and
@@ -234,6 +237,7 @@ class MeshPipeline(
                 }
             }
             val ctx = AttemptCtx(requestId, attemptId, index, a, req, out = sink, deadlineAtMs = deadlineAt)
+            live = LiveAttempt(a, index, attemptId, cls, ctx)
             val startedAt = clock.nowMs()
             val kickBox = arrayOfNulls<KickDecision.Kick>(1)
             val result: ExecResult = try {
@@ -258,6 +262,7 @@ class MeshPipeline(
             } finally {
                 if (gated) gate!!.release()
             }
+            live = null
             val ended = clock.nowMs()
 
             when (result) {
@@ -350,10 +355,53 @@ class MeshPipeline(
         val label = if (deadlineHit) "deadline" else "all-attempts-failed"
         trace?.attempt(requestId, fin, total, "-", label, adviceCode)
         return errorResult(req, t0, requestId, meshActive, code, if (code != null) "all candidate providers failed and are cooling down; retry later" else "no candidate could serve the request", cloudFailed > 0 || reach != Egress.LOCAL, reach, total, adviceCode, adviceDetail, label, 502, failover, kickNotes.joinToString(";").ifEmpty { null })
+        } catch (e: CancellationException) {
+            // The caller went away (or a write to it failed) once the request was under way. Egress that already happened is owed its rows (section 1.3), and a cancelled
+            // coroutine cannot append them, so they are written non-cancellably before the cancellation continues (L-L5b: exactly one terminal row per request).
+            withContext(NonCancellable) { cancelledRows(req, requestId, meshActive, t0, live, reach, total, adviceCode, adviceDetail, failover, kickNotes.joinToString(";").ifEmpty { null }) }
+            throw e
         } finally {
             // a placement reservation that no attempt used (every candidate skipped) must not outlive the request
             firstId?.let { book.release(it); reservedFirst.remove(it) }
         }
+    }
+
+    private class LiveAttempt(val a: PlannedAttempt, val index: Int, val attemptId: String, val cls: Egress, val ctx: AttemptCtx)
+
+    /**
+     * The rows a cancelled request still owes. A cloud or peer attempt that had started is counted as content having left (a cloud intent row is already durable; a peer's
+     * offer was made). With the mesh on: the cloud attempt's own outcome row, then the one terminal row (status 499, `meshCode` client-closed). With the mesh off: the
+     * v1 row, only when content left, as the S2 path writes it.
+     */
+    private fun cancelledRows(
+        req: MeshRequest, requestId: String, meshActive: Boolean, t0: Long, l: LiveAttempt?, reach: Egress, total: Int, adviceCode: String, adviceDetail: String?, failover: FailoverHeader?, detail: String?,
+    ) {
+        val left = l != null && l.a.tier != Tier.SELF
+        val eff = if (left) furthest(reach, l!!.cls) else reach
+        if (!meshActive && eff == Egress.LOCAL) return
+        val now = clock.nowMs()
+        val partial = l?.ctx?.partialRow
+        val base = partial ?: l?.let { rowBase(req, it.a, it.cls, eff, t0).copy(bytesOut = 0) }
+            ?: RouteRecord(ts = now, callerPkg = req.callerPkg, requestedModel = req.requestedModel, egress = eff, latencyMs = now - t0, status = 0)
+        if (!meshActive) {
+            try { append(base.copy(ts = now, egress = eff, latencyMs = now - t0, status = CLIENT_CLOSED_REQUEST)) } catch (_: LedgerWriteException) { /* nothing more to do for a hung-up caller */ }
+            return
+        }
+        if (l != null && l.a.tier == Tier.CLOUD) {
+            try {
+                append(base.copy(
+                    ts = now, egress = l.cls, reach = eff, status = CLIENT_CLOSED_REQUEST, latencyMs = now - t0, requestId = requestId, attemptId = l.attemptId, phase = Phase.OUTCOME,
+                    attemptIndex = l.index, routeReason = l.a.reason, meshCode = CLIENT_CLOSED, adviceCode = adviceCode, adviceDetail = adviceDetail,
+                ))
+            } catch (_: LedgerWriteException) { /* the terminal row below is still tried */ }
+        }
+        try {
+            append(base.copy(
+                ts = now, egress = eff, reach = eff, terminal = true, status = CLIENT_CLOSED_REQUEST, latencyMs = now - t0, requestId = requestId, attemptId = null, phase = Phase.OUTCOME,
+                attemptIndex = l?.index ?: maxOf(0, total - 1), servedClass = l?.cls, routeReason = l?.a?.reason, routeDetail = detail, meshCode = CLIENT_CLOSED, failover = failover,
+                adviceCode = adviceCode, adviceDetail = adviceDetail,
+            ))
+        } catch (_: LedgerWriteException) { /* no terminal row can be made durable; the intent and attempt rows exist */ }
     }
 
     private val lastProbeMs = ConcurrentHashMap<String, Long>()
@@ -524,4 +572,10 @@ class MeshPipeline(
 
     /** A policy word as the wire says it (`auto`, `fastest`, ...), for callers that build a [MeshRequest] from a header. */
     fun policyOf(wire: String?): Policy? = wire?.let { Policy.fromWire(it) }
+
+    private companion object {
+        /** The S2 status for a caller that hung up (`AsomServer.CLIENT_CLOSED_REQUEST`). */
+        const val CLIENT_CLOSED_REQUEST = 499
+        const val CLIENT_CLOSED = "client-closed"
+    }
 }

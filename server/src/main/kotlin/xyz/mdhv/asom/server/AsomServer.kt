@@ -1000,7 +1000,7 @@ class AsomServer(private val config: AsomServerConfig) {
     /** A 400 whose message is authored here and therefore safe to echo. */
     private class BadRequest(message: String) : Exception(message)
 
-    private companion object {
+    internal companion object {
         /** Not an HTTP response code — a ledger-only marker for a caller that hung up. */
         const val CLIENT_CLOSED_REQUEST = 499
     }
