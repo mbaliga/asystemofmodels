@@ -2,7 +2,8 @@
 """Static checks of the lab dependency law and rules R3, R4, R5 (LAB_SPEC 0, 1.2, 1.3). Standard library only.
 
   * every lab module's build.gradle.kts references only the project dependencies LAB_SPEC 1.2 allows;
-  * only :conformance-runner may depend on :server;
+  * only :conformance-runner may depend on :server, and only :conformance-runner may depend on the promoted S3 modules
+    (:core:manifest, :core:mesh, :core:mesh-router);
   * no `android.` / `com.android` import and no `com.google.android` reference anywhere under lab/;
   * the frozen egress enum is never given a `peer` member under its frozen name (R4);
   * no wildcard bind address; no listener is created outside the conformance harness (R5);
@@ -34,8 +35,12 @@ ALLOWED = {
     "conformance-runner": {
         ":core:contract", ":core:catalogue", ":core:routing", ":core:inference-api", ":server", ":json", ":bench-core",
         ":manifest", ":ledger-model", ":mesh-policy", ":mesh-proto", ":mesh-router", ":mesh-sim",
+        # S3 (s3-mesh-router): the promoted modules, for :conformance-runner ONLY (no other lab module may depend on them; the lab stays the independent oracle)
+        ":core:manifest", ":core:mesh", ":core:mesh-router",
     },
 }
+PROMOTED = {":core:manifest", ":core:mesh", ":core:mesh-router"}
+# The lab never uses the peer egress member under its frozen name (R4): lab sources stay on the frozen four. (The desktop build allows the peer member since S3, Amendment 3.)
 # Built from pieces so that this file does not contain the forbidden literal itself.
 PEER_ENUM = "Egress" + "." + "PEER"
 
@@ -98,6 +103,9 @@ def check(root):
             bad.append(f"{mod}: depends on {sorted(extra)}, which LAB_SPEC 1.2 does not allow")
         if ":server" in deps and mod != "conformance-runner":
             bad.append(f"{mod}: only :conformance-runner may depend on :server")
+        promoted = deps & PROMOTED
+        if promoted and mod != "conformance-runner":
+            bad.append(f"{mod}: only :conformance-runner may depend on {sorted(promoted)}")
 
     n = 0
     for f in files(root, (".kt", ".kts", ".java")):
@@ -171,6 +179,16 @@ def selftest():
         found, _ = check(tmp)
         if len(found) < 2:
             failures.append(f"the planted Mutant.kt was not caught by the tree scan: {found}")
+        # S3: the promoted modules are for :conformance-runner only
+        open(os.path.join(tmp, "conformance-runner", "build.gradle.kts"), "w").write('dependencies { api(project(":core:mesh-router")); api(project(":core:mesh")); api(project(":core:manifest")) }')
+        os.remove(os.path.join(src, "Mutant.kt"))
+        if check(tmp)[0]:
+            failures.append("the promoted S3 modules are rejected for :conformance-runner")
+        for promoted in sorted(PROMOTED):
+            open(os.path.join(tmp, "mesh-sim", "build.gradle.kts"), "w").write(f'dependencies {{ api(project("{promoted}")) }}')
+            if not check(tmp)[0]:
+                failures.append(f"a lab module depending on {promoted} is not caught")
+        open(os.path.join(tmp, "mesh-sim", "build.gradle.kts"), "w").write("")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for f in failures:

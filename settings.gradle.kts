@@ -26,6 +26,7 @@ include(":core:routing")
 include(":core:inference-api")
 include(":core:manifest")
 include(":core:mesh")
+include(":core:mesh-router")
 include(":server")
 
 // Android modules — included only when an Android SDK is available.

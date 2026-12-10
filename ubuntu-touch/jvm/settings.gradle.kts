@@ -29,6 +29,10 @@ val mapped = linkedMapOf(
     ":core:catalogue" to "../../core/catalogue",
     ":core:routing" to "../../core/routing",
     ":core:inference-api" to "../../core/inference-api",
+    // S3 (s3-mesh-router): `:server` now depends on `:core:mesh-router`, which depends on `:core:manifest` and `:core:mesh`. Pure JVM, mapped under their ROOT paths.
+    ":core:manifest" to "../../core/manifest",
+    ":core:mesh" to "../../core/mesh",
+    ":core:mesh-router" to "../../core/mesh-router",
     ":server" to "../../server",
     // The lab modules (LAB_SPEC 1.2). PLATFORM_PLAN section 7: "maps ../../core/*, ../../lab/* and ../../desktop/node-core".
     // From UT-1 on these become the PROMOTED modules (R3-CONFORMANCE-14); see ubuntu-touch/ERRATA.md ERR-UT-MAP-1.

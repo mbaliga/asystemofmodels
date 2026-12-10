@@ -25,6 +25,24 @@ data class EngineInfo(
 }
 
 /**
+ * What the engine is doing right now, for the mesh router's SELF queue term (S3, additive; ratification pending OD-5).
+ *
+ * [queued] requests wait behind the running one, [running] says a request is decoding, [loadedModelId] is the one model resident (an engine that keeps
+ * the LRU of one model reports it; null when none or unknown) and [estQueueMs] is the engine's own estimate of the wait for a new request (null when it
+ * has none: the router then derives one from [queued]).
+ */
+data class EngineOccupancy(
+    val queued: Int,
+    val running: Boolean,
+    val loadedModelId: String?,
+    val estQueueMs: Long?,
+) {
+    companion object {
+        val IDLE = EngineOccupancy(0, false, null, null)
+    }
+}
+
+/**
  * The local generation engine seam. [NoopEngine] is used wherever no native library is present.
  *
  * ## Contract (S2; every implementation must pass [xyz.mdhv.asom.inference.conformance.EngineConformance])
@@ -61,6 +79,13 @@ interface LocalEngine {
     }
 
     fun describe(): EngineInfo = EngineInfo.ABSENT
+
+    /**
+     * S3 (additive): the engine's occupancy. The default (0, false, null, null) keeps [NoopEngine] and every existing implementation compiling unchanged.
+     * `LlamaLocalEngine` (engine/jni, not owned by s3-mesh-router) should override it from its single FIFO queue and its LRU of one model; until it does a
+     * consumer wraps it in a queue-counting decorator.
+     */
+    fun occupancy(): EngineOccupancy = EngineOccupancy.IDLE
 }
 
 /** The engine that is honest about not existing. */

@@ -95,6 +95,11 @@ class AsomServerConfig(
     val activity: ActivityListener = ActivityListener { _, _ -> },
     /** S2: the local generation engine. [NoopEngine] wherever no native library is present. */
     val engine: LocalEngine = NoopEngine,
+    /**
+     * S3 (s3-mesh-router): the mesh. Null keeps S2 behaviour exactly: no mesh code is reached, no S3 field is written, no `asom-peer` model is listed. With a runtime,
+     * the chat requests of apps whose mesh toggle is on go through the `MeshPipeline` (the `/v1/embeddings` route is unchanged: the MeshScheduler is not wired to it).
+     */
+    val meshRuntime: MeshRuntime? = null,
 )
 
 /**
@@ -116,6 +121,8 @@ class AsomServer(private val config: AsomServerConfig) {
         localModels = { config.engine.installedModels().map { it.id }.toSet() },
         localDefault = ::localDefaultModel,
     )
+
+    private val meshBridge: MeshBridge? = config.meshRuntime?.let { MeshBridge(this, config, it) }
 
     private val pipeline = RoutePipeline(
         router = router,
@@ -202,6 +209,12 @@ class AsomServer(private val config: AsomServerConfig) {
             // §5.9: for usage-based cost on streams, inject include_usage when absent.
             val upstreamBody = if (stream) withIncludeUsage(chatBody) else chatBody
             val bytesOut = upstreamBody.toString().toByteArray().size.toLong()
+            // S3: an app whose mesh toggle is on is served by the mesh pipeline (chat only; the legacy /v1/completions shim and every other app stay on the S2 path below).
+            val mesh = meshBridge
+            if (mesh != null && !legacy && config.meshRuntime!!.activeFor(caller)) {
+                mesh.respond(call, caller, requestedModel, chatBody, upstreamBody, stream) { responseCommitted = true }
+                return
+            }
             val onAttempt: suspend (RoutePipeline.Attempt) -> Unit = { attempt ->
                 egressed = true
                 config.ledger.append(attemptRecord(caller, requestedModel, attempt))
@@ -450,10 +463,12 @@ class AsomServer(private val config: AsomServerConfig) {
             } else {
                 emptyList()
             }
+            // S3 A4: models offered by routeEnabled peers that are not already listed, only for apps whose mesh toggle is on.
+            val peer = meshBridge?.peerModelsFor(caller, listed + local.map { it.id })?.map { ModelObject(id = it, ownedBy = "asom-peer") } ?: emptyList()
             val virtual = Policy.VIRTUAL_MODELS.sorted().map {
                 ModelObject(id = it, ownedBy = "asom-virtual")
             }
-            val response = ModelListResponse(data = concrete + local + virtual)
+            val response = ModelListResponse(data = concrete + local + peer + virtual)
             // §5.4 headers are owed on EVERY /v1/* response. The listing is
             // served from the in-memory catalogue, so egress is genuinely
             // local and no ledger row is owed (§1.3 covers network events).
@@ -519,7 +534,7 @@ class AsomServer(private val config: AsomServerConfig) {
     private fun JsonObject.stringField(name: String): String? =
         (this[name] as? JsonPrimitive)?.contentOrNull
 
-    private fun routeQuery(call: ApplicationCall, model: String): RouteQuery {
+    internal fun routeQuery(call: ApplicationCall, model: String): RouteQuery {
         val policyHeader = call.request.headers[AsomHeaders.POLICY]?.let {
             Policy.fromWire(it.trim())
                 ?: throw BadRequest("unknown ${AsomHeaders.POLICY} value '$it'")
@@ -531,7 +546,7 @@ class AsomServer(private val config: AsomServerConfig) {
         return RouteQuery(model = model, policyHeader = policyHeader, fallback = fallback, noTrain = noTrain)
     }
 
-    private fun completedRecord(
+    internal fun completedRecord(
         t0: Long,
         caller: String,
         requestedModel: String,
@@ -595,7 +610,7 @@ class AsomServer(private val config: AsomServerConfig) {
 
     // ------------------------------------------------------------ S2 local serve
 
-    private fun withModel(body: JsonObject, modelId: String): JsonObject {
+    internal fun withModel(body: JsonObject, modelId: String): JsonObject {
         if ((body["model"] as? JsonPrimitive)?.contentOrNull == modelId) return body
         return buildJsonObject {
             body.forEach { (k, v) -> if (k != "model") put(k, v) }
@@ -607,7 +622,7 @@ class AsomServer(private val config: AsomServerConfig) {
      * The ONE record for a local serve (invariant §1.9): the echo headers and the ledger row are both
      * built from it. egress LOCAL, servedProvider `local`, bytesOut 0, tokens from usage, cost NONE.
      */
-    private fun localServedRecord(
+    internal fun localServedRecord(
         t0: Long,
         caller: String,
         requestedModel: String,
@@ -795,7 +810,7 @@ class AsomServer(private val config: AsomServerConfig) {
         )
     }
 
-    private suspend fun respondError(call: ApplicationCall, code: AsomErrorCode, message: String) {
+    internal suspend fun respondError(call: ApplicationCall, code: AsomErrorCode, message: String) {
         val envelope = ErrorEnvelope(
             ErrorBody(message = message, type = code.openAiType, code = code.name),
         )
@@ -930,7 +945,7 @@ class AsomServer(private val config: AsomServerConfig) {
      * whole events. Only emission boundaries change: the concatenated byte
      * sequence is identical, preserving §5.9 pass-through.
      */
-    private fun reframeSse(events: Flow<ByteArray>): Flow<ByteArray> = flow {
+    internal fun reframeSse(events: Flow<ByteArray>): Flow<ByteArray> = flow {
         val carry = ByteArrayOutputStream()
         events.collect { bytes ->
             carry.write(bytes)
@@ -958,10 +973,10 @@ class AsomServer(private val config: AsomServerConfig) {
     }
 
     /** What one re-framed emission contributed to the stream's ledger row. */
-    private class StreamScan(val usage: Usage?, val outChars: Long)
+    internal class StreamScan(val usage: Usage?, val outChars: Long)
 
     /** Tee over the forwarded stream: usage + assistant text size (§5.9 cost). */
-    private fun scanEvents(bytes: ByteArray): StreamScan {
+    internal fun scanEvents(bytes: ByteArray): StreamScan {
         var usage: Usage? = null
         var outChars = 0L
         for (block in bytes.toString(Charsets.UTF_8).split("\n\n")) {

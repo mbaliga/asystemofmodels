@@ -32,6 +32,10 @@ val mapped = linkedMapOf(
     ":core:catalogue" to "../core/catalogue",
     ":core:routing" to "../core/routing",
     ":core:inference-api" to "../core/inference-api",
+    // S3 (s3-mesh-router): `:server` now depends on `:core:mesh-router`, which depends on `:core:manifest` and `:core:mesh`. Pure JVM, mapped under their ROOT paths.
+    ":core:manifest" to "../core/manifest",
+    ":core:mesh" to "../core/mesh",
+    ":core:mesh-router" to "../core/mesh-router",
     ":server" to "../server",
     // S2 (s2-engine-jvm): the llama.cpp JNI engine; engine/build.gradle.kts is inert (engine/tools/check_inert_build_script.py)
     ":engine" to "../engine",

@@ -83,7 +83,7 @@ class InferenceResponse(
     val status: Int,
     val bodyJson: String,
     val servedBy: String?,  // X-Asom-Served-By ("provider/model")
-    val egress: String?,    // X-Asom-Egress ("local" | "cloud")
+    val egress: String?,    // X-Asom-Egress: an OPEN set ("local" | "cloud" | "peer" ...), see "S3 additive changes" (CD-DOC1)
     val costEst: String?,   // X-Asom-Cost-Est (USD, only when derivable)
     val costBasis: String?, // X-Asom-Cost-Basis ("usage" | "heuristic")
 )
@@ -300,3 +300,40 @@ beyond the roadmap v2 delta. The v1 HTTP contract above is otherwise unchanged.
    `promptTokens + max_tokens > n_ctx`. The check runs before decode; there is no silent truncation.
 
 Not served in S2: `/v1/embeddings` for a local model answers 501 `UNSUPPORTED_BY_DRIVER` ("local embeddings are not served in S2").
+
+## S3 additive changes (S3, ratification pending OD-5)
+
+Recorded by `s3-mesh-router` (A1 to A8 of `docs/design/program/S3_PLAN.md` section 3, plus CD-DOC1 and CD-DOC2). **Status: S3, ratification pending
+OD-5.** Everything below is additive and appears ONLY when the owner has turned the mesh on and the calling app's mesh toggle is on; with the mesh off, or
+for an app whose toggle is off, every response and every ledger row is byte-identical to S2. There is no new endpoint, no new request header and no new AIDL method.
+
+- **CD-DOC1: egress is an open set.** `X-Asom-Egress` (`InferenceResponse.egress`) is not a closed enum for a client. Treat `local` as "no content left this
+  device" and ANY other value (`cloud`, `peer`, or a value a later version adds) as "content left the device". Do not map unknown values to `local`, and do not
+  fail on them. The value is the request's **reach**: the furthest class (local < peer < cloud) that received this request's content, including a failed attempt
+  that sent the body before the request was answered elsewhere. A request served on-device after a peer attempt that already received its body therefore says `peer`.
+- **CD-DOC2: the `peer:` Served-By form.** `X-Asom-Served-By` is `provider/model` for the cloud, `local:<modelId>` for this device (S2) and, for a paired device of
+  the owner, `peer:<alias>/<model>`. `<alias>` is a per-app, opaque, lower-case base32 string (16 characters) that identifies the same peer to the same app and
+  nothing else: it is not a node id and it differs between apps. `<model>` is the model id asom offered. A client must not parse `<alias>` and must not display it as a device name.
+- **A1** `X-Asom-Egress: peer` (the request content went to a paired device of the owner, inside this request, over the mesh).
+- **A2** `X-Asom-Egress` means reach (CD-DOC1). The terminal ledger row's `egress` carries the same value; on every v1/S2 path it equals the old value.
+- **A3** `X-Asom-Served-By: peer:<alias>/<model>` (CD-DOC2).
+- **A4** `GET /v1/models` adds entries with `owned_by: "asom-peer"`: models offered by routeEnabled peers that no keyed provider or local engine already lists, and only
+  for an app whose mesh toggle is on. One entry per id. For any other app the listing is exactly the S2 listing.
+- **A5** SSE in-band error event. If the peer serving a stream is lost after the response headers were committed, the stream ends with one event
+  `data: {"error":{"message":"...","type":"server_error","code":"MESH_STREAM_INTERRUPTED"}}`, with NO `data: [DONE]` after it and NO new HTTP status (the status
+  was 200 and stays 200). Nothing else is retried after a commit: a second node would put two models under one header. A non-stream request never sees this: it is
+  failed over before anything reaches the caller.
+- **A6** `X-Asom-Failover` is emitted for the first time, with the values `peer-unavailable` (an earlier peer attempt did not get the content out or was declined)
+  and `peer-lost` (an earlier peer attempt had the content and was then lost). Only these two values exist. It is emitted before the body, on the response that was
+  finally served; it is absent when the first attempt served.
+- **A7** Error `LEDGER_UNAVAILABLE` (HTTP 503, `type: server_error`, `code: "LEDGER_UNAVAILABLE"`): returned only on a mesh path, when an attempt's intent row cannot
+  be made durable and no on-device candidate remains. No content was sent anywhere. Retry later.
+- **A8** Body handling. The router reads `max_tokens` and `max_completion_tokens` (to estimate time). A request sent to a peer carries only this allow-list:
+  `model` (rewritten to the offered id), `messages`, `prompt`, `input`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens`, `temperature`, `top_p`,
+  `stop`, `seed`. `user`, `metadata`, `safety_identifier`, `prompt_cache_key`, `store` and anything unknown are dropped (their NAMES go in the ledger row's
+  `droppedFields`), and a body that uses `tools` or `response_format` is not sent to a peer at all. Provider (cloud) pass-through is unchanged.
+- **No code for "every attempt failed" (OD-S3-5, D42(b)).** If every planned attempt failed, the answer is `ALL_PROVIDERS_COOLING` (503) when the plan had cloud
+  attempts and every one of them failed; in every other case it is HTTP 502 with an `error` object that has `message` and `type: "server_error"` and NO `code`
+  member. A client must treat a missing `code` as "no node could serve this", not as a malformed reply.
+- **What a client does not need to do.** Nothing in the mesh needs the client to register, to send a node id, or to know that a peer exists. A client that only
+  reads the body and treats unknown egress values as "content left the device" is correct.

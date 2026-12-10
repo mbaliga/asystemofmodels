@@ -1,0 +1,1069 @@
+{
+ "family": "R14",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "S3_PLAN 4.9",
+  "ARCHITECTURE.md line 163"
+ ],
+ "vectors": [
+  {
+   "id": "R14-001",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 0 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 0
+   },
+   "expect": {
+    "chunks": []
+   }
+  },
+  {
+   "id": "R14-002",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 1 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 1
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-003",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 9999 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 9999
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 9999
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-004",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 10000 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 10000
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 10000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-005",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 10001 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 10001
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 10000
+     },
+     {
+      "id": "job-1",
+      "workMs": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-006",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 25000 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 25000
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 10000
+     },
+     {
+      "id": "job-1",
+      "workMs": 10000
+     },
+     {
+      "id": "job-2",
+      "workMs": 5000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-007",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 30000 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 30000
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 10000
+     },
+     {
+      "id": "job-1",
+      "workMs": 10000
+     },
+     {
+      "id": "job-2",
+      "workMs": 10000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-008",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "split 95000 ms of work into chunks of at most 10 s",
+   "input": {
+    "kind": "split",
+    "prefix": "job",
+    "totalWorkMs": 95000
+   },
+   "expect": {
+    "chunks": [
+     {
+      "id": "job-0",
+      "workMs": 10000
+     },
+     {
+      "id": "job-1",
+      "workMs": 10000
+     },
+     {
+      "id": "job-2",
+      "workMs": 10000
+     },
+     {
+      "id": "job-3",
+      "workMs": 10000
+     },
+     {
+      "id": "job-4",
+      "workMs": 10000
+     },
+     {
+      "id": "job-5",
+      "workMs": 10000
+     },
+     {
+      "id": "job-6",
+      "workMs": 10000
+     },
+     {
+      "id": "job-7",
+      "workMs": 10000
+     },
+     {
+      "id": "job-8",
+      "workMs": 10000
+     },
+     {
+      "id": "job-9",
+      "workMs": 5000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-009",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "longest first, each to argmin(reserved + est): two equal nodes",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n2",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 4000
+     },
+     {
+      "id": "c2",
+      "workMs": 9000
+     },
+     {
+      "id": "c3",
+      "workMs": 6000
+     },
+     {
+      "id": "c4",
+      "workMs": 2000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c2",
+      "node": "n1",
+      "estMs": 9000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c3",
+      "node": "n2",
+      "estMs": 6000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c1",
+      "node": "n2",
+      "estMs": 4000,
+      "startAfterMs": 6000
+     },
+     {
+      "chunk": "c4",
+      "node": "n1",
+      "estMs": 2000,
+      "startAfterMs": 9000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-010",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a node twice as fast takes about twice the work",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "fast",
+      "speedPermille": 2000
+     },
+     {
+      "id": "slow",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c0",
+      "workMs": 10000
+     },
+     {
+      "id": "c1",
+      "workMs": 10000
+     },
+     {
+      "id": "c2",
+      "workMs": 10000
+     },
+     {
+      "id": "c3",
+      "workMs": 10000
+     },
+     {
+      "id": "c4",
+      "workMs": 10000
+     },
+     {
+      "id": "c5",
+      "workMs": 10000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c0",
+      "node": "fast",
+      "estMs": 5000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c1",
+      "node": "fast",
+      "estMs": 5000,
+      "startAfterMs": 5000
+     },
+     {
+      "chunk": "c2",
+      "node": "slow",
+      "estMs": 10000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c3",
+      "node": "fast",
+      "estMs": 5000,
+      "startAfterMs": 10000
+     },
+     {
+      "chunk": "c4",
+      "node": "fast",
+      "estMs": 5000,
+      "startAfterMs": 15000
+     },
+     {
+      "chunk": "c5",
+      "node": "slow",
+      "estMs": 10000,
+      "startAfterMs": 10000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-011",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "existing reservations steer the first chunk away from a busy node",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n2",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 5000
+     }
+    ],
+    "reservedBefore": [
+     {
+      "node": "n1",
+      "ms": 20000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "n2",
+      "estMs": 5000,
+      "startAfterMs": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-012",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ties go to the lower node id",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "b",
+      "speedPermille": 1000
+     },
+     {
+      "id": "a",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 5000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "a",
+      "estMs": 5000,
+      "startAfterMs": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-013",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "equal chunks, equal nodes: round robin by id",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n2",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n3",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c0",
+      "workMs": 3000
+     },
+     {
+      "id": "c1",
+      "workMs": 3000
+     },
+     {
+      "id": "c2",
+      "workMs": 3000
+     },
+     {
+      "id": "c3",
+      "workMs": 3000
+     },
+     {
+      "id": "c4",
+      "workMs": 3000
+     },
+     {
+      "id": "c5",
+      "workMs": 3000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c0",
+      "node": "n1",
+      "estMs": 3000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c1",
+      "node": "n2",
+      "estMs": 3000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c2",
+      "node": "n3",
+      "estMs": 3000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c3",
+      "node": "n1",
+      "estMs": 3000,
+      "startAfterMs": 3000
+     },
+     {
+      "chunk": "c4",
+      "node": "n2",
+      "estMs": 3000,
+      "startAfterMs": 3000
+     },
+     {
+      "chunk": "c5",
+      "node": "n3",
+      "estMs": 3000,
+      "startAfterMs": 3000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-014",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "batch is admitted when no interactive work is queued",
+   "input": {
+    "kind": "plan",
+    "priority": "BATCH",
+    "interactiveQueued": 0,
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 1000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "n1",
+      "estMs": 1000,
+      "startAfterMs": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-015",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "batch is deferred while interactive work is queued",
+   "input": {
+    "kind": "plan",
+    "priority": "BATCH",
+    "interactiveQueued": 2,
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 1000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": null
+   }
+  },
+  {
+   "id": "R14-016",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "interactive work is never deferred",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "interactiveQueued": 5,
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 1000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "n1",
+      "estMs": 1000,
+      "startAfterMs": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-017",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no nodes: nothing is assigned",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 1000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": []
+   }
+  },
+  {
+   "id": "R14-018",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a speed of 500 permille doubles the estimate",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 500
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 3333
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "n1",
+      "estMs": 6666,
+      "startAfterMs": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-019",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ceil division of the estimate",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 3000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 1000
+     },
+     {
+      "id": "c2",
+      "workMs": 1001
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c2",
+      "node": "n1",
+      "estMs": 334,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c1",
+      "node": "n1",
+      "estMs": 334,
+      "startAfterMs": 334
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-020",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "many small chunks spread over four nodes",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n0",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n2",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n3",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c00",
+      "workMs": 1000
+     },
+     {
+      "id": "c01",
+      "workMs": 1100
+     },
+     {
+      "id": "c02",
+      "workMs": 1200
+     },
+     {
+      "id": "c03",
+      "workMs": 1300
+     },
+     {
+      "id": "c04",
+      "workMs": 1400
+     },
+     {
+      "id": "c05",
+      "workMs": 1500
+     },
+     {
+      "id": "c06",
+      "workMs": 1600
+     },
+     {
+      "id": "c07",
+      "workMs": 1700
+     },
+     {
+      "id": "c08",
+      "workMs": 1800
+     },
+     {
+      "id": "c09",
+      "workMs": 1900
+     },
+     {
+      "id": "c10",
+      "workMs": 2000
+     },
+     {
+      "id": "c11",
+      "workMs": 2100
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c11",
+      "node": "n0",
+      "estMs": 2100,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c10",
+      "node": "n1",
+      "estMs": 2000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c09",
+      "node": "n2",
+      "estMs": 1900,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c08",
+      "node": "n3",
+      "estMs": 1800,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c07",
+      "node": "n3",
+      "estMs": 1700,
+      "startAfterMs": 1800
+     },
+     {
+      "chunk": "c06",
+      "node": "n2",
+      "estMs": 1600,
+      "startAfterMs": 1900
+     },
+     {
+      "chunk": "c05",
+      "node": "n1",
+      "estMs": 1500,
+      "startAfterMs": 2000
+     },
+     {
+      "chunk": "c04",
+      "node": "n0",
+      "estMs": 1400,
+      "startAfterMs": 2100
+     },
+     {
+      "chunk": "c03",
+      "node": "n0",
+      "estMs": 1300,
+      "startAfterMs": 3500
+     },
+     {
+      "chunk": "c02",
+      "node": "n1",
+      "estMs": 1200,
+      "startAfterMs": 3500
+     },
+     {
+      "chunk": "c01",
+      "node": "n2",
+      "estMs": 1100,
+      "startAfterMs": 3500
+     },
+     {
+      "chunk": "c00",
+      "node": "n3",
+      "estMs": 1000,
+      "startAfterMs": 3500
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-021",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "one node much slower than the rest gets the shortest work",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "a",
+      "speedPermille": 1000
+     },
+     {
+      "id": "b",
+      "speedPermille": 1000
+     },
+     {
+      "id": "c",
+      "speedPermille": 250
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c0",
+      "workMs": 8000
+     },
+     {
+      "id": "c1",
+      "workMs": 7500
+     },
+     {
+      "id": "c2",
+      "workMs": 7000
+     },
+     {
+      "id": "c3",
+      "workMs": 6500
+     },
+     {
+      "id": "c4",
+      "workMs": 6000
+     },
+     {
+      "id": "c5",
+      "workMs": 5500
+     },
+     {
+      "id": "c6",
+      "workMs": 5000
+     },
+     {
+      "id": "c7",
+      "workMs": 4500
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c0",
+      "node": "a",
+      "estMs": 8000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c1",
+      "node": "b",
+      "estMs": 7500,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c2",
+      "node": "b",
+      "estMs": 7000,
+      "startAfterMs": 7500
+     },
+     {
+      "chunk": "c3",
+      "node": "a",
+      "estMs": 6500,
+      "startAfterMs": 8000
+     },
+     {
+      "chunk": "c4",
+      "node": "a",
+      "estMs": 6000,
+      "startAfterMs": 14500
+     },
+     {
+      "chunk": "c5",
+      "node": "b",
+      "estMs": 5500,
+      "startAfterMs": 14500
+     },
+     {
+      "chunk": "c6",
+      "node": "c",
+      "estMs": 20000,
+      "startAfterMs": 0
+     },
+     {
+      "chunk": "c7",
+      "node": "b",
+      "estMs": 4500,
+      "startAfterMs": 20000
+     }
+    ]
+   }
+  },
+  {
+   "id": "R14-022",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "reservations on every node: the least loaded wins",
+   "input": {
+    "kind": "plan",
+    "priority": "INTERACTIVE",
+    "nodes": [
+     {
+      "id": "n1",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n2",
+      "speedPermille": 1000
+     },
+     {
+      "id": "n3",
+      "speedPermille": 1000
+     }
+    ],
+    "chunks": [
+     {
+      "id": "c1",
+      "workMs": 4000
+     },
+     {
+      "id": "c2",
+      "workMs": 4000
+     }
+    ],
+    "reservedBefore": [
+     {
+      "node": "n1",
+      "ms": 9000
+     },
+     {
+      "node": "n2",
+      "ms": 3000
+     },
+     {
+      "node": "n3",
+      "ms": 6000
+     }
+    ]
+   },
+   "expect": {
+    "assignments": [
+     {
+      "chunk": "c1",
+      "node": "n2",
+      "estMs": 4000,
+      "startAfterMs": 3000
+     },
+     {
+      "chunk": "c2",
+      "node": "n3",
+      "estMs": 4000,
+      "startAfterMs": 6000
+     }
+    ]
+   }
+  }
+ ]
+}

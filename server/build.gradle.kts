@@ -25,6 +25,7 @@ dependencies {
     api(project(":core:catalogue"))
     api(project(":core:routing"))
     api(project(":core:inference-api"))
+    api(project(":core:mesh-router")) // S3: the mesh pipeline; a server without a MeshRuntime never reaches it
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.ktor.server.core)

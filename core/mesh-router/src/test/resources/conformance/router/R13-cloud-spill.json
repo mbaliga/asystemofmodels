@@ -1,0 +1,6617 @@
+{
+ "family": "R13",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "S3_PLAN 4.1",
+  "S3_PLAN 4.3"
+ ],
+ "vectors": [
+  {
+   "id": "R13-001",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, idle peers: sovereign first, cloud behind in v1 order",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      },
+      {
+       "nodeId": "peer-b",
+       "nodeTag": "peer-b",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "PEER:peer-b/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-002",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, one peer queued past the deadline: it is unusable, so cloud goes ahead of it",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-003",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, two peers, one saturated: the free peer first, cloud, then the saturated peer",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      },
+      {
+       "nodeId": "peer-b",
+       "nodeTag": "peer-b",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-b/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-004",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, both peers saturated: cloud first, then both unusable peers by score",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      },
+      {
+       "nodeId": "peer-b",
+       "nodeTag": "peer-b",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     },
+     {
+      "node": "peer-b",
+      "ms": 65000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-b/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-005",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, a 15 s queue keeps the peer usable (ttft under 20 s, finish under 60 s)",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 15000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-006",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, the batch deadline (600 s) does not lift the 20 s time-to-first-token gate: a 70 s queue is still unusable",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 600000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-007",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, ttft past 20 s makes a peer unusable",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 21000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-008",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, SELF with an engine, a saturated peer and cloud",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": true,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "SELF:self-node/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-009",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, an idle fast peer beats the cloud estimate",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-010",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, a queued peer is overtaken by the first cloud entry",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 30000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-011",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, a queued peer is overtaken by both cloud entries",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 60000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-012",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, stream doubles the time-to-first-token weight",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": true,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 20000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-013",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, cloud at concurrency 4 grows E3 and loses to a peer",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "peer-a",
+      "ms": 3000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "groq": 5000,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-014",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, cloud below concurrency 4 has no queue",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "peer-a",
+      "ms": 9000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-015",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, five live cloud attempts of 20 s: E3 grows by (5-4+1) x 20 s / 4 = 10 s",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "cloud:groq",
+      "ms": 20000
+     },
+     {
+      "node": "peer-a",
+      "ms": 9000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "groq": 10000,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-016",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest, cloud rate measured: faster decode",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {
+       "groq": 200000
+      }
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": 200000
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 8000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-017",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the app bans cloud: no cloud entries at all",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": true,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {}
+   }
+  },
+  {
+   "id": "R13-018",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a keyless node has no cloud: only sovereign candidates, saturated or not",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      },
+      {
+       "nodeId": "peer-b",
+       "nodeTag": "peer-b",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-b/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {}
+   }
+  },
+  {
+   "id": "R13-019",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a keyless node under fastest",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      },
+      {
+       "nodeId": "peer-b",
+       "nodeTag": "peer-b",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 30000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-b/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {}
+   }
+  },
+  {
+   "id": "R13-020",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "No-Train removes the training provider from the cloud list",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": true,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-021",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto with SELF engine, idle",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": true,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "SELF:self-node/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-022",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, this device queued locally past the deadline stays first: SELF is never gated by the usability rule (D9)",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": true,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "self",
+      "ms": 70000
+     },
+     {
+      "node": "peer-a",
+      "ms": 70000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "SELF:self-node/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  },
+  {
+   "id": "R13-023",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest with SELF engine queued",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "fastest",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 60000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": true,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            100000
+           ]
+          ],
+          "prefillMilliTokPerSec": 600000,
+          "ttft0Ms": 100,
+          "steadyMilliTokPerSec": 100000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {
+       "groq": 200.0,
+       "openrouter": 400.0
+      },
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 200.0,
+      "rate": null
+     },
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": 400.0,
+      "rate": null
+     }
+    ],
+    "reservations": [
+     {
+      "node": "self",
+      "ms": 15000
+     }
+    ],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "cloud:groq/llama-3.3-70b",
+     "cloud:openrouter/llama-3.3-70b",
+     "SELF:self-node/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "groq": 0,
+     "openrouter": 0
+    }
+   }
+  },
+  {
+   "id": "R13-024",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "auto, a deadline of 7 s: the peer finishes later, so it is unusable and cloud goes first",
+   "input": {
+    "world": {
+     "nowMonoMs": 1000500,
+     "wallNowMs": 1790000000000,
+     "meshGlobalOn": true,
+     "query": {
+      "model": "llama-3.3-70b",
+      "policyHeader": "auto",
+      "fallback": [],
+      "noTrain": false,
+      "op": "chat",
+      "stream": false,
+      "promptTokens": 100,
+      "promptBytes": 400,
+      "maxTokensCap": 60,
+      "deadlineMs": 7000,
+      "embeddingIdentity": null,
+      "app": {
+       "pkg": "app.a",
+       "meshAllowed": true,
+       "cloudBanned": false,
+       "deviceOnly": false,
+       "allowMeshOnMetered": false,
+       "neverCloudWhenDevicesCanAnswer": false
+      }
+     },
+     "self": {
+      "nodeId": "self-node",
+      "nodeTag": "self-nod",
+      "tier": "SELF",
+      "deviceClass": "PHONE",
+      "peer": null,
+      "files": [
+       {
+        "modelId": "llama-3.3-70b",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "quant": "Q4_K_M",
+        "fileBytes": 5027784832,
+        "catalogueRank": null,
+        "kind": "CHAT",
+        "contextTokens": 32768
+       }
+      ],
+      "priors": [
+       {
+        "nodeId": "self-node",
+        "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "backend": "cpu",
+        "prior": {
+         "decodeAt": [
+          [
+           512,
+           5000
+          ]
+         ],
+         "prefillMilliTokPerSec": 30000,
+         "ttft0Ms": 200,
+         "steadyMilliTokPerSec": 4000,
+         "throttleOnsetMs": 180000,
+         "powerMilliW": 5000,
+         "kvBytesPerToken": 100000,
+         "peakProcessBytes": 6000000000,
+         "flags": []
+        }
+       }
+      ],
+      "self": {
+       "batteryPermille": 900,
+       "charging": false,
+       "onBattery": true,
+       "saver": false,
+       "batteryDesignMilliWh": 19000,
+       "thermalCode": 0,
+       "governor": "RUN",
+       "availBytes": 20000000000,
+       "loaded": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+       ],
+       "userActive": false,
+       "busyForMs": 0,
+       "hasEngine": false,
+       "backend": "cpu",
+       "localQueueMs": 0
+      },
+      "state": null,
+      "stateRxMonoMs": null,
+      "sessionOpen": false,
+      "goawaySeen": false,
+      "link": null,
+      "breaker": {
+       "coolingUntilMonoMs": null,
+       "declineBackoffUntilMonoMs": null,
+       "halfOpen": false
+      },
+      "lastSameFileMonoMs": {},
+      "ownReservationsMs": 0,
+      "maxContextTokens": null,
+      "batteryDesignMilliWh": null,
+      "stateRegressed": false
+     },
+     "peers": [
+      {
+       "nodeId": "peer-a",
+       "nodeTag": "peer-a",
+       "tier": "PEER",
+       "deviceClass": "DESKTOP",
+       "peer": {
+        "paired": true,
+        "routeEnabled": true,
+        "inferGrantedToMe": true,
+        "requireCharging": false,
+        "limits": {
+         "maxConcurrent": 1,
+         "maxBodyBytes": 8388608,
+         "maxTokens": 4096,
+         "rpm": 30,
+         "idleUnloadMs": 300000
+        }
+       },
+       "files": [
+        {
+         "modelId": "llama-3.3-70b",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "quant": "Q4_K_M",
+         "fileBytes": 5027784832,
+         "catalogueRank": null,
+         "kind": "CHAT",
+         "contextTokens": 32768
+        }
+       ],
+       "priors": [
+        {
+         "nodeId": "peer-a",
+         "fileSha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+         "backend": "metal",
+         "prior": {
+          "decodeAt": [
+           [
+            512,
+            12000
+           ]
+          ],
+          "prefillMilliTokPerSec": 60000,
+          "ttft0Ms": 300,
+          "steadyMilliTokPerSec": 12000,
+          "throttleOnsetMs": null,
+          "powerMilliW": null,
+          "kvBytesPerToken": 100000,
+          "peakProcessBytes": 6000000000,
+          "flags": []
+         }
+        }
+       ],
+       "self": null,
+       "state": {
+        "seq": 10,
+        "sampledAgeMs": 0,
+        "fsm": "SERVING",
+        "powerSource": "ac",
+        "charging": false,
+        "batteryBand": null,
+        "thermalBand": 0,
+        "governor": "RUN",
+        "backend": "metal",
+        "commit": "0123abc",
+        "confVersion": "0.2.0",
+        "held": [
+         "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "queueBucket": 0,
+        "manifestSeq": null,
+        "manifestDigest": null
+       },
+       "stateRxMonoMs": 1000000,
+       "sessionOpen": true,
+       "goawaySeen": false,
+       "link": {
+        "rttMs": 10,
+        "kbps": 100000,
+        "path": "LAN",
+        "metered": false,
+        "sessionWarm": true,
+        "samples": 5
+       },
+       "breaker": {
+        "coolingUntilMonoMs": null,
+        "declineBackoffUntilMonoMs": null,
+        "halfOpen": false
+       },
+       "lastSameFileMonoMs": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 1000000
+       },
+       "ownReservationsMs": 0,
+       "maxContextTokens": null,
+       "batteryDesignMilliWh": null,
+       "stateRegressed": false
+      }
+     ],
+     "cloud": {
+      "keysPresent": [
+       "openrouter",
+       "groq"
+      ],
+      "coolingUntilWallMs": {},
+      "ewmaMs": {},
+      "cloudRates": {}
+     },
+     "tracker": [],
+     "caps": [],
+     "penalties": {},
+     "appEwmaOut": {},
+     "config": {}
+    },
+    "cloud": [
+     {
+      "provider": "openrouter",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     },
+     {
+      "provider": "groq",
+      "model": "llama-3.3-70b",
+      "rank": null,
+      "ewmaMs": null,
+      "rate": null
+     }
+    ],
+    "reservations": [],
+    "cloudConcurrency": 4
+   },
+   "expect": {
+    "order": [
+     "cloud:openrouter/llama-3.3-70b",
+     "cloud:groq/llama-3.3-70b",
+     "PEER:peer-a/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    ],
+    "cloudQueue": {
+     "openrouter": 0,
+     "groq": 0
+    }
+   }
+  }
+ ]
+}

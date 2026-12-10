@@ -1,0 +1,651 @@
+{
+ "family": "R11",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "S3_PLAN 4.4"
+ ],
+ "vectors": [
+  {
+   "id": "R11-001",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 1000 ms, waited 8000 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 1000,
+    "elapsedMs": 8000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-002",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 1000 ms, waited 8001 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 1000,
+    "elapsedMs": 8001,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": true
+    }
+   }
+  },
+  {
+   "id": "R11-003",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 5000 ms, waited 10000 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 5000,
+    "elapsedMs": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-004",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 5000 ms, waited 10001 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 5000,
+    "elapsedMs": 10001,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": true
+    }
+   }
+  },
+  {
+   "id": "R11-005",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 5000 ms, waited 10001 ms, committed=False, replaced=True",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 5000,
+    "elapsedMs": 10001,
+    "headersCommitted": false,
+    "alreadyReplaced": true
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": false
+    }
+   }
+  },
+  {
+   "id": "R11-006",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 5000 ms, waited 10001 ms, committed=True, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 5000,
+    "elapsedMs": 10001,
+    "headersCommitted": true,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": false
+    }
+   }
+  },
+  {
+   "id": "R11-007",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 0 ms, waited 8001 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 0,
+    "elapsedMs": 8001,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": true
+    }
+   }
+  },
+  {
+   "id": "R11-008",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 30000 ms, waited 59999 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 30000,
+    "elapsedMs": 59999,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-009",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k1: estimate 30000 ms, waited 60001 ms, committed=False, replaced=False",
+   "input": {
+    "rule": "k1",
+    "estTtftMs": 30000,
+    "elapsedMs": 60001,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_TTFT",
+     "replace": true
+    }
+   }
+  },
+  {
+   "id": "R11-010",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 40 tokens in 10001 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 40,
+    "decodeMs": 10001,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_SLOW",
+     "replace": true
+    }
+   }
+  },
+  {
+   "id": "R11-011",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 31 tokens in 100000 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 31,
+    "decodeMs": 100000,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-012",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 100 tokens in 10000 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 100,
+    "decodeMs": 10000,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-013",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 40 tokens in 4000 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 40,
+    "decodeMs": 4000,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-014",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 40 tokens in 10000 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 40,
+    "decodeMs": 10000,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-015",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=True 100 tokens in 100000 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": true,
+    "tokens": 100,
+    "decodeMs": 100000,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-016",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 64 tokens in 0 ms against 10000 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 64,
+    "decodeMs": 0,
+    "estDec": 10000,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-017",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k2: stream=False 64 tokens in 20000 ms against 0 milliTok/s",
+   "input": {
+    "rule": "k2",
+    "stream": false,
+    "tokens": 64,
+    "decodeMs": 20000,
+    "estDec": 0,
+    "headersCommitted": false,
+    "alreadyReplaced": false
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-018",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k3: a stream that ended with 100 tokens in 100000 ms",
+   "input": {
+    "rule": "k3",
+    "tokens": 100,
+    "decodeMs": 100000,
+    "estDec": 10000
+   },
+   "expect": {
+    "kick": {
+     "kind": "EVICTED_SLOW",
+     "replace": false
+    }
+   }
+  },
+  {
+   "id": "R11-019",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k3: a stream that ended with 100 tokens in 5000 ms",
+   "input": {
+    "rule": "k3",
+    "tokens": 100,
+    "decodeMs": 5000,
+    "estDec": 10000
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-020",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "k3: a stream that ended with 31 tokens in 100000 ms",
+   "input": {
+    "rule": "k3",
+    "tokens": 31,
+    "decodeMs": 100000,
+    "estDec": 10000
+   },
+   "expect": {
+    "kick": null
+   }
+  },
+  {
+   "id": "R11-021",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "first kick: cooling for 5 minutes, then half-open",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "kick": {
+       "at": 0
+      }
+     },
+     {
+      "view": {
+       "at": 1
+      }
+     },
+     {
+      "view": {
+       "at": 299999
+      }
+     },
+     {
+      "view": {
+       "at": 300000
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     {
+      "coolingUntil": 300000,
+      "halfOpen": false
+     },
+     {
+      "coolingUntil": 300000,
+      "halfOpen": false
+     },
+     {
+      "coolingUntil": 300000,
+      "halfOpen": true
+     }
+    ],
+    "strikes": 1
+   }
+  },
+  {
+   "id": "R11-022",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a failed probe doubles the back-off to 10 minutes",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "kick": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 300000
+      }
+     },
+     {
+      "view": {
+       "at": 300001
+      }
+     },
+     {
+      "view": {
+       "at": 900000
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     {
+      "coolingUntil": 900000,
+      "halfOpen": false
+     },
+     {
+      "coolingUntil": 900000,
+      "halfOpen": true
+     }
+    ],
+    "strikes": 2
+   }
+  },
+  {
+   "id": "R11-023",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the back-off is capped at 60 minutes",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "kick": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "probeFailed": {
+       "at": 0
+      }
+     },
+     {
+      "view": {
+       "at": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     {
+      "coolingUntil": 3600000,
+      "halfOpen": false
+     }
+    ],
+    "strikes": 10
+   }
+  },
+  {
+   "id": "R11-024",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "an answered probe clears the peer",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "kick": {
+       "at": 0
+      }
+     },
+     {
+      "probeAnswered": true
+     },
+     {
+      "view": {
+       "at": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     null
+    ],
+    "strikes": 0
+   }
+  },
+  {
+   "id": "R11-025",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "three kicks: 5, 10 and 20 minutes (the last one counts from its own time)",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "kick": {
+       "at": 10
+      }
+     },
+     {
+      "kick": {
+       "at": 20
+      }
+     },
+     {
+      "kick": {
+       "at": 30
+      }
+     },
+     {
+      "view": {
+       "at": 31
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     {
+      "coolingUntil": 1200030,
+      "halfOpen": false
+     }
+    ],
+    "strikes": 3
+   }
+  },
+  {
+   "id": "R11-026",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a peer never kicked has no view",
+   "input": {
+    "rule": "backoff",
+    "events": [
+     {
+      "view": {
+       "at": 5
+      }
+     }
+    ]
+   },
+   "expect": {
+    "views": [
+     null
+    ],
+    "strikes": 0
+   }
+  }
+ ]
+}
