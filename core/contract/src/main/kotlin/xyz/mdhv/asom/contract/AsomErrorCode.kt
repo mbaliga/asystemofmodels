@@ -35,6 +35,19 @@ enum class AsomErrorCode(val httpStatus: Int, val openAiType: String) {
 
     /** S2 (roadmap v2): the local engine's RAM guard refused to load/run the model. */
     MODEL_OOM(503, "server_error"),
+
+    /**
+     * S3 A7 (D5): returned only when a peer attempt's intent ledger row cannot be made durable and no local
+     * candidate remains. Mesh paths only.
+     */
+    LEDGER_UNAVAILABLE(503, "server_error"),
+}
+
+/**
+ * SSE in-band error values (S3 A5). NOT an [AsomErrorCode]: no HTTP status, and no `[DONE]` follows the event.
+ */
+object SseErrorCodes {
+    const val MESH_STREAM_INTERRUPTED = "MESH_STREAM_INTERRUPTED"
 }
 
 /** Exception carrying a typed contract error through server/router layers. */

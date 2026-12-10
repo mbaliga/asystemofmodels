@@ -15,6 +15,8 @@ class ContractFreezeTest {
                 "ALL_PROVIDERS_COOLING", "LOCAL_ENGINE_ABSENT", "UNSUPPORTED_BY_DRIVER",
                 // S2 (roadmap v2): CONTEXT_OVERFLOW, MODEL_OOM. LOCAL_MODEL_ABSENT was dropped.
                 "CONTEXT_OVERFLOW", "MODEL_OOM",
+                // S3 A7 (mesh paths only).
+                "LEDGER_UNAVAILABLE",
             ),
             AsomErrorCode.entries.map { it.name }.toSet(),
         )

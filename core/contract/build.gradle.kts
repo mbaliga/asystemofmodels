@@ -24,3 +24,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.test {
+    // S3: the W00/W01/W01b vectors are read in place from lab/conformance (a separate build; nothing here depends on it).
+    systemProperty("asom.conformanceDir", projectDir.resolve("../../lab/conformance").canonicalPath)
+}

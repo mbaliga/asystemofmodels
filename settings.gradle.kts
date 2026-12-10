@@ -24,6 +24,8 @@ include(":core:contract")
 include(":core:catalogue")
 include(":core:routing")
 include(":core:inference-api")
+include(":core:manifest")
+include(":core:mesh")
 include(":server")
 
 // Android modules — included only when an Android SDK is available.

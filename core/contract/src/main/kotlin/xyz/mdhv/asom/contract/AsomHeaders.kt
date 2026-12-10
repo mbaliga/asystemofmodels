@@ -15,4 +15,7 @@ object AsomHeaders {
     const val EGRESS = "X-Asom-Egress"
     const val COST_EST = "X-Asom-Cost-Est"
     const val COST_BASIS = "X-Asom-Cost-Basis"
+
+    /** S3 A6: values `peer-unavailable` and `peer-lost` only (see [Failover]). */
+    const val FAILOVER = "X-Asom-Failover"
 }

@@ -72,9 +72,9 @@ class RouteRecordTest {
     }
 
     @Test
-    fun `egress wire values are the frozen four classes`() {
+    fun `egress wire values are the four v1 classes plus peer`() {
         assertEquals(
-            listOf("local", "cloud", "catalogue", "download"),
+            listOf("local", "cloud", "catalogue", "download", "peer"),
             Egress.entries.map { it.wire },
         )
     }
