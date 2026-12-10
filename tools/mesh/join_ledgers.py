@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Independent ledger join and law checker for exported asom ledgers (design 8.4). Standard library only; run it as `python3 -I`.
+
+    join_ledgers.py <run-dir> [--json <file>] [--compare <asom-loadgen report.json>]
+    join_ledgers.py --selftest
+
+<run-dir>/nodes/<name>/ledger.jsonl is required; identity.json ({"name","tag"}) gives a node its mesh tag, which the cross-node joins need.
+It reads files only: it never reaches a node, and it never reads another machine's ledger over a network.
+
+It was written from the text of ASOM_MESH_DESIGN.md section 8.4 (the row schema, the "which frame produces which rows" table, laws L-L14, L-L16, L-L17, L-L18 and the
+Export paragraph), NOT from the Kotlin checker in desktop/loadgen. CI runs both and requires identical numbers (`--compare`). When the two disagree, one of them misreads
+the text; the disagreement is the finding, and neither is "the reference".
+
+What the checks prove: that the exported accounts are consistent with each other and with the law text. What they cannot prove: that a row is true (rows are a node's own
+account and are not tamper-evident), durability ordering across a crash (the SIGKILL harness does that), or anything about a node whose export is missing.
+Sessions that did not close in order on both nodes (a killed node writes no close row) are not judged by L-L16; they are counted and listed.
+"""
+import copy
+import json
+import os
+import sys
+
+FRAME_KINDS = ("CONTROL", "PAIRING", "REVOCATION", "MANIFEST_SENT", "MANIFEST_RECEIVED")
+SESSION_OPEN_MODES = ("established", "pairing")
+# design 8.4 table: the frames whose rows L-L16 covers, which a live fleet must have exercised on both ends
+MUST_EXERCISE = ("HELLO", "HELLO_ACK", "STATE_REQ", "STATE")
+LISTED = 20
+
+
+def load_node(d):
+    rows = []
+    with open(os.path.join(d, "ledger.jsonl"), encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                rows.append(json.loads(line))
+    ident = {}
+    p = os.path.join(d, "identity.json")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as f:
+            ident = json.load(f)
+    return {"name": ident.get("name") or os.path.basename(d.rstrip("/")), "tag": ident.get("tag"), "rows": rows}
+
+
+def load_run(run):
+    base = os.path.join(run, "nodes")
+    dirs = sorted(os.path.join(base, n) for n in os.listdir(base) if os.path.isfile(os.path.join(base, n, "ledger.jsonl")))
+    if not dirs:
+        raise SystemExit(f"no node directory with a ledger.jsonl under {base}")
+    return [load_node(d) for d in dirs]
+
+
+def listed(v):
+    return v[:LISTED] + ([f"... and {len(v) - LISTED} more"] if len(v) > LISTED else [])
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- L-L14
+def law_l14(nodes):
+    """Every outbound TCP connect has a durable DIAL intent before it: in file order, a DIAL outcome is preceded by the DIAL intent of the same session id."""
+    viol, cases, open_dials = [], 0, 0
+    for n in nodes:
+        seen_intent, seen_outcome = set(), set()
+        for i, r in enumerate(n["rows"]):
+            if r.get("meshKind") != "DIAL":
+                continue
+            cases += 1
+            sid = r.get("sessionId")
+            if not sid or not r.get("destAddr"):
+                viol.append(f"{n['name']}: DIAL row #{i} lacks sessionId or destAddr")
+                continue
+            if r.get("phase") == "INTENT":
+                seen_intent.add(sid)
+            elif r.get("phase") == "OUTCOME":
+                seen_outcome.add(sid)
+                if sid not in seen_intent:
+                    viol.append(f"{n['name']}: DIAL outcome #{i} (session {sid}) precedes or lacks its intent")
+        open_dials += len(seen_intent - seen_outcome)
+    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {"dialsWithoutOutcome": open_dials}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- sessions
+def frame_event(r):
+    """(direction, code) for a per-frame row of the 8.4 table, else None. A sent frame's row records its bytes in bytesOut, a received frame's in bytesIn."""
+    k = r.get("meshKind")
+    if k not in FRAME_KINDS:
+        return None
+    if k in ("MANIFEST_SENT", "MANIFEST_RECEIVED"):
+        return ("S" if k == "MANIFEST_SENT" else "R", "MANIFEST")
+    if (r.get("bytesOut") or 0) > 0:
+        return ("S", r.get("meshCode") or "?")
+    if (r.get("bytesIn") or 0) > 0:
+        return ("R", r.get("meshCode") or "?")
+    return None
+
+
+def sessions_of(node):
+    """session id -> {"closed": bool, "n": {(dir, code): count}}"""
+    out = {}
+    for r in node["rows"]:
+        sid = r.get("sessionId")
+        if not sid:
+            continue
+        s = out.setdefault(sid, {"closed": False, "n": {}, "closeIn": 0})
+        if r.get("meshKind") == "SESSION" and r.get("meshCode") not in SESSION_OPEN_MODES and r.get("meshCode") is not None:
+            s["closed"] = True
+            s["closeIn"] += r.get("bytesIn") or 0   # application bytes no other row covers: a frame that arrived after this node began to close (8.4: "input read after a failure")
+        ev = frame_event(r)
+        if ev:
+            s["n"][ev] = s["n"].get(ev, 0) + 1
+    return out
+
+
+def goaways(side, d):
+    """Sum of the GOAWAY frame rows (any reason) a session side wrote in direction d ("S" sent, "R" received)."""
+    return sum(c for (dd, code), c in side["n"].items() if dd == d and code.startswith("GOAWAY"))
+
+
+def delivered_end(sx, sy):
+    """The transport carried the end of the session: every GOAWAY either side sent was received by the other. A session whose connection died under the chaos (an address change, a killed
+    node) has frames written (durably, before the send) that no one received; it is not judged."""
+    return goaways(sx, "S") == goaways(sy, "R") and goaways(sy, "S") == goaways(sx, "R")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- L-L16
+def law_l16(nodes):
+    """Per session closed by both nodes AND whose GOAWAY frames were delivered (see delivered_end): every frame one node sent is a received row on the other, same code, same count (a frame the receiver did not log is excused only when the receiver's SESSION close row carries uncovered input bytes: it arrived while that node was closing, and 8.4 puts such bytes on the close row). Every attempt intent on a session its node closed
+    has an outcome row. The frames HELLO, HELLO_ACK, STATE_REQ and STATE must each have been exercised, or the law is vacuous."""
+    viol, cases, judged, excused = [], 0, 0, 0
+    exercised = {}
+    side = {n["name"]: sessions_of(n) for n in nodes}
+    for ia in range(len(nodes)):
+        for ib in range(ia + 1, len(nodes)):
+            a, b = nodes[ia]["name"], nodes[ib]["name"]
+            for sid, sa in side[a].items():
+                sb = side[b].get(sid)
+                if sb is None or not (sa["closed"] and sb["closed"]) or not delivered_end(sa, sb):
+                    continue
+                judged += 1
+                codes = sorted({c for (_, c) in list(sa["n"]) + list(sb["n"])})
+                for c in codes:
+                    for (src, dst, sname, dname) in ((sa, sb, a, b), (sb, sa, b, a)):
+                        sent, recv = src["n"].get(("S", c), 0), dst["n"].get(("R", c), 0)
+                        cases += 1
+                        if sent:
+                            exercised[c] = exercised.get(c, 0) + sent
+                        if sent > recv and dst["closeIn"] > 0:
+                            excused += 1   # the frame reached the closing receiver, whose SESSION close row carries its bytes
+                        elif sent != recv:
+                            viol.append(f"session {sid} {c}: {sname} wrote {sent} sent row(s), {dname} wrote {recv} received row(s)")
+    for n in nodes:
+        closed = {sid for sid, s in side[n["name"]].items() if s["closed"]}
+        have_outcome = {(r.get("meshKind"), r.get("attemptId")) for r in n["rows"] if r.get("meshKind") in ("INFER_SENT", "INFER_SERVED") and r.get("phase") == "OUTCOME"}
+        for r in n["rows"]:
+            if r.get("meshKind") in ("INFER_SENT", "INFER_SERVED") and r.get("phase") == "INTENT" and r.get("sessionId") in closed:
+                cases += 1
+                if (r["meshKind"], r.get("attemptId")) not in have_outcome:
+                    viol.append(f"{n['name']}: {r['meshKind']} attempt {r.get('attemptId')} has an intent and no outcome on a closed session")
+    for m in MUST_EXERCISE:
+        if not exercised.get(m):
+            viol.append(f"non-vacuity: no {m} frame was exercised on a session closed by both nodes")
+    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {"sessionsJudged": judged, "excusedByCloseBytes": excused}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- L-L17
+def law_l17(nodes):
+    """Content is preceded by a durable intent of the same destination class in the same node's file."""
+    viol, cases = [], 0
+    for n in nodes:
+        rows = n["rows"]
+        first = {}
+        for i, r in enumerate(rows):
+            if r.get("phase") != "INTENT":
+                continue
+            mk, eg = r.get("meshKind"), r.get("egress")
+            if mk == "INFER_SENT":
+                first.setdefault(("peer-attempt", r.get("attemptId")), i)
+                first.setdefault(("peer-request", r.get("requestId")), i)
+            elif mk == "INFER_SERVED":
+                first.setdefault(("lend-attempt", r.get("attemptId")), i)
+            elif mk is None and eg == "CLOUD":
+                first.setdefault(("cloud-attempt", r.get("attemptId")), i)
+                first.setdefault(("cloud-request", r.get("requestId")), i)
+
+        def need(key, i, what):
+            nonlocal cases
+            cases += 1
+            if key not in first or first[key] > i:
+                viol.append(f"{n['name']}: {what} (row #{i}) has no earlier intent row {key}")
+
+        for i, r in enumerate(rows):
+            mk, ph, eg = r.get("meshKind"), r.get("phase"), r.get("egress")
+            if mk == "INFER_SENT" and ph == "OUTCOME" and (r.get("bytesOut") or 0) > 0:
+                need(("peer-attempt", r.get("attemptId")), i, "peer attempt that sent content")
+            elif mk == "INFER_SERVED" and ph == "OUTCOME" and r.get("status") == 200:
+                need(("lend-attempt", r.get("attemptId")), i, "lender attempt that served")
+            elif mk is None and eg == "CLOUD" and ph == "OUTCOME" and not r.get("terminal") and (r.get("bytesOut") or 0) > 0:
+                need(("cloud-attempt", r.get("attemptId")), i, "cloud attempt that sent content")
+            elif r.get("terminal") and r.get("reach") == "PEER":
+                need(("peer-request", r.get("requestId")), i, "terminal row of a request that reached a peer")
+            elif r.get("terminal") and r.get("reach") == "CLOUD":
+                need(("cloud-request", r.get("requestId")), i, "terminal row of a request that reached the cloud")
+    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- L-L18
+def law_l18(nodes):
+    """The terminal row names the serving attempt: provider is `peer:` plus the serving outcome row's peerNode; the model equals the one that row recorded, when it recorded one;
+    attemptIndex is constant across an attempt's rows and differs between the attempts of one request. (8.4 says it is 0-based within the request; an attempt that failed at the
+    dial has only DIAL rows, which carry no request id, so a failed-over request can legitimately start above 0. Those are counted as indexGaps, not violations.)"""
+    viol, cases, model_unchecked, index_gaps = [], 0, 0, 0
+    for n in nodes:
+        by_req = {}
+        for r in n["rows"]:
+            if r.get("requestId"):
+                by_req.setdefault(r["requestId"], []).append(r)
+        for req, rs in by_req.items():
+            term = next((r for r in rs if r.get("terminal")), None)
+            ok2xx = lambda r: 200 <= (r.get("status") or 0) <= 299
+            if term and term.get("servedClass") == "PEER":
+                cases += 1
+                serving = [r for r in rs if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and ok2xx(r)]
+                if len(serving) != 1:
+                    viol.append(f"{n['name']}: request {req} is PEER-served with {len(serving)} serving outcome rows")
+                else:
+                    s = serving[0]
+                    if term.get("servedProvider") != "peer:" + str(s.get("peerNode")):
+                        viol.append(f"{n['name']}: request {req} servedProvider {term.get('servedProvider')} != peer:{s.get('peerNode')}")
+                    if term.get("peerNode") != s.get("peerNode"):
+                        viol.append(f"{n['name']}: request {req} terminal peerNode differs from the serving row")
+                    if term.get("attemptIndex") != s.get("attemptIndex"):
+                        viol.append(f"{n['name']}: request {req} terminal attemptIndex differs from the serving attempt's")
+                    if s.get("servedModel") is not None:
+                        if term.get("servedModel") != s.get("servedModel"):
+                            viol.append(f"{n['name']}: request {req} servedModel differs from the serving row")
+                    else:
+                        model_unchecked += 1
+            elif term and term.get("servedClass") == "CLOUD":
+                cases += 1
+                serving = [r for r in rs if r.get("meshKind") is None and r.get("egress") == "CLOUD" and r.get("phase") == "OUTCOME" and not r.get("terminal") and ok2xx(r)]
+                if len(serving) != 1:
+                    viol.append(f"{n['name']}: request {req} is CLOUD-served with {len(serving)} serving outcome rows")
+                elif (term.get("servedProvider"), term.get("servedModel")) != (serving[0].get("servedProvider"), serving[0].get("servedModel")):
+                    viol.append(f"{n['name']}: request {req} terminal provider/model differ from the cloud outcome row")
+            idx_rows = [r for r in rs if r.get("attemptId") and r.get("attemptIndex") is not None and not r.get("terminal")]  # the terminal row is the request's own record and has its own attempt id
+            if idx_rows:
+                cases += 1
+                per = {}
+                for r in idx_rows:
+                    per.setdefault(r["attemptId"], set()).add(r["attemptIndex"])
+                for a, s_ in per.items():
+                    if len(s_) != 1:
+                        viol.append(f"{n['name']}: attempt {a} has rows with different attemptIndex")
+                firsts = [next(iter(s_)) for s_ in per.values() if len(s_) == 1]
+                if firsts and (len(firsts) != len(set(firsts)) or min(firsts) < 0):
+                    viol.append(f"{n['name']}: request {req} gives two attempts the same attemptIndex (or a negative one)")
+                if min(r["attemptIndex"] for r in idx_rows) > 0:
+                    index_gaps += 1
+    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {"modelUnchecked": model_unchecked, "indexGaps": index_gaps}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- the join
+def join(nodes):
+    """Export paragraph of 8.4: requester and lender rows meet on (requester tag, lender tag, attemptId)."""
+    by_tag = {n["tag"]: n for n in nodes if n.get("tag")}
+    req, lend, collisions = {}, {}, 0
+    for n in nodes:
+        for r in n["rows"]:
+            a = r.get("attemptId")
+            if not a:
+                continue
+            if r.get("meshKind") == "INFER_SENT":
+                key = (n["name"], a)
+                if r.get("phase") == "INTENT" and key in req:
+                    collisions += 1
+                req.setdefault(key, (n, r.get("peerNode"), r.get("sessionId")))
+            elif r.get("meshKind") == "INFER_SERVED":
+                lend.setdefault((n["name"], a), (n, r.get("peerNode"), r.get("sessionId")))
+    joined = r_orph = l_orph = external = in_closed = 0
+    detail, matched = [], set()
+    side0 = {n["name"]: sessions_of(n) for n in nodes}
+
+    def closed_both(x, y, sid):
+        sx, sy = side0[x].get(sid), side0[y].get(sid)
+        return bool(sx and sy and sx["closed"] and sy["closed"] and delivered_end(sx, sy))
+
+    for (rn, a), (node, peer, sid) in req.items():
+        lender = by_tag.get(peer)
+        if lender is None:
+            external += 1
+            continue
+        got = lend.get((lender["name"], a))
+        if got and got[1] is not None and got[1] == node.get("tag"):
+            joined += 1
+            matched.add((lender["name"], a))
+        else:
+            r_orph += 1
+            in_closed += closed_both(rn, lender["name"], sid)
+            detail.append(f"requester {rn} attempt {a} -> {lender['name']}: no lender row")
+    for (ln, a), (node, peer, sid) in lend.items():
+        if (ln, a) in matched:
+            continue
+        requester = by_tag.get(peer)
+        if requester is None:
+            external += 1
+            continue
+        l_orph += 1
+        in_closed += closed_both(ln, requester["name"], sid)
+        detail.append(f"lender {ln} attempt {a} <- {requester['name']}: no requester row")
+    side = {n["name"]: sessions_of(n) for n in nodes}
+    both = rest = judged = 0
+    for ia in range(len(nodes)):
+        for ib in range(ia + 1, len(nodes)):
+            for sid, sa in side[nodes[ia]["name"]].items():
+                sb = side[nodes[ib]["name"]].get(sid)
+                if sb is None:
+                    continue
+                if sa["closed"] and sb["closed"]:
+                    both += 1
+                    judged += delivered_end(sa, sb)
+                else:
+                    rest += 1
+    return {"attemptsJoined": joined, "requesterOrphans": r_orph, "lenderOrphans": l_orph, "externalAttempts": external, "orphansInClosedSessions": in_closed, "collisions": collisions,
+            "sessionsClosedBoth": both, "sessionsJudged": judged, "sessionsOpenOrOneSided": rest, "orphanDetail": detail[:LISTED]}
+
+
+def check(nodes):
+    return {"laws": {"L-L14": law_l14(nodes), "L-L16": law_l16(nodes), "L-L17": law_l17(nodes), "L-L18": law_l18(nodes)}, "joins": {"attempts": join(nodes)}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- compare with the Kotlin report
+def compare(mine, report):
+    """Each number the two checkers share. Returns (lines, ok)."""
+    lines, ok = [], True
+    for law, m in mine["laws"].items():
+        k = report["laws"][law]
+        for field, mv, kv in (("cases", m["cases"], k["cases"]), ("violationCount", m["violationCount"], k["violationCount"])):
+            same = mv == kv
+            ok &= same
+            lines.append(("PASS" if same else "FAIL") + f" agree {law}.{field}: join_ledgers.py={mv} asom-loadgen={kv}")
+    for field, mv in mine["joins"]["attempts"].items():
+        if field == "orphanDetail":
+            continue
+        kv = report["joins"]["attempts"][field]
+        same = mv == kv
+        ok &= same
+        lines.append(("PASS" if same else "FAIL") + f" agree joins.{field}: join_ledgers.py={mv} asom-loadgen={kv}")
+    return lines, ok
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- selftest
+def fixture_nodes():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return load_run(os.path.join(here, "..", "..", "desktop", "loadgen", "src", "test", "resources", "fixtures", "two-process"))
+
+
+def selftest():
+    """Negative controls. The captured two-process run is the positive control (it must pass every law); each mutant breaks exactly one thing and must be caught by exactly the
+    law that owns it. A checker that passes everything is not a checker."""
+    base = fixture_nodes()
+    problems = []
+
+    def total_violations(res):
+        return {k: v["violationCount"] for k, v in res["laws"].items()}
+
+    res = check(base)
+    for law, v in res["laws"].items():
+        # the capture closed only ONE session on both nodes (the lender was killed in the scenario), and STATE_REQ/STATE happened on another, so L-L16's non-vacuity
+        # rule fires for exactly those two types; every other violation in the capture would be a real one
+        real = [x for x in v["violations"] if not x.startswith("non-vacuity")]
+        expect_vacuous = law == "L-L16"
+        print(f"{'PASS' if not real and v['cases'] > 0 else 'FAIL'} positive control: captured run, {law}: cases={v['cases']} violations={v['violationCount']} (non-vacuity notices are expected only for L-L16 on this capture)")
+        if real or not v["cases"] or (v["violationCount"] and not expect_vacuous):
+            problems.append(f"positive control {law}")
+    if res["joins"]["attempts"]["attemptsJoined"] < 1 or res["joins"]["attempts"]["requesterOrphans"] or res["joins"]["attempts"]["lenderOrphans"]:
+        problems.append("positive control join")
+    print(f"{'PASS' if 'join' not in ''.join(problems) else 'FAIL'} positive control: attempts joined={res['joins']['attempts']['attemptsJoined']} orphans={res['joins']['attempts']['requesterOrphans']}/{res['joins']['attempts']['lenderOrphans']}")
+
+    def mutate(fn):
+        nodes = copy.deepcopy(base)
+        fn(nodes)
+        return check(nodes)
+
+    def node(nodes, name):
+        return next(n for n in nodes if n["name"] == name)
+
+    def first_index(rows, **kw):
+        return next(i for i, r in enumerate(rows) if all(r.get(k) == v for k, v in kw.items()))
+
+    def m_missing_intent(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        del rows[first_index(rows, meshKind="INFER_SENT", phase="INTENT")]
+
+    def m_orphan(nodes):
+        rows = node(nodes, "lender")["rows"]
+        a = rows[first_index(rows, meshKind="INFER_SERVED", phase="INTENT")]["attemptId"]
+        rows[:] = [r for r in rows if not (r.get("attemptId") == a and r.get("meshKind") == "INFER_SERVED")]
+
+    def m_content_before_intent(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        i = first_index(rows, meshKind="INFER_SENT", phase="INTENT")
+        j = next(k for k in range(i + 1, len(rows)) if rows[k].get("attemptId") == rows[i]["attemptId"] and rows[k].get("phase") == "OUTCOME")
+        rows[i], rows[j] = rows[j], rows[i]
+
+    def m_terminal_mismatch(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        rows[first_index(rows, terminal=True, servedClass="PEER")]["servedProvider"] = "peer:someoneelse"
+
+    def m_dial_intent(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        del rows[first_index(rows, meshKind="DIAL", phase="INTENT")]
+
+    def m_lost_frame(nodes):
+        # a received frame row that is missing on one node, inside a session BOTH nodes closed (the non-vacuity notices of the capture are not what must fire)
+        lender, borrower = node(nodes, "lender"), node(nodes, "borrower")
+        sl, sb = sessions_of(lender), sessions_of(borrower)
+        sid = next(k for k, v in sl.items() if v["closed"] and sb.get(k, {}).get("closed"))
+        i = next(i for i, r in enumerate(lender["rows"]) if r.get("sessionId") == sid and frame_event(r) and frame_event(r)[0] == "R")
+        del lender["rows"][i]
+
+    def m_attempt_index(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        rows[first_index(rows, meshKind="INFER_SENT", phase="OUTCOME")]["attemptIndex"] = 3
+
+    for name, fn, law, extra in (
+        ("missing intent", m_missing_intent, "L-L17", None),
+        ("content before intent", m_content_before_intent, "L-L17", None),
+        ("terminal row names another provider", m_terminal_mismatch, "L-L18", None),
+        ("attemptIndex changed on one row", m_attempt_index, "L-L18", None),
+        ("DIAL outcome without its intent", m_dial_intent, "L-L14", None),
+        ("a received frame row missing on the lender, in a session both closed", m_lost_frame, "L-L16", None),
+    ):
+        r = mutate(fn)
+        was = res["laws"][law]["violationCount"]
+        caught = r["laws"][law]["violationCount"] > was
+        print(f"{'PASS' if caught else 'FAIL'} negative control: {name}: {law} violations={r['laws'][law]['violationCount']} (capture: {was})")
+        if not caught:
+            problems.append(name)
+    r = mutate(m_orphan)
+    j = r["joins"]["attempts"]
+    caught = j["requesterOrphans"] > 0
+    print(f"{'PASS' if caught else 'FAIL'} negative control: orphan (lender rows of one attempt removed): requesterOrphans={j['requesterOrphans']}")
+    if not caught:
+        problems.append("orphan")
+    if problems:
+        print("FAIL join_ledgers selftest: " + ", ".join(problems))
+        return 1
+    print("PASS join_ledgers selftest")
+    return 0
+
+
+def main(argv):
+    if "--selftest" in argv:
+        return selftest()
+    args = [a for a in argv if not a.startswith("--")]
+    flags = dict(zip([a for a in argv if a.startswith("--")], [None] * len(argv)))
+    if len(args) < 1:
+        print(__doc__)
+        return 2
+
+    def opt(name):
+        return argv[argv.index(name) + 1] if name in argv else None
+
+    run = args[0]
+    nodes = load_run(run)
+    res = check(nodes)
+    for law, v in res["laws"].items():
+        print(f"{'PASS' if v['violationCount'] == 0 and v['cases'] > 0 else 'FAIL'} {law}: cases={v['cases']} violations={v['violationCount']}")
+        for x in v["violations"][:5]:
+            print("     " + x)
+    j = res["joins"]["attempts"]
+    print(f"INFO join: joined={j['attemptsJoined']} requesterOrphans={j['requesterOrphans']} lenderOrphans={j['lenderOrphans']} external={j['externalAttempts']} collisions={j['collisions']} sessionsClosedBoth={j['sessionsClosedBoth']} openOrOneSided={j['sessionsOpenOrOneSided']}")
+    ok = all(v["violationCount"] == 0 and v["cases"] > 0 for v in res["laws"].values())
+    if opt("--json"):
+        with open(opt("--json"), "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=2)
+    if opt("--compare"):
+        with open(opt("--compare"), encoding="utf-8") as f:
+            lines, agree = compare(res, json.load(f))
+        print("\n".join(lines))
+        ok &= agree
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

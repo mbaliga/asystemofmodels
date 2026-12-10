@@ -58,3 +58,6 @@ include(":packaging:macos:macplatform")
 // S1 DESKTOP UI: Compose for Desktop app (kotlin("jvm") + compose compiler plugin only; see desktop/ERRATA.md ERR-S1-DK-1).
 include(":app-ui")
 
+
+// S3 FLEET (s3-fleet): the load generator `asom-loadgen` (control-socket client of the local node; desktop/tools/check_law.py has its dependency row).
+include(":loadgen")

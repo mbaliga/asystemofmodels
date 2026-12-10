@@ -15,7 +15,7 @@ subprojects {
 }
 
 // Modules that carry desktop tests. A later track appends its own module here when it adds its include line.
-val desktopModules = listOf("node-core", "node")
+val desktopModules = listOf("node-core", "node", "loadgen")
 
 tasks.register("desktopTest") {
     group = "verification"
