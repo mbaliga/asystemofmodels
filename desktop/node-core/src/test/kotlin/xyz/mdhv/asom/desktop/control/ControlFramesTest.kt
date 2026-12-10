@@ -47,6 +47,11 @@ class ControlFramesTest {
         assertTrue(ControlCommand.ADVISOR.raisesTrust(on))
         assertTrue(ControlCommand.KEYS_ADD.raisesTrust(off), "unconditional verbs ignore args")
         assertEquals(false, ControlCommand.STATUS.raisesTrust(on))
+        for (odd in listOf(JsonPrimitive("ON"), JsonPrimitive("On"), JsonPrimitive("enable"), JsonPrimitive("OFF"), JsonPrimitive(true), JsonPrimitive(1))) {
+            val a = JsonObject(mapOf("mode" to odd))
+            assertTrue(ControlCommand.LEND.raisesTrust(a), "LEND $odd fails closed")
+            assertTrue(ControlCommand.ADVISOR.raisesTrust(a), "ADVISOR $odd fails closed")
+        }
     }
 
     @Test

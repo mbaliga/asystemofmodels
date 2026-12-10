@@ -18,7 +18,7 @@ import xyz.mdhv.asom.desktop.json.StrictJsonException
 /**
  * The owner-CLI command set (CD-24, linux.md 7.3): CLOSED. The first twelve wires are the S2 set and are frozen; the rest
  * are the S3 mesh verbs (OD-S3-1, S3_PLAN 4.7). `requiresTtyConfirmation` marks the trust-raising verbs. [LEND] and
- * [ADVISOR] raise trust only when turned ON, so [raisesTrust] looks at the arguments for those two.
+ * [ADVISOR] raise trust only when not turned exactly "off", so [raisesTrust] looks at the arguments for those two.
  */
 enum class ControlCommand(val wire: String, val requiresTtyConfirmation: Boolean = false) {
     STATUS("status"),
@@ -64,8 +64,9 @@ enum class ControlCommand(val wire: String, val requiresTtyConfirmation: Boolean
     fun raisesTrust(args: JsonObject): Boolean {
         if (!requiresTtyConfirmation) return false
         if (!conditional) return true
+        // Fail closed: only the exact string "off" is exempt. Missing, non-string, "ON", "enable", true, 1 all raise trust.
         val mode = (args["mode"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-        return mode == null || mode == "on"
+        return mode != "off"
     }
 
     companion object {

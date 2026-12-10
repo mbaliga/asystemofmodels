@@ -12,7 +12,7 @@ import xyz.mdhv.asom.mesh.identity.FileNikStore
 /**
  * The Linux node identity (S3_PLAN 4.8): the core file tier. System mode keeps it in `/var/lib/asom/identity`, user mode in
  * `$XDG_DATA_HOME/asom/identity` (both come from [NodePaths.identityDir], outside the ledger directory). The file is 0600. It is excluded from
- * backups by being under the data directory the packages mark so (docs: desktop/docs/LINUX.md); nothing here can enforce a backup tool's rules.
+ * backups only by documented convention (desktop/docs/LINUX.md, "Backups"): no package marks the directory, and nothing here can enforce a backup tool's rules.
  *
  * The key is created only by `nikSigner(createIfAbsent = true)`, which the mesh-enable path calls. Construction and `keyStorage` touch nothing.
  * A passphrase-wrapped key (T17(f), `asom identity wrap`) needs the passphrase to load; "serve while logged out" requires it unwrapped.

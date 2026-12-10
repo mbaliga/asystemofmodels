@@ -39,6 +39,19 @@ class TrustGateTest {
     }
 
     @Test
+    fun `lenient or odd mode values do not slip past the gate without a tty`() {
+        val rec = Recorder()
+        val gate = TrustGate(SocketKind.UNIX_TTY_HANDOFF, rec)
+        for (odd in listOf(JsonPrimitive("ON"), JsonPrimitive("enable"), JsonPrimitive(true))) {
+            for (cmd in listOf(ControlCommand.LEND, ControlCommand.ADVISOR)) {
+                val r = gate.handle(ControlRequest(1, cmd, JsonObject(mapOf("mode" to odd))), noTty)
+                assertEquals(ControlCode.FORBIDDEN, r.code, "$cmd $odd")
+            }
+        }
+        assertEquals(0, rec.calls)
+    }
+
+    @Test
     fun `a verified tty lets them through, and lend off and advisor off never need one`() {
         val rec = Recorder()
         val gate = TrustGate(SocketKind.UNIX_TTY_HANDOFF, rec)

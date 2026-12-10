@@ -85,6 +85,13 @@ carries a prompt at this step.
 Not built in this wave (DL6). The node never applies a firewall rule; it will print the rules for you to apply. The
 overlay network's own log opt-out (Tailscale `TS_NO_LOGS`) is your decision and is not verified to stop all log traffic.
 
+## Backups
+
+The node identity key (NIK) lives in `/var/lib/asom/identity` for the SYSTEM unit and `$XDG_DATA_HOME/asom/identity` for
+the USER unit. It must be excluded from backups, because a restored copy would clone the node identity.
+No package marks the directory for exclusion and asom cannot enforce any backup tool's rules: add that `identity` directory (or the
+whole asom state directory) to your backup tool's exclude list yourself. This is documented, not enforced.
+
 ## Testing this yourself
 
 ```sh

@@ -1,5 +1,6 @@
 package xyz.mdhv.asom.desktop.vault
 
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.readBytes
@@ -39,7 +40,9 @@ class DesktopKeyVaultTest {
         again.unlock(pass)
         assertEquals(listOf("openai"), again.names())
         assertEquals(String(key), String(again.get("openai")!!), "positive control: the vault decrypts to the key")
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(f)))
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(f)))
+        }
     }
 
     @Test
@@ -64,8 +67,15 @@ class DesktopKeyVaultTest {
         val target = dir.resolve("target")
         Files.write(target, byteArrayOf(1))
         val link = dir.resolve("keys.vault")
-        Files.createSymbolicLink(link, target)
-        assertFailsWith<VaultException> { FileKeyVault(link).create(pass) }
+        val linked = try {
+            Files.createSymbolicLink(link, target)
+            true
+        } catch (e: UnsupportedOperationException) {
+            false
+        } catch (e: java.io.IOException) {
+            false // unprivileged symlink creation (Windows): the refusal case cannot be set up here
+        }
+        if (linked) assertFailsWith<VaultException> { FileKeyVault(link).create(pass) }
         assertFailsWith<IllegalArgumentException> { FileKeyVault(dir.resolve("x"), iterations = 1000) }
         val f = dir.resolve("ok.vault")
         FileKeyVault(f).create(pass)
