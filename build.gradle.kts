@@ -13,6 +13,7 @@ tasks.register("jvmTest") {
         ":core:inference-api:test",
         ":core:manifest:test",
         ":core:mesh:test",
+        ":core:mesh:shippedJarHasNoTestkit",
         ":server:test",
     )
 }

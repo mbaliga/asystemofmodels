@@ -19,6 +19,9 @@ androidxTestExt = "1.2.1"
 androidxTestRunner = "1.6.2"
 androidxTestRules = "1.6.1"
 wearCompose = "1.4.1"
+# S3 (s3-mesh-core pre-adds these for the later packages that cannot edit this file): QR scan/encode and the camera.
+zxing = "3.5.4"
+androidxCamera = "1.5.3"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
@@ -67,6 +70,14 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 wear-compose-material = { module = "androidx.wear.compose:compose-material", version.ref = "wearCompose" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
 wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "wearCompose" }
+
+# S3 (pre-added by s3-mesh-core, unused until s3-android-wear / s3-desktop / s3-ubuntu-touch): QR encode/decode and CameraX.
+# CameraX 1.5.3 declares minCompileSdk=35 and minAndroidGradlePluginVersion=8.6.0 (read from the AAR metadata): compatible with compileSdk 35 / AGP 8.7.3.
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "androidxCamera" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidxCamera" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidxCamera" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidxCamera" }
 
 # Test
 junit4 = { module = "junit:junit", version.ref = "junit4" }

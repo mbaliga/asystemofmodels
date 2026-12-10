@@ -62,6 +62,10 @@ Ethos (frames every decision): sovereign, local-first, open-source, BYOK, **no t
 | `:core:routing` | pure JVM | contract, catalogue |
 | `:core:inference-api` | pure JVM | contract (engine interface + `NoopEngine` stub) |
 | `:server` | pure JVM (Ktor) | all `:core:*` |
+| `:core:manifest` | pure JVM | - (added under owner directive 2026-12-08 S3, D23(a); ratification pending OD-5) |
+| `:core:mesh` | pure JVM | contract, manifest (added under owner directive 2026-12-08 S3, D23(a); ratification pending OD-5) |
+| `:core:mesh-router` | pure JVM | contract, catalogue, routing, inference-api, mesh, manifest (added under owner directive 2026-12-08 S3, D23(a); ratification pending OD-5) |
+| `:mesh-android` | Android | contract, mesh, mesh-router (added under owner directive 2026-12-08 S3, D23(a); ratification pending OD-5) |
 | `:vault` | Android lib | contract |
 | `:pairing` | Android lib | contract |
 | `:storage` | Android lib | contract, catalogue |

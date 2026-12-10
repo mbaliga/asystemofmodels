@@ -74,7 +74,7 @@ data class LabRouteRecord(
             need(meshKind == MeshKind.DIAL, "an address appears only in DIAL rows (P5)")
         }
         if (meshKind == MeshKind.DIAL) {
-            need(destAddr != null && addrSource in setOf("qr", "hello", "user"), "a DIAL row carries destAddr and addrSource in qr|hello|user")
+            need(destAddr != null && addrSource in setOf("qr", "hello", "user", "lastKnown"), "a DIAL row carries destAddr and addrSource in qr|hello|user|lastKnown (S3: the registry endpoint sources, S3_PLAN section 0)")
             if (phase == Phase.OUTCOME) need(meshCode in DialCodes.ALL, "a DIAL outcome code is one of ${DialCodes.ALL} (LAB_SPEC 7.6)")
         }
         if (overheadBytes != null) {

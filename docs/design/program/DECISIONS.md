@@ -83,3 +83,43 @@ Recorded by s2-foundation (wave 1) from the S2 plan, section 6. Status: acting d
 | D-S2-9 | Android packages native libs with `useLegacyPackaging=true` (extractNativeLibs) so the ggml DL CPU variants can be found on disk. |
 
 Steam Deck correction: the Steam Deck is x86_64 (not aarch64) and is classed `handheld` via DMI; its starter is `qwen3-4b`.
+
+## S3 decisions and deviations
+
+Recorded by s3-mesh-core (wave 1) from the S3 plan, section 8. Status: acting defaults, each submitted for owner ratification. OD-5 (ratify Amendment 3, D8 LAN direct, D3, D12.0 to D12.6, D5(b), D23(a), D34(a)) is the existing blocking decision; it blocks S3 device closure.
+
+### Owner decisions
+
+| ID | Question | Acting default | Blocks device closure |
+|---|---|---|---|
+| OD-S3-1 | D25(a), IC-4(b): does `asom-node` start the owner control socket, with identity and trust verbs per S3_PLAN 4.7? | Approve. | yes (desktop CLI, loadgen and their device rows) |
+| OD-S3-2 | OD-7 part B, IC-8 for desktops: do desktops hold BYOK keys? | Approve for desktops; iOS stays keyless. Storage: macOS Keychain ThisDeviceOnly (with the S-M3 limit), Windows DPAPI user scope (in-process entry only), Linux passphrase-wrapped file (weaker). Keys are entered only via the in-process Keys screen or the 4.7 tty handoff, never as socket frames. | yes (desktop cloud members) |
+| OD-S3-3 | mDNS paired-locate. | **Not built in S3.** A parked feature (design OD-3, D12 deferral, T18). It needs its own owner ruling before any later step builds it; then `locKey` is derived only after approval and LOCATE gets a durable intent row before the first multicast packet of each window, failing closed. S3 address churn is handled by HELLO, last-known and user entry. There is no `locSeed`, `locKey`, `MdnsLite`, `LOCATE` or `MeshKind.LOCATE` in the code. | no |
+| OD-S3-4 | `LEDGER_UNAVAILABLE`. | Mesh paths only. | no |
+| OD-S3-5 | D42(b), an all-attempts-failed code. | No new code. | no |
+| OD-S3-6 | AD-14 advice bounds. | Per S3_PLAN 4.5, including rule (6) reach monotonicity, with a dedicated advisor engine. | no |
+| OD-S3-7 | Android lending. | The lend screen in PF mode, or opt-in while charging (requires "serve while locked", T9 cost stated). targetSdk 35. | no |
+| OD-S3-8 | D45 network confirmation. | Every OS binds confirmation to a network fingerprint (S3_PLAN 4.6). Android's fingerprint is weak, hence a reconfirm on every new Network. The Windows rule is profile=private plus interfacetype. | no |
+| OD-S3-9 | D43 constants, D44, and the new PROVISIONAL constants (S3_PLAN 4.1, 4.2). | Ratified together under D43. | no |
+| OD-S3-10 | D17 iOS user-ordered providers. | As planned. | no |
+| OD-S3-11 | Owner facts: the Debian version and the Surface architecture. | glibc >= 2.39 runs the S2 lib; CI tests debian:13 and probes debian:12. Both Surface builds ship. | no |
+| OD-S3-12 | Apple Watch relay. | **Deferred.** WCSession may route through Apple's servers when the phone and watch are not directly connected, and the public API cannot tell; that would be an unledgerable, non-permitted egress. OD-12 also makes the watch the iPhone's own UI, not a peer. No relay in S3; the watch keeps its S2 behaviour. Owner ruling needed before any relay. | no |
+
+### Deviations
+
+| ID | Deviation |
+|---|---|
+| D-S3-1 | Promoted code proves equality with the lab by passing the same `lab/conformance` vectors in place. |
+| D-S3-2 | *Withdrawn* (locKey derivation; locate not built). |
+| D-S3-3 | `MeshPipeline` lives in `:core:mesh-router`. |
+| D-S3-4 | Android uses the platform Conscrypt provider. |
+| D-S3-5 | Each hosted multi-node test runs on one runner. |
+| D-S3-6 | Test-only loopback exists only in JVM testkits (sentinel class plus `-Dasom.mesh.testLoopback=true`) and in the Swift test target (an `internal` initializer via `@testable import`). Every shipped artifact is checked for its absence. The Android APKs need no loopback at all (emulator `redir`). |
+| D-S3-7 | Manifests before S4 carry either an S2-verify block or no results. |
+| D-S3-8 | *Withdrawn* (`MeshKind.LOCATE`). |
+| D-S3-9 | `X-Asom-Failover` is first emitted in S3 with the two mesh values. |
+| D-S3-10 | The desktop leaf key is memory-only: regenerated at each node start (validity at most 14 days), signed by the NIK, never written to disk. Android keeps the leaf in Keystore and Apple in the Keychain (T9). |
+| D-S3-11 | Testkit options: `--advertise host:port` publishes an address other than the bind (e.g. 10.0.2.2 for the emulator); `--sas <code>` or `--sas-stdin` lets the D role compare a typed SAS; `--port`. The node port is a node config value, default 11436, not a contract item. |
+| D-S3-12 | Per-requester HMAC tie-break and lender admission threshold (S3_PLAN 4.2). |
+| D-S3-13 | macOS S-M3 hardened launcher not built; stated limit. |
+| D-S3-14 | Windows trust-raising verbs are in-process only. |
