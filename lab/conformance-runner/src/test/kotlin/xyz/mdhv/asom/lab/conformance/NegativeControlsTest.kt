@@ -101,7 +101,7 @@ class NegativeControlsTest {
     fun flippingAWireConstantFailsW00() {
         val v = vec("W00-004")
         assertEquals(Outcome.Pass, W00Checker().check(v))
-        assertTrue(W00Checker().check(mutated(v, expectOk = jsonStrings(listOf("local", "cloud", "catalogue", "download", "peer")))) is Outcome.Fail)
+        assertTrue(W00Checker().check(mutated(v, expectOk = jsonStrings(listOf("local", "cloud", "catalogue", "download", "peer", "contribution")))) is Outcome.Fail)
     }
 
     @Test

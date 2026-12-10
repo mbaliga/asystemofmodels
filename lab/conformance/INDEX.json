@@ -127,7 +127,7 @@
   },
   {
     "path": "wire/W00-constants.json",
-    "sha256": "9012209833cbfc45992bd86bf1c499a3811ed08300dfce58d4c1e864aba3b0be",
+    "sha256": "ad1a5c4fe9b3ce8e893ffc14966049e49252569e5abfd43960967c909623a3d0",
     "family": "W00",
     "status": "normative"
   },

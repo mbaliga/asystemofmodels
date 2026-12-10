@@ -34,7 +34,8 @@ class RecordProjectionTest {
 
     @Test
     fun theFrozenV1EgressEnumIsUntouchedAndTheLabEnumIsSeparate() {
-        assertEquals(listOf("local", "cloud", "catalogue", "download"), Egress.entries.map { it.wire })
+        // S3 A1 (AD-8) added `peer` to the contract enum; the lab enum keeps its own `contribution`.
+        assertEquals(listOf("local", "cloud", "catalogue", "download", "peer"), Egress.entries.map { it.wire })
         assertEquals(listOf("local", "cloud", "catalogue", "download", "peer", "contribution"), LabEgress.entries.map { it.wire })
         assertEquals("peer", LabEgress.peerClass.wire)
     }

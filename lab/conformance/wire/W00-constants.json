@@ -25,7 +25,8 @@
           "SERVED_BY",
           "EGRESS",
           "COST_EST",
-          "COST_BASIS"
+          "COST_BASIS",
+          "FAILOVER"
         ]
       },
       "expect": {
@@ -48,7 +49,8 @@
           "SERVED_BY",
           "EGRESS",
           "COST_EST",
-          "COST_BASIS"
+          "COST_BASIS",
+          "FAILOVER"
         ],
         "exhaustiveWith": true,
         "otherGroupFields": [
@@ -62,7 +64,8 @@
           "X-Asom-Served-By",
           "X-Asom-Egress",
           "X-Asom-Cost-Est",
-          "X-Asom-Cost-Basis"
+          "X-Asom-Cost-Basis",
+          "X-Asom-Failover"
         ]
       }
     },
@@ -121,6 +124,11 @@
             "name": "MODEL_OOM",
             "http": 503,
             "type": "server_error"
+          },
+          {
+            "name": "LEDGER_UNAVAILABLE",
+            "http": 503,
+            "type": "server_error"
           }
         ]
       }
@@ -130,7 +138,7 @@
       "origin": "hand",
       "status": "normative",
       "oracle": "self",
-      "description": "egress wire values (exhaustive: no `peer` in v1)",
+      "description": "egress wire values (exhaustive; `peer` added by S3 A1 under AD-8)",
       "input": {
         "kind": "egress"
       },
@@ -139,7 +147,8 @@
           "local",
           "cloud",
           "catalogue",
-          "download"
+          "download",
+          "peer"
         ]
       }
     },
