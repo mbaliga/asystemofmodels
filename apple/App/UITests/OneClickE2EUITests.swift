@@ -16,9 +16,9 @@ final class OneClickE2EUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         try XCTSkipUnless(ProcessInfo.processInfo.environment["ASOM_E2E"] == "1", "set TEST_RUNNER_ASOM_E2E=1 to run the one-click E2E")
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            XCUIDevice.shared.orientation = .landscapeLeft
-        }
+        // Portrait on iPad too (still the regular-width split view): in landscape the synthesized tap on a model row
+        // never activated it (CI 2026-12-10, two runs, UI tree dumped), while the same flow passes on iPhone.
+        XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         // Typing into the Try prompt can raise the system "Enable Dictation?" alert; the default handler picked the
         // wrong button and left the app covered (CI 2026-12-10). Decline system prompts explicitly.
