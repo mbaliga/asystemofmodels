@@ -7,6 +7,11 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// The lab build has its own `:mesh-router` (also mesh-router.jar): distinct jar names, or the lab runner's installDist sees a duplicate entry (CI 2026-12-10).
+base {
+    archivesName.set("core-mesh-router")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
