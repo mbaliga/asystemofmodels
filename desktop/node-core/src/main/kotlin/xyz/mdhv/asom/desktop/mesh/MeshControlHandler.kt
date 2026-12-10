@@ -93,11 +93,15 @@ class MeshControlHandler(
             ControlCommand.PEERS -> emit(ok(id, buildJsonObject { put("peers", svc.status()["peers"] ?: JsonArray(emptyList())) }))
             ControlCommand.PEER_GRANT -> {
                 val peer = a.str("peer") ?: throw IllegalArgumentException("peer is required")
-                val scopes = (a["scopes"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.let(Scope::of) }?.toSet() ?: emptySet()
+                val scopes = (a["scopes"] as? JsonArray)?.map { e ->
+                    val name = (e as? JsonPrimitive)?.content ?: throw IllegalArgumentException("scopes must be names")
+                    Scope.of(name) ?: throw IllegalArgumentException("unknown scope \"${name.take(24)}\"")
+                }?.toSet() ?: emptySet()
+                val who = svc.describePeer(peer)
                 val route = a.bool("route")
                 val tty = caller.tty
                 val what = "scopes=" + scopes.joinToString(",") { it.wire }.ifEmpty { "none" } + (route?.let { " route=$it" } ?: "")
-                if (tty != null && !tty.confirm("Grant $peer: $what? [y/N] ")) return emit(denied(id, "peer-grant"))
+                if (tty != null && !tty.confirm("Grant $who: $what? [y/N] ")) return emit(denied(id, "peer-grant"))
                 emit(ok(id, svc.grant(peer, scopes, route)))
             }
             ControlCommand.PEER_REVOKE -> emit(ok(id, svc.revoke(a.str("peer") ?: throw IllegalArgumentException("peer is required"))))
@@ -105,16 +109,18 @@ class MeshControlHandler(
             ControlCommand.PEER_FORGET -> emit(ok(id, svc.forget(a.str("peer") ?: throw IllegalArgumentException("peer is required"))))
             ControlCommand.RESTORE -> {
                 val peer = a.str("peer") ?: throw IllegalArgumentException("peer is required")
+                val who = svc.describePeer(peer)
                 val tty = caller.tty
-                if (tty != null && !tty.confirm("Restore $peer to paired? [y/N] ")) return emit(denied(id, "restore"))
+                if (tty != null && !tty.confirm("Restore $who to paired? [y/N] ")) return emit(denied(id, "restore"))
                 emit(ok(id, svc.restore(peer)))
             }
             ControlCommand.MANIFEST_SHOW -> emit(ok(id, svc.manifestShow()))
             ControlCommand.MANIFEST_SHARE -> {
                 val peer = a.str("peer") ?: throw IllegalArgumentException("peer is required")
+                val who = svc.describePeer(peer)
                 val digest = svc.manifestShow().str("bodyDigest")
                 val tty = caller.tty
-                if (tty != null && !tty.confirm("Let $peer read this device's manifest (body digest ${digest ?: "none"})? [y/N] ")) return emit(denied(id, "manifest-share"))
+                if (tty != null && !tty.confirm("Let $who read this device's manifest (body digest ${digest ?: "none"})? [y/N] ")) return emit(denied(id, "manifest-share"))
                 emit(ok(id, svc.manifestShare(peer)))
             }
             ControlCommand.ADVISOR -> {

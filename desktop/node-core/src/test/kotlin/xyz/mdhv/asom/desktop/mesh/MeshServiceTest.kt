@@ -57,6 +57,26 @@ class MeshServiceTest {
     }
 
     @Test
+    fun `status reports the live trace sink, and a restart does not claim a trace or an advisor that nothing reopened`() {
+        val m = MeshKit.machine("trace", null)
+        val dir = m.dir
+        try {
+            m.svc.borrow.traceOn()
+            m.svc.borrow.advisorOn("some-model")
+            assertEquals("true", m.svc.status()["trace"].toString())
+            assertTrue(m.svc.stateFile.read().trace)
+        } finally { m.close() }
+        val m2 = MeshKit.machine("trace", null, dir = dir)
+        try {
+            assertEquals("false", m2.svc.status()["trace"].toString(), "no sink is open after a restart")
+            assertFalse(m2.svc.stateFile.read().trace, "the state file does not claim a trace")
+            assertEquals(null, m2.svc.stateFile.read().advisorModel, "the state file does not claim an advisor")
+            m2.svc.borrow.traceOn()
+            assertEquals("true", m2.svc.status()["trace"].toString())
+        } finally { m2.close() }
+    }
+
+    @Test
     fun `pair by link and typed code, lend, borrow three streamed requests through the router, close the listener, revoke`() {
         pairedPair().use { p ->
             val a = p.a; val b = p.b

@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import xyz.mdhv.asom.desktop.linux.Report
 import xyz.mdhv.asom.desktop.vault.FileKeyVault
+import xyz.mdhv.asom.meshrouter.FileTraceSink
 
 /**
  * TWO REAL asom-node PROCESSES on loopback (the test-only loopback policy: sentinel class and -Dasom.mesh.testLoopback=true; the launcher is `NodeTestLauncher` from the
@@ -91,6 +92,10 @@ class MeshProcessIT {
             while (!cliOk(a, "mesh", "status").contains("SERVING")) { check(System.currentTimeMillis() < end) { "lender never SERVING: " + a.cli("mesh", "status") }; Thread.sleep(300) }
             assertTrue("OPEN (lending)" in cliOk(a, "mesh", "status"), "the listener is open only for lending")
 
+            // the borrower records a trace from here on (the leak grep below must cover a trace that exists)
+            cliOk(b, "mesh", "trace", "on")
+            val traceFile = b.home.resolve("state/asom/${FileTraceSink.FILE_NAME}")
+
             // 4. three streamed requests, served by the peer, with the answer printed by the CLI
             repeat(3) { i ->
                 val out = cliOk(b, "chat", "stories15m", "hello there $i")
@@ -103,8 +108,11 @@ class MeshProcessIT {
 
             // 5. the lender is killed: the next request fails over to the borrower's own engine
             a.process.destroyForcibly(); a.process.waitFor(30, TimeUnit.SECONDS)
-            val after = cliOk(b, "chat", "stories15m", "still there?")
+            val rawFrames = ProcKit.raw(b.socket, "none", """{"id":41,"cmd":"chat","args":{"model":"stories15m","prompt":"still there?"}}""")
+            val after = rawFrames.joinToString("\n")
             assertTrue("loc0" in after, "failover to the borrower's own engine: $after")
+            val attempts = Regex("\"attempts\":\\s*(\\d+)").find(rawFrames.last())?.groupValues?.get(1)?.toInt()
+            assertTrue(attempts != null && attempts >= 2, "a peer attempt was made and failed before the local one (attempts=$attempts): ${rawFrames.last()}")
             assertTrue(cliOk(b, "route-log").lines().last { it.contains("\"terminal\":true") }.contains("\"egress\":\"LOCAL\""))
 
             // 6. the lender comes back (identity, registry and mesh state persist; lending is OFF again), lends again, and the borrower revokes it
@@ -149,6 +157,7 @@ class MeshProcessIT {
                 assertFalse(out.contains(key) || out.contains(pass), "echoed on the terminal")
             }
             assertTrue(Files.readString(proxyLog).contains("keys-add"), "the proxy really sat between the CLI and the daemon and captured the request")
+            assertTrue(Files.isRegularFile(traceFile) && Files.size(traceFile) > 0, "the trace exists and is not empty, so the grep over it checks something: $traceFile")
             var files = 0; var frameLines = 0
             for (home in listOf(a.home, b.home)) Files.walk(home).use { s ->
                 s.filter { Files.isRegularFile(it) && it.fileName.toString() != "keys.vault" }.forEach { f ->

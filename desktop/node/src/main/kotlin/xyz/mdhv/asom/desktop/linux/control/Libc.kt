@@ -98,30 +98,41 @@ internal object Libc {
         return if (n == 1L) buf.getByte(0) else null
     }
 
-    class Received(val byte: Byte, val fd: Int?, val truncated: Boolean)
+    /** [fds] is every descriptor the kernel installed (up to [MAX_FDS]); the caller owns them all and must close them. */
+    class Received(val byte: Byte, val fds: List<Int>, val truncated: Boolean) {
+        val fd: Int? get() = fds.singleOrNull()
+    }
 
-    /** Reads exactly one byte with recvmsg, collecting at most one passed descriptor (close-on-exec). Null on end of stream or error. */
+    /** Room for CMSG_SPACE(8 * 4) = 48 bytes: eight descriptors; any more is cut by the kernel (MSG_CTRUNC, the surplus closed by it). */
+    const val MAX_FDS = 8
+    private const val CTL_SIZE = 16 + MAX_FDS * 4
+
+    /** Reads exactly one byte with recvmsg, collecting EVERY passed descriptor (close-on-exec). Null on end of stream or error. */
     fun recvByteWithFd(sock: Int): Received? {
         val c = api ?: return null
         val buf = Memory(1).apply { clear() }
         val iov = Memory(16).apply { setPointer(0, buf); setLong(8, 1) }
-        val ctl = Memory(24).apply { clear() }
+        val ctl = Memory(CTL_SIZE.toLong()).apply { clear() }
         val msg = Memory(56).apply { clear() }
         msg.setPointer(16, iov)
         msg.setLong(24, 1)
         msg.setPointer(32, ctl)
-        msg.setLong(40, 24)
+        msg.setLong(40, CTL_SIZE.toLong())
         val n = c.recvmsg(sock, msg, MSG_CMSG_CLOEXEC)
         if (n != 1L) return null
         val flags = msg.getInt(48)
         val used = msg.getLong(40)
-        var fd: Int? = null
-        if (used >= 20) {
-            val level = ctl.getInt(8)
-            val type = ctl.getInt(12)
-            if (level == SOL_SOCKET && type == SCM_RIGHTS) fd = ctl.getInt(16)
+        val fds = ArrayList<Int>()
+        var off = 0L
+        while (off + 16 <= used && off + 16 <= CTL_SIZE) {
+            val len = ctl.getLong(off)
+            if (len < 16 || off + len > CTL_SIZE) break
+            if (ctl.getInt(off + 8) == SOL_SOCKET && ctl.getInt(off + 12) == SCM_RIGHTS) {
+                for (i in 0 until ((len - 16) / 4).toInt()) fds.add(ctl.getInt(off + 16 + i * 4L))
+            }
+            off += (len + 7) and 7L.inv()
         }
-        return Received(buf.getByte(0), fd, (flags and MSG_CTRUNC) != 0)
+        return Received(buf.getByte(0), fds, (flags and MSG_CTRUNC) != 0)
     }
 
     /** The pid of the process that connected the socket (SO_PEERCRED `struct ucred { pid, uid, gid }`). */

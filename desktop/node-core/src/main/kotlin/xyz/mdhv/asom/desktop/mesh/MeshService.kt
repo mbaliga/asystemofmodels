@@ -122,6 +122,8 @@ class MeshService(
     val borrow: MeshBorrow by lazy { MeshBorrow(this, engine, hooks, shaOf) }
 
     init {
+        // a trace sink and an advisor are per-run: nothing reopens them at start, so the state file must not claim them
+        runCatching { if (stateFile.read().let { it.trace || it.advisorModel != null }) stateFile.update { it.copy(trace = false, advisorModel = null) } }
         // a node the owner enabled earlier opens its identity again at start (never creates one: that is the first mesh-enable's act)
         if (stateFile.read().enabled) runCatching { openNode(create = false) }
         scheduler.scheduleWithFixedDelay({ runCatching { housekeeping() } }, 250, 250, TimeUnit.MILLISECONDS)
@@ -334,6 +336,13 @@ class MeshService(
         return hits.singleOrNull() ?: throw MeshRefused(if (hits.isEmpty()) "NO_SUCH_PEER" else "AMBIGUOUS_PEER", if (hits.isEmpty()) "no paired device matches \"$ref\"" else "\"$ref\" matches several devices")
     }
 
+    /** How a peer is shown to the owner in a confirmation: its tag and the name it reports about itself (self-reported, so quoted). Refuses an unknown or ambiguous reference. */
+    fun describePeer(ref: String): String {
+        val pin = resolvePeer(ref)
+        val name = peers().firstOrNull { it.pin.nodeId == pin.nodeId }?.label.orEmpty()
+        return "${pin.nodeTag}" + if (name.isNotEmpty()) " (calls itself \"${name.filter { !it.isISOControl() }.take(32)}\")" else ""
+    }
+
     private fun result(r: RegistryResult): JsonObject = when (r) {
         is RegistryResult.Changed -> buildJsonObject { put("ok", true); put("to", r.change.to?.name ?: "forgotten") }
         is RegistryResult.Updated -> buildJsonObject { put("ok", true) }
@@ -406,7 +415,7 @@ class MeshService(
         })
         put("pairing", pairingHandle?.state)
         put("advisor", borrow.advisorStatus())
-        put("trace", st.trace)
+        put("trace", borrow.traceActive())
     }
 
     override fun close() {

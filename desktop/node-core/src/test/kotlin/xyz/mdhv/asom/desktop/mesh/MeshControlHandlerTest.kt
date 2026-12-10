@@ -109,6 +109,48 @@ class MeshControlHandlerTest {
     }
 
     @Test
+    fun `an unknown scope is refused, and trust prompts name the resolved peer by tag and self-reported name`() {
+        harness("d", MeshKit.CatalogueScripted()).use { d ->
+            harness("sidekick-device").use { s ->
+                d.m.svc.meshEnable(); s.m.svc.meshEnable()
+                d.m.svc.confirmNetwork("ifindex:1"); s.m.svc.confirmNetwork("ifindex:1")
+                val w = d.m.svc.openPairing()
+                val h = s.m.svc.joinPairing(w.qr)
+                assertTrue(h.awaitState("SHOW_SAS", 20_000))
+                val ha = d.m.svc.pairingHandle!!
+                MeshKit.await(10_000, "D asks for the typed code") { ha.state == "AWAIT_TYPED_CODE" }
+                d.m.svc.approvePairing(h.sas, true); s.m.svc.approvePairing(null, true)
+                assertEquals("DONE", ha.await(20_000)); assertEquals("DONE", h.await(20_000))
+                val peer = d.m.svc.peers().single()
+                val prefix = peer.pin.nodeId.take(6)
+                val grantedBefore = peer.inbound
+                // unknown scope names are refused, none is silently dropped, and nothing was asked or granted
+                for (list in listOf(listOf("bogus"), listOf("infer", "bogus"))) {
+                    val tty = ScriptTty(listOf("y"))
+                    val (_, r) = d.call(ControlCommand.PEER_GRANT, buildJsonObject { put("peer", prefix); put("scopes", JsonArray(list.map { JsonPrimitive(it) })) }, tty)
+                    assertEquals(ControlCode.BAD_REQUEST, r.code, r.message ?: "")
+                    assertTrue("unknown scope" in r.message!!, r.message)
+                    assertTrue(tty.shown.isEmpty(), "no prompt for a refused request: ${tty.shown}")
+                    assertEquals(grantedBefore, d.m.svc.peers().single().inbound, "nothing granted")
+                }
+                // the prompt carries the tag and the name the peer reports, resolved from the prefix the caller typed
+                val tty = ScriptTty(listOf("n"))
+                d.call(ControlCommand.PEER_GRANT, buildJsonObject { put("peer", prefix); put("scopes", JsonArray(listOf(JsonPrimitive("infer")))) }, tty)
+                assertTrue(peer.pin.nodeTag in tty.shown, tty.shown.toString())
+                assertTrue("sidekick-device" in tty.shown, tty.shown.toString())
+                val restore = ScriptTty(listOf("n")); d.call(ControlCommand.RESTORE, buildJsonObject { put("peer", prefix) }, restore)
+                assertTrue(peer.pin.nodeTag in restore.shown && "sidekick-device" in restore.shown, restore.shown.toString())
+                val share = ScriptTty(listOf("n")); d.call(ControlCommand.MANIFEST_SHARE, buildJsonObject { put("peer", prefix) }, share)
+                assertTrue(peer.pin.nodeTag in share.shown && "sidekick-device" in share.shown, share.shown.toString())
+                // an unknown device is refused before any prompt
+                val none = ScriptTty(listOf("y"))
+                val (_, r) = d.call(ControlCommand.PEER_GRANT, buildJsonObject { put("peer", "ffffffffff"); put("scopes", JsonArray(listOf(JsonPrimitive("infer")))) }, none)
+                assertTrue(!r.ok && none.shown.isEmpty(), none.shown.toString())
+            }
+        }
+    }
+
+    @Test
     fun `pair show on one verb handler and pair join on another complete, with the typed code read from the terminal`() {
         harness("d", MeshKit.CatalogueScripted()).use { d ->
             harness("s").use { s ->

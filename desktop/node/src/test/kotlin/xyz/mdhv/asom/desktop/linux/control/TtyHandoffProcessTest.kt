@@ -43,14 +43,20 @@ class TtyHandoffProcessTest {
         ProcKit.Node(ProcKit.sandbox()).start().use { node ->
             val verbs = ControlCommand.entries.filter { it.requiresTtyConfirmation }
             assertEquals(13, verbs.size)
-            val modes = listOf("frame", "none", "devnull", "pipe", "file", "two", "bare")
+            val modes = listOf("frame", "none", "devnull", "pipe", "file", "two", "three", "bare")
             var n = 0
+            fun fdCount() = Files.list(Path.of("/proc/${node.process.pid()}/fd")).use { it.count() }
+            val before = fdCount()
             for (v in verbs) for (m in modes) {
                 val frames = ProcKit.raw(node.socket, m, requestJson(v))
                 assertEquals(1, frames.size, "${v.wire}/$m: $frames")
                 assertEquals("FORBIDDEN", code(frames.single()), "${v.wire}/$m: ${frames.single()}")
                 n++
             }
+            // no descriptor passed by a raw client stays installed in the daemon (two and three descriptors used to leak)
+            var after = fdCount()
+            for (i in 0 until 40) { if (after <= before) break; Thread.sleep(50); after = fdCount() } // a closed connection is reaped a moment after its last frame
+            assertEquals(before, after, "the daemon's open descriptors grew from $before to $after")
             // nothing was done on behalf of any of them
             assertFalse(Files.exists(node.home.resolve("data/asom/identity/nik.p8")), "no identity was created")
             assertFalse(Files.exists(node.home.resolve("state/asom/mesh-state.json")), "no mesh state was written")

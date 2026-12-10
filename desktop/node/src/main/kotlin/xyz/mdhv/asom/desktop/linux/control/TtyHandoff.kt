@@ -31,13 +31,13 @@ class TtyHandoffReceiver(private val procRoot: Path = Path.of("/proc"), private 
         val first = Libc.peekByte(sock) ?: return HandoffResult(null, "no preamble")
         if (first != 'T'.code.toByte() && first != 'N'.code.toByte()) return HandoffResult(null, "the client sent no tty preamble")
         val got = Libc.recvByteWithFd(sock) ?: return HandoffResult(null, "no preamble")
-        val fd = got.fd
-        if (got.truncated) {
-            fd?.let { Libc.close(it) }
+        if (got.truncated || got.fds.size > 1) {
+            got.fds.forEach { Libc.close(it) }
             return HandoffResult(null, "more descriptors than one were passed")
         }
+        val fd = got.fds.singleOrNull()
         if (got.byte != 'T'.code.toByte() || fd == null) {
-            fd?.let { Libc.close(it) }
+            got.fds.forEach { Libc.close(it) }
             return HandoffResult(null, "no terminal was handed over")
         }
         val pid = Libc.peerPid(sock)

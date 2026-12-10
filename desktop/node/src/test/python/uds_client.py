@@ -8,6 +8,7 @@ modes: frame   no preamble at all (the S2 client): the first byte on the wire is
        pipe    preamble 'T' carrying a pipe end (not a character device)
        file    preamble 'T' carrying a regular file
        two     preamble 'T' carrying TWO descriptors
+       three   preamble 'T' carrying THREE descriptors
        bare    preamble 'T' with no descriptor
 Run it under `setsid`, with stdin /dev/null, to have no controlling terminal. Prints every response frame as one JSON line.
 """
@@ -39,7 +40,7 @@ def main():
         s.send(b"N")
     elif mode == "bare":
         s.send(b"T")
-    elif mode in ("devnull", "pipe", "file", "two"):
+    elif mode in ("devnull", "pipe", "file", "two", "three"):
         fds = []
         if mode == "devnull":
             fds = [os.open("/dev/null", os.O_RDWR)]
@@ -48,7 +49,7 @@ def main():
         elif mode == "file":
             fds = [os.open(__file__, os.O_RDONLY)]
         else:
-            fds = [os.open("/dev/null", os.O_RDWR), os.open("/dev/null", os.O_RDWR)]
+            fds = [os.open("/dev/null", os.O_RDWR) for _ in range(3 if mode == "three" else 2)]
         socket.send_fds(s, [b"T"], fds)
     body = req.encode()
     try:

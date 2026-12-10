@@ -318,6 +318,8 @@ class MeshBorrow(
         pipelineRef = null
     }
 
+    fun traceActive(): Boolean = traceOn.get() != null
+
     @Synchronized fun traceOn() {
         if (traceOn.get() == null) traceOn.set(FileTraceSink(svc.paths.stateDir))
         svc.stateFile.update { it.copy(trace = true) }
