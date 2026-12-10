@@ -43,6 +43,10 @@ struct MoreList: View {
 struct RegularRoot: View {
     @State private var selection: AppScreen? = .status
     @State private var columns: NavigationSplitViewVisibility = .all
+    // An explicit path for the detail stack (the documented split-view pattern): value links such as the Models rows
+    // push onto it, and a sidebar change starts the new screen at its root. Without it the iPad detail column did not
+    // push the model detail (CI 2026-12-10).
+    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -52,10 +56,11 @@ struct RegularRoot: View {
             }
             .navigationTitle("asom")
         } detail: {
-            NavigationStack {
+            NavigationStack(path: $path) {
                 (selection ?? .status).view
             }
         }
+        .onChange(of: selection) { path = NavigationPath() }
         .navigationSplitViewStyle(.balanced)
     }
 }
