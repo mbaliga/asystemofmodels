@@ -47,7 +47,13 @@ class QuiescenceTest {
         ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { srv ->
             srv.soTimeout = 150
             val accepted = AtomicInteger()
-            val acceptor = Thread { try { while (true) { srv.accept().close(); accepted.incrementAndGet() } } catch (_: Exception) { } }.also { it.isDaemon = true; it.start() }
+            // An idle accept() times out (soTimeout 150): that must not end the thread, or on a slow runner (macOS Intel, CI 2026-12-10) the
+            // later reasoned dial finds nobody accepting. Only a closed or interrupted socket ends it.
+            val acceptor = Thread {
+                while (!srv.isClosed && !Thread.currentThread().isInterrupted) {
+                    try { srv.accept().close(); accepted.incrementAndGet() } catch (_: java.net.SocketTimeoutException) { } catch (_: Exception) { break }
+                }
+            }.also { it.isDaemon = true; it.start() }
             // a requester that KNOWS the peer: paired, routing on, an endpoint on file. Everything an eager node would "keep warm" is there.
             val r = NodeKit.build("idle", clock = clock, tickMs = 1)
             val c = PairingCeremony(peer, "peer", "linux", PeerClass.OWN, ByteArray(32) { 3 }, setOf(Scope.INFER, Scope.STATE, Scope.MANIFEST))
