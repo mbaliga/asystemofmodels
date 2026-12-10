@@ -152,7 +152,15 @@ object ProcKit {
 
     /** The raw client of `uds_client.py` (no CLI, no JVM), as the node's user, with no controlling terminal. Returns the response frames. */
     fun raw(socket: Path, mode: String, requestJson: String, asUser: Boolean = true): List<String> {
-        val base = listOf("/usr/bin/setsid", "-w", "python3", pythonDir.resolve("uds_client.py").toString(), socket.toString(), mode, requestJson)
+        // A stranger uid (nobody) cannot read a checkout under a 0750 home such as /home/runner: stage the client where any uid can.
+        val client = if (asUser) pythonDir.resolve("uds_client.py") else {
+            val dir = Files.createTempDirectory(Path.of("/var/tmp"), "asom-udsclient-")
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxr-xr-x"))
+            val f = Files.copy(pythonDir.resolve("uds_client.py"), dir.resolve("uds_client.py"))
+            Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-r--r--"))
+            f
+        }
+        val base = listOf("/usr/bin/setsid", "-w", "python3", client.toString(), socket.toString(), mode, requestJson)
         val cmd = if (asUser) asNodeUser(base) else (asStranger(base) ?: error("no way to become another uid"))
         val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
         val out = p.inputStream.readAllBytes().toString(Charsets.UTF_8)
