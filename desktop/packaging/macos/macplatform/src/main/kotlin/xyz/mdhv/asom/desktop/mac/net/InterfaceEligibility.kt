@@ -14,7 +14,14 @@ import java.net.SocketTimeoutException
  */
 enum class HardwarePort { WIFI, ETHERNET, CELLULAR, OTHER, UNKNOWN }
 
-data class InterfaceSnapshot(val name: String, val isUp: Boolean, val addresses: List<InetAddress>, val port: HardwarePort = HardwarePort.UNKNOWN)
+data class InterfaceSnapshot(
+    val name: String,
+    val isUp: Boolean,
+    val addresses: List<InetAddress>,
+    val port: HardwarePort = HardwarePort.UNKNOWN,
+    /** The IPv4 subnets this interface sits in, `a.b.c.d/len` (network address), from the JDK's prefix lengths. */
+    val ipv4Subnets: List<String> = emptyList(),
+)
 
 fun interface InterfaceLister {
     fun list(): List<InterfaceSnapshot>
@@ -25,7 +32,10 @@ object JdkInterfaceLister : InterfaceLister {
     override fun list(): List<InterfaceSnapshot> {
         val all = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
         return all.toList().map { ni ->
-            InterfaceSnapshot(ni.name, runCatching { ni.isUp }.getOrDefault(false), ni.inetAddresses.toList())
+            InterfaceSnapshot(
+                ni.name, runCatching { ni.isUp }.getOrDefault(false), ni.inetAddresses.toList(), HardwarePort.UNKNOWN,
+                ni.interfaceAddresses.filter { it.address is Inet4Address }.mapNotNull { MacNetText.subnetOf(it.address as Inet4Address, it.networkPrefixLength.toInt()) },
+            )
         }
     }
 }

@@ -55,9 +55,29 @@ class MacSourceHygieneTest {
             listOf("KeychainStore", "KeyChainStore", "add-generic-password", "find-generic-password", "SecKeychain").any { it in t } ||
                 Regex("\"/usr/bin/security\"").containsMatchIn(t)
         } + offenders("system setting changed or shell started") { _, t ->
-            listOf("\"/bin/sh\"", "\"/bin/bash\"", "\"/bin/zsh\"", "\"-c\"", "launchctl", "osascript", "disablesleep", "\"--setglobalstate\"", "\"--add\"", "\"--unblockapp\"", "\"-a\", \"sleep\"", "sudo", "networksetup").any { it in t }
+            listOf("\"/bin/sh\"", "\"/bin/bash\"", "\"/bin/zsh\"", "\"-c\"", "launchctl", "osascript", "disablesleep", "\"--setglobalstate\"", "\"--add\"", "\"--unblockapp\"", "\"-a\", \"sleep\"", "sudo").any { it in t }
         }
         assertTrue(v.isEmpty(), v.toString())
+    }
+
+    @Test
+    fun `networksetup is named in the read-only runner and the interface reader only, and never with a setter`() {
+        val named = main.filter { "networksetup" in it.readText(Charsets.UTF_8) }.map { it.name }.sorted()
+        assertEquals(listOf("MacInterfaceProvider.kt", "SystemProcessRunner.kt"), named)
+        val runner = xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner()
+        assertEquals(null, runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.NETWORKSETUP, listOf("-listallhardwareports")))
+        for (setter in listOf(listOf("-setairportpower", "en0", "off"), listOf("-setdnsservers", "Wi-Fi", "1.1.1.1"), listOf("-listallhardwareports", "-x"), listOf("-switchtolocation", "x"), emptyList())) {
+            assertTrue(runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.NETWORKSETUP, setter) != null, "refused: $setter")
+        }
+        // route and arp: reads only
+        assertEquals(null, runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.ROUTE, listOf("-n", "get", "-ifscope", "en0", "default")))
+        for (bad in listOf(listOf("add", "default", "10.0.0.1"), listOf("-n", "delete", "default"), listOf("-n", "get", "-ifscope", "en0;rm", "default"), listOf("flush"))) {
+            assertTrue(runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.ROUTE, bad) != null, "refused: $bad")
+        }
+        assertEquals(null, runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.ARP, listOf("-n", "192.168.1.1")))
+        for (bad in listOf(listOf("-d", "192.168.1.1"), listOf("-s", "192.168.1.1", "aa:bb:cc:dd:ee:ff"), listOf("-a"), listOf("-n", "host.example"))) {
+            assertTrue(runner.refusal(xyz.mdhv.asom.desktop.mac.exec.SystemProcessRunner.ARP, bad) != null, "refused: $bad")
+        }
     }
 
     @Test

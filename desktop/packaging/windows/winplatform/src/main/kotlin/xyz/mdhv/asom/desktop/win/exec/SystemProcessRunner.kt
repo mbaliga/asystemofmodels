@@ -11,7 +11,8 @@ import xyz.mdhv.asom.desktop.win.api.RunResult
  * `%SystemRoot%\System32` (never a PATH lookup, never a shell, never PowerShell), with an argument prefix the tool must
  * begin with:
  *  - `netsh advfirewall firewall show rule ...` (the firewall gate's listing);
- *  - `powercfg /query ...` (the lid-close action for `asom doctor`).
+ *  - `powercfg /query ...` (the lid-close action for `asom doctor`);
+ *  - `route print -4` and `arp -a` (the mesh interface reader: default gateway and its MAC, S3_PLAN 4.6).
  * Anything else is refused. The output is capped at 8 MiB, and a result that hit the cap says so ([RunResult.truncated]).
  */
 class SystemProcessRunner(
@@ -22,6 +23,8 @@ class SystemProcessRunner(
     private val allowed: Map<String, List<String>> = mapOf(
         "$systemRoot\\System32\\netsh.exe".lowercase() to listOf("advfirewall", "firewall", "show", "rule"),
         "$systemRoot\\System32\\powercfg.exe".lowercase() to listOf("/query"),
+        "$systemRoot\\System32\\route.exe".lowercase() to listOf("print", "-4"),
+        "$systemRoot\\System32\\arp.exe".lowercase() to listOf("-a"),
     )
 
     /** Null when [executable] with [args] may run; otherwise why not. Pure, so it is tested on any OS. */

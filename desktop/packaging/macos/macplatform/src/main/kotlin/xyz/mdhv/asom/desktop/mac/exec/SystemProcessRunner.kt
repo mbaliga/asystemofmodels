@@ -58,6 +58,11 @@ class SystemProcessRunner : ProcessRunner {
         const val SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw"
         const val IOREG = "/usr/sbin/ioreg"
         const val PGREP = "/usr/bin/pgrep"
+        const val ROUTE = "/sbin/route"
+        const val ARP = "/usr/sbin/arp"
+        const val NETWORKSETUP = "/usr/sbin/networksetup"
+        private val BSD_NAME = Regex("[a-z]{1,8}[0-9]{1,4}")
+        private val DOTTED = Regex("(\\d{1,3}\\.){3}\\d{1,3}")
 
         private val ALLOWED: Map<String, List<(List<String>) -> Boolean>> = mapOf(
             PMSET to listOf({ a -> a == listOf("-g", "assertions") }, { a -> a == listOf("-g", "batt") }),
@@ -67,6 +72,11 @@ class SystemProcessRunner : ProcessRunner {
             ),
             IOREG to listOf({ a -> a == listOf("-r", "-k", "AppleClamshellState", "-d", "4") }),
             PGREP to listOf({ a -> a == listOf("-fl", "tailscaled") }),
+            // the mesh interface reader (S3_PLAN 4.6): read-only. `route get` reads the routing table, `arp -n <ip>` reads one neighbour entry, and
+            // `networksetup -listallhardwareports` lists the hardware ports; no setter of any of them is on the list.
+            ROUTE to listOf({ a -> a.size == 5 && a[0] == "-n" && a[1] == "get" && a[2] == "-ifscope" && BSD_NAME.matches(a[3]) && a[4] == "default" }, { a -> a == listOf("-n", "get", "default") }),
+            ARP to listOf({ a -> a.size == 2 && a[0] == "-n" && DOTTED.matches(a[1]) }),
+            NETWORKSETUP to listOf({ a -> a == listOf("-listallhardwareports") }),
         )
     }
 }

@@ -23,7 +23,9 @@ import xyz.mdhv.asom.desktop.control.ControlStream
 import xyz.mdhv.asom.desktop.control.ControlTransport
 import xyz.mdhv.asom.desktop.control.NodeNotRunningException
 import xyz.mdhv.asom.desktop.mesh.ExposureRule
+import xyz.mdhv.asom.desktop.mesh.MeshFirewall
 import xyz.mdhv.asom.desktop.mesh.WeakHost
+import xyz.mdhv.asom.desktop.mesh.WinIfaceType
 
 /**
  * The mesh verbs of the `asom` CLI. Each one is one control request; the answer comes back as frames. A trust-raising verb carries no secret: the daemon asks
@@ -51,7 +53,7 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
             return ExitCodes.USAGE
         }
         if (plan === DOCTOR) return doctor()
-        if (plan === FIREWALL) return firewall()
+        if (plan === FIREWALL) return firewall(w)
         return execute(plan)
     }
 
@@ -216,6 +218,7 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         appendLine("mesh:        ${if (s(r, "enabled") == "true") "enabled" else "disabled"}   node ${s(r, "nodeTag")}   host ${s(r, "hostLabel")}")
         appendLine("lending:     ${s(r, "fsm")}   engine ${s(r, "engine")}")
         appendLine("listener:    ${if (listener?.let { s(it, "open") } == "true") "OPEN (${listener?.let { s(it, "reason") }}) on ${(listener?.get("bound") as? JsonArray)?.joinToString(",") { (it as JsonPrimitive).content }}" else "closed"}   port ${s(r, "port")}")
+        listener?.get("gate")?.let { g -> val gs = (g as? JsonPrimitive)?.content; if (gs != null && gs != "open") appendLine("host gate:   CLOSED ($gs) ${listener?.let { s(it, "gateDetail") }}") }
         for (n in (r["networks"] as? JsonArray).orEmpty()) { val o = n as JsonObject; appendLine("network:     ${s(o, "id")} ${s(o, "kind")} ${s(o, "confirmation")}") }
         append(renderPeers(buildJsonObject { put("peers", r["peers"] ?: JsonArray(emptyList())) }))
         appendLine("advisor:     ${(r["advisor"] as? JsonObject)?.let { s(it, "state") + (s(it, "model").takeIf { m -> m != "null" }?.let { m -> " ($m)" } ?: "") }}")
@@ -253,9 +256,36 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         return ExitCodes.OK
     }
 
-    private fun firewall(): Int {
-        env.err.println("asom mesh firewall prints the Windows rule; on this host use `asom doctor` for the Linux rule")
-        return ExitCodes.NOT_IMPLEMENTED
+    /**
+     * `asom mesh firewall [--type lan|wireless] [--port N]`: prints the Windows rule for the confirmed interface's type and NEVER applies it
+     * (S3_PLAN 4.6). With no flag it asks the running node which confirmed networks it has (Ethernet is `lan`, Wi-Fi is `wireless`). It works on
+     * every OS because it only prints; the listener's own read-only rule check exists only on Windows.
+     */
+    private fun firewall(w: List<String>): Int {
+        fun flag(name: String): String? = w.indexOf(name).takeIf { it >= 0 }?.let { w.getOrNull(it + 1) }
+        val typeArg = flag("--type")
+        val portArg = flag("--port")?.let { it.toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: run { env.err.println("asom: --port must be 1 to 65535"); return ExitCodes.USAGE } }
+        val types = LinkedHashSet<WinIfaceType>()
+        var port = portArg ?: 11436
+        if (typeArg != null) {
+            types += when (typeArg) {
+                "lan" -> WinIfaceType.LAN
+                "wireless" -> WinIfaceType.WIRELESS
+                else -> { env.err.println("asom: --type is lan or wireless"); return ExitCodes.USAGE }
+            }
+        } else {
+            val t = transport
+            val r = t?.let { try { it.call(ControlRequest(1, ControlCommand.MESH_STATUS)) {}.result } catch (_: IOException) { null } }
+            if (r == null) { env.err.println("asom: no running node to read the confirmed network from; give --type lan|wireless"); return ExitCodes.USAGE }
+            if (portArg == null) port = (r["port"] as? JsonPrimitive)?.content?.toIntOrNull() ?: port
+            for (n in (r["networks"] as? JsonArray).orEmpty().map { it as JsonObject }.filter { s(it, "confirmation") == "MATCH" }) {
+                when (s(n, "kind")) { "ETHERNET" -> types += WinIfaceType.LAN; "WIFI" -> types += WinIfaceType.WIRELESS }
+            }
+            if (types.isEmpty()) { env.err.println("asom: no confirmed Wi-Fi or Ethernet network (asom lan confirm <interface>); nothing to print"); return ExitCodes.USAGE }
+        }
+        for (t in types) env.out.println(MeshFirewall.instructions(port, t))
+        env.out.println("The node opens its listener only while a rule with exactly these scopes exists and the network category is Private.")
+        return ExitCodes.OK
     }
 
     companion object {

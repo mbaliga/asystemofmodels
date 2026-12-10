@@ -195,6 +195,12 @@ data class InterfaceSnapshot(
     val isUp: Boolean,
     val addresses: List<java.net.InetAddress>,
     val kind: InterfaceKind = InterfaceKind.UNKNOWN,
+    /** `MIB_IF_ROW2.InterfaceLuid`: the OS identity the mesh keys its network confirmation on (never the alias or the index). 0 when unread. */
+    val luid: Long = 0L,
+    /** `MIB_IF_ROW2.NetworkGuid` as text, or null. Informational. */
+    val networkGuid: String? = null,
+    /** The IPv4 subnets this interface sits in, `a.b.c.d/len` (network address), from the JDK's prefix lengths. */
+    val ipv4Subnets: List<String> = emptyList(),
 )
 
 interface InterfaceLister {

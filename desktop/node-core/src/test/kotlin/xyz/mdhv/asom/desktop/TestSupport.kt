@@ -85,6 +85,10 @@ class FakePlatform(
         override fun read() = thermal
     }
     override fun listenerGate(): ListenerGate = OpenListenerGate
+
+    /** S3 stage B tests: the host's condition on the mesh listener (Windows: the printed rule and a Private network). */
+    @Volatile var meshGate: MeshListenerCheck = MeshListenerCheck.Open
+    override fun meshListenerCheck(port: Int, confirmed: List<xyz.mdhv.asom.mesh.net.Iface>): MeshListenerCheck = meshGate
     override fun controlSocket(paths: NodePaths): ControlSocketServer = NotYetImplementedControlSocket(paths.controlSocket)
     override val notYetImplemented: List<NotYetImplementedFeature> get() = extraNyi
 }

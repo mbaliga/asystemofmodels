@@ -141,8 +141,12 @@ class MeshControlHandler(
             ControlCommand.KEYS_REMOVE -> emit(ok(id, buildJsonObject { put("removed", svc.vault.remove(a.str("name") ?: throw IllegalArgumentException("name is required"))) }))
             ControlCommand.UNLOCK -> {
                 val tty = caller.tty ?: return emit(ControlResponse(id, false, ControlCode.FORBIDDEN, "no tty"))
-                val pass = tty.readSecret("Vault passphrase: ") ?: return emit(denied(id, "unlock"))
-                try { svc.vault.unlock(pass) } finally { pass.fill('\u0000') }
+                if (svc.vault.needsPassphrase) {
+                    val pass = tty.readSecret("Vault passphrase: ") ?: return emit(denied(id, "unlock"))
+                    try { svc.vault.unlock(pass) } finally { pass.fill('\u0000') }
+                } else {
+                    svc.vault.unlock(CharArray(0)) // the operating system unwraps the data key; no passphrase exists
+                }
                 emit(ok(id, buildJsonObject { put("locked", svc.vault.locked) }))
             }
         }
@@ -264,7 +268,10 @@ class MeshControlHandler(
         if (name.isEmpty() || name.length > 64 || name.any { it.isISOControl() }) throw IllegalArgumentException("name must be 1 to 64 printable characters")
         val tty = caller.tty ?: return emit(ControlResponse(id, false, ControlCode.FORBIDDEN, "no tty"))
         val vault = svc.vault
-        if (!vault.exists()) {
+        if (!vault.needsPassphrase) {
+            // the operating system wraps the data key (Windows DPAPI): nothing to type, only the key itself
+            if (!vault.exists()) vault.create(CharArray(0)) else if (vault.locked) vault.unlock(CharArray(0))
+        } else if (!vault.exists()) {
             val p1 = tty.readSecret("New vault passphrase: ") ?: return emit(denied(id, "keys-add"))
             val p2 = tty.readSecret("Repeat the passphrase: ")
             try {

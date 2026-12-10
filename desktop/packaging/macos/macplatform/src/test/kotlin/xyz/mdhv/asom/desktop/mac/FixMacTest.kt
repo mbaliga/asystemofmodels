@@ -238,7 +238,7 @@ class FixMacTest {
         // the store refuses to present the identity, as it does for any unverifiable binding
         val nik = identityDir()
         val h = FakeHelper()
-        val store = MacNikStore(paths(nik), HelperClient(h), MigrationGuard(nik.resolve("binding.json"), { digest }), { me })
+        val store = MacNikStore(paths(nik), HelperClient(h), MigrationGuard(nik.resolve("binding.json"), { digest })) { me }
         store.createAtFirstMeshEnable(KeyTierRequest.AUTO)
         Files.delete(nik.resolve("binding.json"))
         Files.createDirectory(nik.resolve("binding.json"))

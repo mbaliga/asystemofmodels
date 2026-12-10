@@ -87,6 +87,37 @@ jobs:
       - name: node-core tests
         shell: bash
         run: ./gradlew -p desktop :node-core:test --console=plain
+      - name: windows host tests (stage B: CNG signer, DPAPI vault, interface reader, listener gate; the *IT classes run here)
+        if: matrix.os == 'Windows'
+        shell: bash
+        run: ./gradlew -p desktop :packaging:windows:winplatform:test --console=plain
+      - name: macos host tests (stage B: NIK signer, interface reader; the *IT classes run here)
+        if: matrix.os == 'macOS'
+        shell: bash
+        run: ./gradlew -p desktop :packaging:macos:macplatform:test --console=plain
+      - name: app-ui tests (Devices and Keys screens over a fake port) and the S3 screenshots (SYNTHETIC data, E2)
+        if: matrix.os != 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :app-ui:test --console=plain
+      - name: app-ui tests and the S3 screenshots on Linux (xvfb)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb >/dev/null
+          xvfb-run -a ./gradlew -p desktop :app-ui:test --console=plain
+      - name: upload S3 screenshots (SYNTHETIC data, VIRTUALIZED runner)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-s3-screens-${{ matrix.runner }}-UNSIGNED-not-for-release
+          path: desktop/app-ui/build/screens-s3/*.png
+          retention-days: 7
+      - name: package check (no testkit or FrameTap, no classpath hook) on the installed node
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: |
+          python3 desktop/packaging/check-no-testkit.py --selftest
+          ./gradlew -p desktop :node:installDist --console=plain
+          python3 desktop/packaging/check-no-testkit.py desktop/node/build/install
       - name: desktop law (module table, no wildcard bind, no listener but the control socket)
         if: matrix.os == 'Linux'
         shell: bash

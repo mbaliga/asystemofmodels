@@ -54,6 +54,7 @@ class WinNative(
     val runner: ProcessRunner,
     val interfaces: InterfaceLister,
     val files: TextFiles,
+    val networkList: xyz.mdhv.asom.desktop.win.net.NetworkListPort = xyz.mdhv.asom.desktop.win.jna.RegistryNetworkList(),
 ) {
     companion object {
         fun system(systemRoot: String = System.getenv("SystemRoot") ?: "C:\\Windows"): WinNative {

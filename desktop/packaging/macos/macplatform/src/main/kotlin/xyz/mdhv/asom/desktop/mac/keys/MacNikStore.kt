@@ -24,6 +24,8 @@ class MacNikStore(
     private val paths: NodePaths,
     private val client: HelperClient,
     private val guard: MigrationGuard?,
+    /** AUTO is the Secure Enclave where it works, else the file; FILE (`-Dasom.key.tier=file`, CI and headless tests only) is the file tier. */
+    private val tierRequest: KeyTierRequest = KeyTierRequest.AUTO,
     private val ownUid: () -> Int?,
 ) : NikStore {
     @Volatile
@@ -86,6 +88,17 @@ class MacNikStore(
         }
         resolved = key.tier.keyStorage
         return key
+    }
+
+    /**
+     * The node identity as core's signer (S3_PLAN 4.8). Created only when [createIfAbsent] is true (the first mesh enable); an existing identity that cannot be opened
+     * is `NikUnavailableException` or `NikMigratedException` (never replaced, never downgraded). The Secure Enclave blob is handed to the helper with every
+     * signature; no private key is ever in this process. [passphrase] is unused. D-S3-13: the signing key is protected by the operating system, not by a hardened
+     * launcher; a same-user process that obtains the blob can ask the helper to sign (the T2 limits are in [NikTier.doesNotGuarantee]).
+     */
+    override fun nikSigner(createIfAbsent: Boolean, passphrase: CharArray?): xyz.mdhv.asom.manifest.NikSigner? {
+        val key = existing() ?: if (createIfAbsent) createAtFirstMeshEnable(tierRequest).key else return null
+        return xyz.mdhv.asom.desktop.identity.RawNikSigner(key.spki(), key.tier.keyStorage) { key.sign(it) }
     }
 
     /** Refuses when an identity already exists: an identity is never silently replaced. */

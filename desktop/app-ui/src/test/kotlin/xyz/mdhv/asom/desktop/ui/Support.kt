@@ -9,6 +9,7 @@ import xyz.mdhv.asom.catalogue.download.Transport
 import xyz.mdhv.asom.catalogue.download.TransportResponse
 import xyz.mdhv.asom.desktop.engine.EngineWiring
 import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
+import xyz.mdhv.asom.desktop.mesh.MeshPort
 import xyz.mdhv.asom.inference.NoopEngine
 
 internal object Support {
@@ -52,4 +53,19 @@ internal object Support {
         wiring = { EngineWiring(NoopEngine, "test: no native library") },
         allowCiOnly = allowCiOnly,
     )
+
+    /** Services whose mesh model sits over [port] (null: the mesh is unavailable for [unavailable]). Polling is off; tests refresh the model themselves. */
+    fun meshServices(port: MeshPort?, unavailable: String? = null, demo: Boolean = true, allowCiOnly: Boolean = false): AppServices {
+        val dirs = AppDirs(Files.createTempDirectory("asom-ui-test"))
+        return AppServices(
+            dirs = dirs,
+            catalogue = StarterCatalogue.load(),
+            profile = DeviceProfile("desktop", "linux", "x86_64", 32L shl 30, 500L shl 30),
+            wiring = EngineWiring(NoopEngine, "test: no native library"),
+            ledger = JsonlLedgerSink.open(dirs.ledgerFile),
+            transport = ExplodingTransport(),
+            allowCiOnly = allowCiOnly,
+            meshFactory = { s -> MeshViewModel.of(port, s.scope, unavailable, demo) },
+        )
+    }
 }

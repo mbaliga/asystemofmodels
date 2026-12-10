@@ -98,6 +98,8 @@ fun StatusScreen(services: AppServices, facts: StatusFacts = StatusFacts.read())
     Fact("Device class", "${p.deviceClass} (${p.os}, ${p.arch})", "device-class")
     Fact("Memory", "${fmtBytes(p.totalRamBytes)} total; free storage ${fmtBytes(p.freeStorageBytes)}")
     Fact("Data directory", services.dirs.root.toString())
+    val mesh = services.meshModel
+    Fact("Mesh", mesh.snap?.let { "${it.role}${it.nodeTag?.let { t -> " (node $t)" }.orEmpty()}" } ?: (mesh.unavailable ?: "not opened yet: open Devices"), "mesh-role-status")
     val w = services.wiring
     if (w.engine.hasLocalEngine) {
         val info = w.info
@@ -245,10 +247,40 @@ private fun VerifyReportView(r: VerifyReport) {
 fun TryScreen(services: AppServices) = ScreenFrame("Try") {
     val t = services.tryRunner
     val engine = services.wiring.engine
+    val mesh = services.meshModel
+    val meshOn = mesh.snap?.enabled == true
+    var useDevices by remember { mutableStateOf(false) }
     // Re-read the installed list whenever any model state changes.
     @Suppress("UNUSED_VARIABLE") val dep = services.models.states.entries.joinToString { "${it.key}=${it.value::class.simpleName}" }
     val installed = if (engine.hasLocalEngine) t.installed() else emptyList()
     var prompt by remember { mutableStateOf("Once upon a time") }
+    if (meshOn) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = useDevices, onCheckedChange = { useDevices = it }, modifier = Modifier.testTag("try-use-devices"))
+            Text("Use my devices: let the router pick this machine, a paired device or a cloud key", style = HyleSeam.body)
+        }
+    }
+    if (meshOn && useDevices) {
+        var model by remember { mutableStateOf(installed.firstOrNull() ?: "stories15m") }
+        OutlinedTextField(value = model, onValueChange = { model = it }, singleLine = true, label = { Text("Model id", style = HyleSeam.label) }, modifier = Modifier.testTag("try-devices-model"))
+        OutlinedTextField(
+            value = prompt, onValueChange = { prompt = it }, textStyle = HyleSeam.body, label = { Text("Prompt", style = HyleSeam.label) },
+            modifier = Modifier.fillMaxWidth().testTag("try-prompt"),
+        )
+        Button(onClick = { t.startViaDevices(model, prompt) }, enabled = !t.running && model.isNotBlank(), modifier = Modifier.testTag("try-generate-devices")) { Text("Generate on my devices") }
+        t.servedBy?.let { by ->
+            when {
+                by == "peer" -> ProvenanceBadge(ProvenanceKind.PEER)
+                by.startsWith("cloud") -> ProvenanceBadge(ProvenanceKind.CLOUD)
+                else -> ProvenanceBadge(ProvenanceKind.LOCAL)
+            }
+            Text("served by $by", style = HyleSeam.label, modifier = Modifier.testTag("try-served-by"))
+        }
+        Text(t.output.ifEmpty { if (t.running) "..." else "" }, style = HyleSeam.body, modifier = Modifier.fillMaxWidth().testTag("try-output"))
+        if (t.summary.isNotEmpty()) Text(t.summary, style = HyleSeam.label, modifier = Modifier.testTag("try-summary"))
+        t.error?.let { Text("Error: $it", style = HyleSeam.heading, modifier = Modifier.testTag("try-error")) }
+        return@ScreenFrame
+    }
     ProvenanceBadge(ProvenanceKind.LOCAL)
     Text("Runs in this process on this device. No network, no socket.", style = HyleSeam.body)
     if (!engine.hasLocalEngine) {
@@ -280,13 +312,6 @@ fun TryScreen(services: AppServices) = ScreenFrame("Try") {
 // ---------------------------------------------------------------------------------------------------------------- Devices, Bench
 
 @Composable
-fun DevicesScreen() = ScreenFrame("Devices") {
-    Text("Pairing and the mesh arrive in step 3", style = HyleSeam.body)
-    Text("Where a model runs", style = HyleSeam.label)
-    ProvenanceKind.entries.forEach { ProvenanceBadge(it) }
-}
-
-@Composable
 fun BenchScreen() = ScreenFrame("Bench") {
     Text("The benchmark arrives in step 4", style = HyleSeam.body)
 }
@@ -310,6 +335,8 @@ private fun LedgerRow(i: Int, r: RouteRecord) {
     Row(Modifier.testTag("ledger-row-$i"), horizontalArrangement = Arrangement.spacedBy(HyleSeam.space3), verticalAlignment = Alignment.CenterVertically) {
         when (r.egress) {
             Egress.LOCAL -> ProvenanceBadge(ProvenanceKind.LOCAL)
+            Egress.PEER -> ProvenanceBadge(ProvenanceKind.PEER)
+            Egress.CLOUD -> ProvenanceBadge(ProvenanceKind.CLOUD)
             else -> Text(r.egress.wire, style = HyleSeam.body)
         }
         val tokens = if (r.tokensIn != null || r.tokensOut != null) "  tokens ${r.tokensIn ?: "?"}/${r.tokensOut ?: "?"}" else ""

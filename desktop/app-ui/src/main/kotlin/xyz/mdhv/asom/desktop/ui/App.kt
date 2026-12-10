@@ -21,6 +21,7 @@ enum class Screen(val title: String) {
     MODELS("Models"),
     TRY("Try"),
     DEVICES("Devices"),
+    KEYS("Keys"),
     BENCH("Bench"),
     LEDGER("Ledger"),
     ABOUT("About"),
@@ -29,6 +30,9 @@ enum class Screen(val title: String) {
     companion object {
         /** The six screens of S1: `--render-screens` still writes exactly these six PNGs (the S1 workflow counts them). */
         val S1: List<Screen> = listOf(STATUS, MODELS, DEVICES, BENCH, LEDGER, ABOUT)
+
+        /** The S3 screenshots (`--render-screens <dir> --s3`): Devices, Keys and Status with the mesh role. */
+        val S3: List<Screen> = listOf(DEVICES, KEYS, STATUS)
     }
 }
 
@@ -62,7 +66,8 @@ fun AsomApp(services: AppServices, initial: Screen = Screen.STATUS, initialConse
                 Screen.STATUS -> StatusScreen(services)
                 Screen.MODELS -> ModelsScreen(services)
                 Screen.TRY -> TryScreen(services)
-                Screen.DEVICES -> DevicesScreen()
+                Screen.DEVICES -> DevicesScreen(services)
+                Screen.KEYS -> KeysScreen(services)
                 Screen.BENCH -> BenchScreen()
                 Screen.LEDGER -> LedgerScreen(services)
                 Screen.ABOUT -> AboutScreen(services)

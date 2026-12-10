@@ -50,6 +50,41 @@ class TryRunner(private val s: AppServices) {
         }
     }
 
+    /**
+     * "Use my devices": one chat request through the router. It may be served by this machine, a paired peer or a cloud member with a key on this node; the answer says which
+     * (the badge and `served by`), and the ledger row is written by the node, not here. A refusal is shown, never hidden.
+     */
+    fun startViaDevices(modelId: String, prompt: String, maxTokens: Int = 96) {
+        if (running) return
+        running = true
+        output = ""
+        summary = ""
+        error = null
+        servedBy = null
+        job = s.scope.launch {
+            try {
+                val t0 = System.nanoTime()
+                val r = s.meshModel.infer(modelId, prompt, maxTokens) { output += it }
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                if (r == null) {
+                    error = "the mesh is not available"
+                } else {
+                    servedBy = r.servedBy
+                    if (r.status == 200) summary = "answered in $ms ms, served by ${r.servedBy}" else error = "status ${r.status}${r.error?.let { ": $it" }.orEmpty()}"
+                }
+                s.ledgerTick++
+            } catch (e: CancellationException) {
+                summary = "Stopped."
+            } catch (e: Exception) {
+                error = "${e::class.simpleName}: ${e.message}"
+            } finally {
+                running = false
+            }
+        }
+    }
+
+    var servedBy: String? by mutableStateOf(null)
+
     fun stop() {
         job?.cancel()
     }

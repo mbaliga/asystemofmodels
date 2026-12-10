@@ -40,7 +40,7 @@ object MeshKit {
 
     fun CatalogueScripted(decodeTps: Double = 200.0, ttftMs: Long = 20, failAfterTokens: Int = -1) = xyz.mdhv.asom.desktop.testkit.TestEngines.CatalogueScripted(decodeTps, ttftMs, failAfterTokens)
     fun FakeLocal(queueMs: Long? = null) = xyz.mdhv.asom.desktop.testkit.TestEngines.FakeLocal(queueMs)
-    class Machine(val name: String, val dir: Path, val svc: MeshService, val rt: NodeRuntime, val ledger: JsonlLedgerSink) : AutoCloseable {
+    class Machine(val name: String, val dir: Path, val svc: MeshService, val rt: NodeRuntime, val ledger: JsonlLedgerSink, val platform: FakePlatform) : AutoCloseable {
         val ledgerFile: Path get() = svc.paths.ledgerDir.resolve("ledger.jsonl")
         override fun close() { svc.close(); ledger.close() }
     }
@@ -64,7 +64,7 @@ object MeshKit {
             deviceName = name, advisorEngineFactory = advisorFactory,
         )
         val svc = MeshService(paths, platform, config, rt, QueueCountingEngine(local), ledger, FileKeyVault(paths.dataDir.resolve("keys.vault")), hooks)
-        return Machine(name, dir, svc, rt, ledger)
+        return Machine(name, dir, svc, rt, ledger, platform)
     }
 
     /** Quiet machine, no dwell: serving conditions settle on the first governor tick. */

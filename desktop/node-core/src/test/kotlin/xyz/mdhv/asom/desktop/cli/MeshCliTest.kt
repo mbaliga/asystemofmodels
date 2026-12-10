@@ -53,6 +53,22 @@ class MeshCliTest {
     }
 
     @Test
+    fun `mesh firewall prints the netsh rule for the type of the confirmed network and never applies it`() {
+        val eth = run("mesh", "firewall")
+        assertEquals(0, eth.first)
+        assertTrue("netsh advfirewall firewall add rule name=\"asom mesh 11436\" dir=in action=allow protocol=TCP localport=11436 remoteip=localsubnet profile=private interfacetype=lan" in eth.second, eth.second)
+        assertTrue("wireless" !in eth.second, "only the confirmed Ethernet network's type is printed")
+        val flagged = run("mesh", "firewall", "--type", "wireless", "--port", "12000", transport = null)
+        assertEquals(0, flagged.first)
+        assertTrue("localport=12000" in flagged.second && "interfacetype=wireless" in flagged.second && "name=\"asom mesh 12000\"" in flagged.second, flagged.second)
+        // no node, no flag: nothing to read the type from
+        val none = run("mesh", "firewall", transport = null)
+        assertEquals(2, none.first)
+        assertTrue("--type" in none.third, none.third)
+        assertEquals(2, run("mesh", "firewall", "--type", "bluetooth", transport = null).first)
+    }
+
+    @Test
     fun `a refused verb exits 78, a node that is not running exits 1 with a sentence, and a declined one exits 1`() {
         val forbidden = ControlTransport { r, _ -> ControlResponse(r.id, false, ControlCode.FORBIDDEN, "mesh-enable needs the caller's controlling terminal") }
         val (c1, _, e1) = run("mesh", "enable", transport = forbidden)

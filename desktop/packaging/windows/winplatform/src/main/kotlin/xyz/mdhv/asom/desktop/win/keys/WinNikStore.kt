@@ -24,6 +24,8 @@ class WinNikStore(
     private val backends: WinNikBackends,
     private val ownerSid: () -> String?,
     private val serviceName: String = "asom",
+    /** AUTO is T2 then T1; FILE (`-Dasom.key.tier=file`, CI and headless tests only) is the DPAPI-wrapped T0 file. */
+    private val tierRequest: KeyTierRequest = KeyTierRequest.AUTO,
 ) : NikStore {
     private val service = paths.mode == HostMode.SYSTEM
     private val scope = if (service) KeyScope.MACHINE else KeyScope.USER
@@ -43,6 +45,16 @@ class WinNikStore(
             }
             return found?.also { resolved = it } ?: KeyStorage.UNKNOWN
         }
+
+    /**
+     * The node identity as core's signer (S3_PLAN 4.8). The key is created only when [createIfAbsent] is true (the first mesh enable), through the same
+     * tier rule as [createAtFirstMeshEnable]; construction and [keyStorage] never create one. The private key never leaves CNG: the signer only asks it to sign.
+     * [passphrase] is unused (CNG and DPAPI protect the key; there is no passphrase on this host).
+     */
+    override fun nikSigner(createIfAbsent: Boolean, passphrase: CharArray?): xyz.mdhv.asom.manifest.NikSigner? {
+        val key = existing() ?: if (createIfAbsent) createAtFirstMeshEnable(tierRequest).key else return null
+        return xyz.mdhv.asom.desktop.identity.RawNikSigner(key.spki(), key.tier.keyStorage) { key.sign(it) }
+    }
 
     /** SDDL of the machine-key DACL: SYSTEM and the service SID, nothing else. */
     fun serviceKeySddl(): String = "D:P(A;;GA;;;SY)(A;;GA;;;${ServiceSid.of(serviceName)})"

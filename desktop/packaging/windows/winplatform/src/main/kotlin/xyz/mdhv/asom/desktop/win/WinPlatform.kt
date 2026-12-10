@@ -24,6 +24,8 @@ import xyz.mdhv.asom.desktop.win.doctor.LidAction
 import xyz.mdhv.asom.desktop.win.doctor.WinDoctor
 import xyz.mdhv.asom.desktop.win.doctor.WinDoctorInputs
 import xyz.mdhv.asom.desktop.win.gpu.GpuEngineProbe
+import xyz.mdhv.asom.desktop.win.keys.DpapiDekStore
+import xyz.mdhv.asom.desktop.win.keys.KeyTierRequest
 import xyz.mdhv.asom.desktop.win.keys.WinNikBackends
 import xyz.mdhv.asom.desktop.win.keys.WinNikStore
 import xyz.mdhv.asom.desktop.win.net.FirewallGate
@@ -98,7 +100,33 @@ class WinPlatform(
     }
 
     override fun nikStore(paths: NodePaths): NikStore =
-        WinNikStore(paths, WinNikBackends(natives.cng, natives.dpapi, natives.acl), env.userSid, options.serviceName)
+        WinNikStore(
+            paths, WinNikBackends(natives.cng, natives.dpapi, natives.acl), env.userSid, options.serviceName,
+            if (System.getProperty("asom.key.tier") == "file") KeyTierRequest.FILE else KeyTierRequest.AUTO,
+        )
+
+    /** DPAPI, user scope (OD-S3-2). Keys are entered only in-process here: the control socket refuses every trust-raising verb on Windows. */
+    override fun keyVault(paths: NodePaths): xyz.mdhv.asom.desktop.vault.DesktopKeyVault =
+        xyz.mdhv.asom.desktop.vault.OsKeyVault(paths.dataDir.resolve("keys.vault"), DpapiDekStore(paths.dataDir.resolve("keys.dek"), natives.dpapi))
+
+    private val systemRoot: String get() = env.vars["SystemRoot"] ?: "C:\\Windows"
+
+    private val meshInterfaces: xyz.mdhv.asom.desktop.win.net.WinInterfaceProvider by lazy {
+        xyz.mdhv.asom.desktop.win.net.WinInterfaceProvider(natives.interfaces, natives.runner, systemRoot)
+    }
+
+    /** The interface reader for the mesh (LUID identity, gateway and gateway MAC fingerprint). */
+    override fun interfaceProvider(): xyz.mdhv.asom.mesh.net.InterfaceProvider = meshInterfaces
+
+    private val meshGate: xyz.mdhv.asom.desktop.win.net.WinMeshGate by lazy {
+        xyz.mdhv.asom.desktop.win.net.WinMeshGate(
+            natives.runner, systemRoot, natives.networkList, { meshInterfaces.factsOf(it) },
+            if (mode == HostMode.SYSTEM) null else firewallTarget(mode).programPath,
+        )
+    }
+
+    /** Windows only opens the mesh listener with the printed allow rule present and the network category Private (S3_PLAN 4.6). */
+    override fun meshListenerCheck(port: Int, confirmed: List<xyz.mdhv.asom.mesh.net.Iface>): xyz.mdhv.asom.desktop.MeshListenerCheck = meshGate.check(port, confirmed)
 
     override fun power(): PowerPort = powerPort
 

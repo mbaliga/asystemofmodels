@@ -33,6 +33,17 @@ object InterfaceKinds {
     }
 }
 
+/** `a.b.c.d/len` with the host bits cleared; null for a prefix outside 1..32. */
+internal fun subnetOf(address: java.net.InetAddress, prefix: Int): String? {
+    val b = address.address
+    if (b.size != 4 || prefix !in 1..32) return null
+    var v = 0L
+    for (x in b) v = (v shl 8) or (x.toLong() and 0xff)
+    val mask = if (prefix == 32) 0xFFFFFFFFL else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+    val n = v and mask
+    return "${(n shr 24) and 0xff}.${(n shr 16) and 0xff}.${(n shr 8) and 0xff}.${n and 0xff}/$prefix"
+}
+
 /**
  * The JDK's `NetworkInterface` names Windows adapters `eth0` and `wireless_32768`; the alias the owner knows ("Tailscale",
  * "Wi-Fi") is the friendly name, which the JDK does not expose. It is read from `GetIfEntry2` for the same interface index
@@ -47,21 +58,29 @@ class JdkInterfaceLister : InterfaceLister {
         for (ni in nics) {
             val row = entry(ni.index)
             out += InterfaceSnapshot(
-                alias = row?.first ?: ni.displayName ?: ni.name,
+                alias = row?.alias ?: ni.displayName ?: ni.name,
                 index = ni.index,
                 isUp = ni.isUp,
                 addresses = ni.inetAddresses.toList(),
-                kind = row?.second ?: InterfaceKind.UNKNOWN,
+                kind = row?.kind ?: InterfaceKind.UNKNOWN,
+                luid = row?.luid ?: 0L,
+                networkGuid = row?.networkGuid,
+                ipv4Subnets = ni.interfaceAddresses.filter { it.address is java.net.Inet4Address }.mapNotNull { subnetOf(it.address, it.networkPrefixLength.toInt()) },
             )
         }
         return out
     }
 
-    private fun entry(index: Int): Pair<String?, InterfaceKind>? = try {
+    private class Row(val alias: String?, val kind: InterfaceKind, val luid: Long, val networkGuid: String?)
+
+    private fun entry(index: Int): Row? = try {
         val row = com.sun.jna.platform.win32.IPHlpAPI.MIB_IF_ROW2()
         row.InterfaceIndex = index
         if (com.sun.jna.platform.win32.IPHlpAPI.INSTANCE.GetIfEntry2(row) == 0) {
-            String(row.Alias).substringBefore('\u0000').ifBlank { null } to InterfaceKinds.fromIfType(row.Type, row.PhysicalMediumType)
+            Row(
+                String(row.Alias).substringBefore('\u0000').ifBlank { null }, InterfaceKinds.fromIfType(row.Type, row.PhysicalMediumType), row.InterfaceLuid,
+                runCatching { row.NetworkGuid.toGuidString() }.getOrNull(),
+            )
         } else null
     } catch (_: Exception) {
         null

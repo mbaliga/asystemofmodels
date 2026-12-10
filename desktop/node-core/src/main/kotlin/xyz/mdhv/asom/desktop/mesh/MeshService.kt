@@ -24,7 +24,8 @@ import xyz.mdhv.asom.desktop.NodePaths
 import xyz.mdhv.asom.desktop.NodeRuntime
 import xyz.mdhv.asom.desktop.governor.LenderState
 import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
-import xyz.mdhv.asom.desktop.vault.FileKeyVault
+import xyz.mdhv.asom.desktop.MeshListenerCheck
+import xyz.mdhv.asom.desktop.vault.DesktopKeyVault
 import xyz.mdhv.asom.inference.LocalEngine
 import xyz.mdhv.asom.manifest.NikSigner
 import xyz.mdhv.asom.mesh.identity.MemoryLeafStore
@@ -56,7 +57,8 @@ import xyz.mdhv.asom.mesh.wire.Platform
  * as the lender's engine, no frame tap. The test launcher passes a loopback interface provider, a scripted lender engine and a frame tap (testkit only).
  */
 class MeshHooks(
-    val interfaces: InterfaceProvider = JvmInterfaceProvider(),
+    /** Null: the host's own provider ([xyz.mdhv.asom.desktop.DesktopPlatform.interfaceProvider]), else core's [JvmInterfaceProvider]. */
+    val interfaces: InterfaceProvider? = null,
     val decorate: (MeshConnection, String) -> MeshConnection = { c, _ -> c },
     val lenderEngine: EnginePort? = null,
     val heldShas: (() -> List<String>)? = null,
@@ -89,12 +91,14 @@ class MeshService(
     val runtime: NodeRuntime,
     private val engine: LocalEngine,
     private val ledger: JsonlLedgerSink,
-    val vault: FileKeyVault,
+    val vault: DesktopKeyVault,
     private val hooks: MeshHooks = MeshHooks(),
     /** What the node builds an advisor's own engine with when the hooks give none: a second engine instance over the same native runtime (see NodeMain). */
     val defaultAdvisorFactory: (modelId: String) -> LocalEngine? = { null },
 ) : AutoCloseable {
     internal fun advisorFactory(): (String) -> LocalEngine? = hooks.advisorEngineFactory ?: defaultAdvisorFactory
+
+    private val interfaceProvider: InterfaceProvider = hooks.interfaces ?: platform.interfaceProvider() ?: JvmInterfaceProvider()
 
     val stateFile = MeshStateFile(paths.stateDir.resolve("mesh-state.json"))
     private val registryStore = FileRegistryStore(paths.stateDir.resolve("mesh-registry.json"))
@@ -133,6 +137,11 @@ class MeshService(
 
     val node: MeshNode? get() = nodeRef
 
+    /** The host's wire word for the identity's key storage (`file`, `os-keystore`, `tpm`, `secure-enclave`, `unknown`), for status and the Keys screen. */
+    fun keyStorageWire(): String = runCatching { platform.nikStore(paths).keyStorage.wire }.getOrDefault("unknown")
+
+    val platformId: String get() = platform.id
+
     val enabled: Boolean get() = stateFile.read().enabled && nodeRef != null
 
     fun nodeOrNull(): MeshNode? = nodeRef ?: openNode(false)
@@ -153,9 +162,9 @@ class MeshService(
         val n = MeshNode(
             xyz.mdhv.asom.mesh.node.MeshConfig(
                 name, plat, tier, "asom-node/0.0.0", port = config.meshPort,
-                pairingGrants = setOf(Scope.STATE), tickMs = 500,
+                pairingGrants = emptySet(), tickMs = 500, // T5: a fresh pairing grants nothing; the owner checks the boxes (infer, state) afterwards
             ),
-            nik, MemoryLeafStore(), registryStore, ledgerSink, hooks.interfaces, probe, countingPort, FsmLenderPolicy(runtime, engine),
+            nik, MemoryLeafStore(), registryStore, ledgerSink, interfaceProvider, probe, countingPort, FsmLenderPolicy(runtime, engine),
             clock = hooks.clock, ids = SecureIds(), confirmations = confirmations, decorate = hooks.decorate,
         )
         nodeRef = n
@@ -190,11 +199,32 @@ class MeshService(
 
     private fun pairingActive(): Boolean = nodeRef?.pairingHandle?.let { !it.finished } ?: false
 
+    @Volatile private var gateCache: Pair<Long, MeshListenerCheck>? = null
+
+    /**
+     * The host's gate (Windows: allow rule with the printed scopes and NLM category Private), cached for [GATE_TTL_MS] because the check may read the
+     * firewall. A host that throws is closed: an unreadable condition never opens the listener.
+     */
+    fun hostGate(): MeshListenerCheck {
+        val now = hooks.clock.nowMs()
+        gateCache?.let { (at, v) -> if (now - at in 0 until GATE_TTL_MS) return v }
+        val n = nodeRef ?: return MeshListenerCheck.Open
+        val confirmedIds = n.confirmations.all().map { it.ifaceId }.toSet()
+        val v = try {
+            platform.meshListenerCheck(config.meshPort, listInterfaces().filter { it.id in confirmedIds })
+        } catch (e: Exception) {
+            MeshListenerCheck.Closed("GATE_UNREADABLE", e.message ?: e::class.simpleName.orEmpty())
+        }
+        gateCache = now to v
+        return v
+    }
+
     /** Why the listener may be open right now, or null when it must be closed. */
     fun listenerReason(): String? {
         val n = nodeRef ?: return null
         if (!stateFile.read().enabled) return null
         if (n.confirmations.all().isEmpty()) return null
+        if (hostGate() !is MeshListenerCheck.Open) return null
         return when {
             lending() -> "lending"
             pairingActive() -> "pairing"
@@ -234,7 +264,7 @@ class MeshService(
 
     // ------------------------------------------------------------------------------------------------------------------------------------ networks
 
-    fun listInterfaces(): List<Iface> = hooks.interfaces.list()
+    fun listInterfaces(): List<Iface> = interfaceProvider.list()
 
     fun confirmationStates(): Map<String, String> = (nodeRef?.confirmations ?: confirmations).states(listInterfaces()).mapValues { it.value.name }
 
@@ -318,13 +348,13 @@ class MeshService(
 
     // ------------------------------------------------------------------------------------------------------------------------------------ peers
 
-    class PeerRow(val pin: Pin, val label: String, val status: String, val inbound: List<String>, val route: Boolean, val outboundAllowed: Boolean)
+    class PeerRow(val pin: Pin, val label: String, val status: String, val inbound: List<String>, val route: Boolean, val outboundAllowed: Boolean, val platform: String = "")
 
     fun peers(): List<PeerRow> {
         val n = nodeRef ?: return emptyList()
         return n.peers().map { p: PeerInfo ->
             val row = (registryStore.read(p.pin) as? StoreRead.Present)?.row
-            PeerRow(p.pin, row?.label ?: "", p.status?.name ?: "CORRUPT", p.granted.map { it.wire }, (row?.routeEnabled ?: 0) != 0, p.outboundAllowed)
+            PeerRow(p.pin, row?.label ?: "", p.status?.name ?: "CORRUPT", p.granted.map { it.wire }, (row?.routeEnabled ?: 0) != 0, p.outboundAllowed, row?.platform.orEmpty())
         }
     }
 
@@ -356,6 +386,14 @@ class MeshService(
         if (scopes.isNotEmpty()) out = result(n.setInboundScopes(p, scopes))
         if (route != null) out = result(n.setRoute(p, route))
         return out
+    }
+
+    /** Sets the inbound scopes of a peer to EXACTLY [scopes] (an empty set withdraws all), and the route flag. The Devices boxes use it so that unchecking really withdraws. */
+    fun setScopesExact(ref: String, scopes: Set<Scope>, route: Boolean): JsonObject {
+        val n = nodeRef ?: throw MeshRefused("MESH_OFF", "the mesh is not enabled")
+        val p = resolvePeer(ref)
+        result(n.setInboundScopes(p, scopes))
+        return result(n.setRoute(p, route))
     }
 
     fun revoke(ref: String): JsonObject = result((nodeRef ?: throw MeshRefused("MESH_OFF", "the mesh is not enabled")).revokePeer(resolvePeer(ref)))
@@ -398,6 +436,10 @@ class MeshService(
         put("port", config.meshPort)
         put("listener", buildJsonObject {
             put("open", n?.enabled == true)
+            (if (n != null) hostGate() else null).let { g ->
+                put("gate", if (g is MeshListenerCheck.Closed) g.code else "open")
+                if (g is MeshListenerCheck.Closed) put("gateDetail", g.detail)
+            }
             put("reason", listenerReason())
             putJsonArray("bound") { n?.let { x -> x.boundAddresses.zip(x.boundPorts).forEach { add(JsonPrimitive("${it.first}:${it.second}")) } } }
         })
@@ -427,6 +469,8 @@ class MeshService(
         (baseEnginePort as? LocalEnginePort)?.close()
     }
 }
+
+private const val GATE_TTL_MS = 2_000L
 
 internal fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 internal fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content?.toBooleanStrictOrNull()

@@ -33,6 +33,9 @@ object HyleSeam {
     val onActionPrimary: Color = c(HyleTokens.Color.colorActionOnPrimary)
     val warning: Color = c(HyleTokens.Color.colorFeedbackWarning)
 
+    /** The light ground a QR code needs (dark modules in [textInverse] on it): a QR drawn light-on-dark is inverted and some scanners refuse it. */
+    val inverse: Color = c(HyleTokens.Color.colorBackgroundInverse)
+
     // The semantic provenance pair. Used by ProvenanceBadge.kt only (HyleLiteralGuardTest).
     val provenanceViolet: Color = c(HyleTokens.Color.colorPaletteAccentViolet)
     val provenanceCyan: Color = c(HyleTokens.Color.colorPaletteProvenanceCloud)
@@ -43,6 +46,9 @@ object HyleSeam {
     val space3: Dp = HyleTokens.Dimension.spacing3.dp
     val space4: Dp = HyleTokens.Dimension.spacing4.dp
     val space6: Dp = HyleTokens.Dimension.spacing6.dp
+    /** One QR module's edge. */
+    val qrCell: Dp = HyleTokens.Dimension.spacing2.dp
+
     /** Provenance badge glyph edge. */
     val glyph: Dp = HyleTokens.Dimension.spacing3.dp
     val radiusMd: Dp = HyleTokens.Dimension.radiusMd.dp

@@ -42,6 +42,24 @@ interface DesktopPlatform {
     /** Creates the private state directories before the node writes anything (S3). The default creates nothing. */
     fun prepare(paths: NodePaths) {}
 
+    /**
+     * The host's own reader of network interfaces, their kind and their fingerprints (S3_PLAN 4.6): Windows (`IfType` and the NLM category) and macOS
+     * (the hardware port, the router and its MAC). Null where core's pure-JVM provider is the right one (Linux).
+     */
+    fun interfaceProvider(): xyz.mdhv.asom.mesh.net.InterfaceProvider? = null
+
+    /**
+     * The host's extra conditions on the mesh listener, asked each time the listener would open (S3_PLAN 4.6). Windows requires an allow rule with
+     * exactly the printed scopes and the NLM category Private; the default is [MeshListenerCheck.Open]. [confirmed] are the confirmed interfaces as they are now.
+     */
+    fun meshListenerCheck(port: Int, confirmed: List<xyz.mdhv.asom.mesh.net.Iface>): MeshListenerCheck = MeshListenerCheck.Open
+
+    /**
+     * The BYOK vault this host uses (OD-S3-2). Null: the passphrase-wrapped file vault in the data directory (Linux, and macOS until its Keychain
+     * vault is built). Windows returns a DPAPI-wrapped vault.
+     */
+    fun keyVault(paths: NodePaths): xyz.mdhv.asom.desktop.vault.DesktopKeyVault? = null
+
     /** What the node serves the control socket as: TTY handoff (Unix) or ACL-only (Windows). */
     val socketKind: xyz.mdhv.asom.desktop.control.SocketKind get() = xyz.mdhv.asom.desktop.control.SocketKind.UNIX_TTY_HANDOFF
 }
@@ -171,6 +189,12 @@ data class ThermalReading(
 
 interface ThermalPort {
     fun read(): ThermalReading
+}
+
+/** The host's answer to "may the mesh listener open now". A closed answer carries a stable [code] and a plain [detail] for the status line. */
+sealed interface MeshListenerCheck {
+    data object Open : MeshListenerCheck
+    data class Closed(val code: String, val detail: String) : MeshListenerCheck
 }
 
 enum class ListenerGateDecision { OPEN, CLOSED_UNTIL_CONSENT }

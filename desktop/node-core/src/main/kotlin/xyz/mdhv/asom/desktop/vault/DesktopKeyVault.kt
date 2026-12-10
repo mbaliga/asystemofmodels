@@ -23,7 +23,13 @@ class VaultException(message: String, cause: Throwable? = null) : IOException(me
  * returned to the cloud executor in process, never to the control socket, a log, the ledger or a trace.
  */
 interface DesktopKeyVault {
+    /** True when a typed passphrase protects the vault (the Linux file vault); false when the operating system wraps the key (DPAPI on Windows). */
+    val needsPassphrase: Boolean
     val locked: Boolean
+    fun exists(): Boolean
+
+    /** Creates an empty vault. [pass] is the passphrase of a passphrase vault and is ignored by one the operating system wraps. Refuses to overwrite. */
+    fun create(pass: CharArray)
     fun unlock(passphrase: CharArray)
     fun lock()
     fun names(): List<String>
@@ -48,14 +54,16 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
     private var table: LinkedHashMap<String, CharArray>? = null
     private var passphrase: CharArray? = null
 
-    fun exists(): Boolean = Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+    override val needsPassphrase: Boolean get() = true
+
+    override fun exists(): Boolean = Files.exists(file, LinkOption.NOFOLLOW_LINKS)
 
     @get:Synchronized
     override val locked: Boolean get() = table == null
 
     /** Creates an empty vault with [pass]; refuses to overwrite an existing one. */
     @Synchronized
-    fun create(pass: CharArray) {
+    override fun create(pass: CharArray) {
         checkPath()
         if (exists()) throw VaultException("a vault already exists")
         table = LinkedHashMap()
@@ -83,7 +91,7 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
         } catch (e: Exception) {
             throw VaultException("wrong passphrase or a corrupt vault", e)
         }
-        table = decode(plain)
+        table = VaultTable.decode(plain)
         plain.fill(0)
         this.passphrase = passphrase.copyOf()
     }
@@ -131,7 +139,7 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
 
     private fun persist() {
         val pass = passphrase ?: throw VaultException("the vault is locked")
-        val plain = encode(table!!)
+        val plain = VaultTable.encode(table!!)
         val salt = ByteArray(16).also { rnd.nextBytes(it) }
         val iv = ByteArray(12).also { rnd.nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -164,8 +172,18 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
         }
     }
 
+    companion object {
+        const val MIN_ITERATIONS = 600_000
+        const val DEFAULT_ITERATIONS = 600_000
+        private val MAGIC = "ASOMKEY1".toByteArray(Charsets.US_ASCII)
+        private val NAME = Regex("[A-Za-z0-9._-]{1,64}")
+    }
+}
+
+/** The key table inside a vault's ciphertext, shared by the passphrase vault and the OS-wrapped vault. Binary, so no JSON escaping can mangle a key. */
+internal object VaultTable {
     /** `count:int` then per entry `nameLen:short name keyLen:int keyUtf8`. Binary, so no JSON escaping can mangle a key. */
-    private fun encode(t: Map<String, CharArray>): ByteArray {
+    fun encode(t: Map<String, CharArray>): ByteArray {
         val parts = t.map { (n, k) -> n.toByteArray(Charsets.UTF_8) to Charsets.UTF_8.encode(java.nio.CharBuffer.wrap(k)).let { bb -> ByteArray(bb.remaining()).also { bb.get(it) } } }
         val size = 4 + parts.sumOf { 2 + it.first.size + 4 + it.second.size }
         val b = ByteBuffer.allocate(size).putInt(parts.size)
@@ -176,7 +194,7 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
         return b.array()
     }
 
-    private fun decode(bytes: ByteArray): LinkedHashMap<String, CharArray> {
+    fun decode(bytes: ByteArray): LinkedHashMap<String, CharArray> {
         val b = ByteBuffer.wrap(bytes)
         val out = LinkedHashMap<String, CharArray>()
         try {
@@ -190,12 +208,5 @@ class FileKeyVault(private val file: Path, private val iterations: Int = DEFAULT
             throw VaultException("the vault table is corrupt", e)
         }
         return out
-    }
-
-    companion object {
-        const val MIN_ITERATIONS = 600_000
-        const val DEFAULT_ITERATIONS = 600_000
-        private val MAGIC = "ASOMKEY1".toByteArray(Charsets.US_ASCII)
-        private val NAME = Regex("[A-Za-z0-9._-]{1,64}")
     }
 }

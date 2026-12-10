@@ -42,7 +42,9 @@ class AppUiTest {
     @Test fun devicesShowsTheThreeBadgesWithLabels() {
         rule.setContent { AsomApp(services) }
         open(Screen.DEVICES)
-        rule.onNodeWithText("Pairing and the mesh arrive in step 3").assertExists()
+        // with no host module on the class path the mesh says so, and shows no pairing control
+        rule.onNodeWithTag("mesh-unavailable").assertExists()
+        rule.onNodeWithTag("pair-show").assertDoesNotExist()
         rule.onNodeWithText("this device").assertExists()
         rule.onNodeWithText("peer").assertExists()
         rule.onNodeWithText("cloud").assertExists()

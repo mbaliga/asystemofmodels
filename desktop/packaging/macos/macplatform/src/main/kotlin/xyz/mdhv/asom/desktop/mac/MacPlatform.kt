@@ -39,6 +39,8 @@ import xyz.mdhv.asom.desktop.mac.helper.Reply
 import xyz.mdhv.asom.desktop.mac.helper.Request
 import xyz.mdhv.asom.desktop.mac.keys.MacNikStore
 import xyz.mdhv.asom.desktop.mac.net.InterfaceLister
+import xyz.mdhv.asom.desktop.mac.net.MacInterfaceProvider
+import xyz.mdhv.asom.desktop.mac.net.PortClassifyingLister
 import xyz.mdhv.asom.desktop.mac.net.JdkInterfaceLister
 import xyz.mdhv.asom.desktop.mac.power.MacPowerPort
 import xyz.mdhv.asom.desktop.mac.presence.CpuLoadSource
@@ -120,7 +122,20 @@ class MacPlatform(
     }
 
     override fun nikStore(paths: NodePaths): NikStore =
-        MacNikStore(paths, client, MigrationGuard(paths.identityDir.resolve("binding.json"), { client.platformDigest() }), env.ownUid)
+        MacNikStore(paths, client, MigrationGuard(paths.identityDir.resolve("binding.json"), { client.platformDigest() }),
+            if (System.getProperty("asom.key.tier") == "file") xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest.FILE else xyz.mdhv.asom.desktop.mac.keys.KeyTierRequest.AUTO,
+            env.ownUid,
+        )
+
+    private val meshInterfaces: MacInterfaceProvider by lazy {
+        MacInterfaceProvider(
+            PortClassifyingLister(interfaces) { runCatching { runner.run(SystemProcessRunner.NETWORKSETUP, listOf("-listallhardwareports"), 5_000).takeIf { it.exitCode == 0 }?.text }.getOrNull() },
+            runner,
+        )
+    }
+
+    /** The interface reader for the mesh: hardware-port kind, router and router MAC (S3_PLAN 4.6). */
+    override fun interfaceProvider(): xyz.mdhv.asom.mesh.net.InterfaceProvider = meshInterfaces
 
     override fun power(): PowerPort = powerPort
 

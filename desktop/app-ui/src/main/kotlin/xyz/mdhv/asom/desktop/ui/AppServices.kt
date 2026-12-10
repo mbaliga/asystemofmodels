@@ -61,15 +61,19 @@ class AppServices(
     /** CI-only models (stories15m) are offered only with `-Dasom.ci.allowCiOnly=true`. */
     val allowCiOnly: Boolean = System.getProperty("asom.ci.allowCiOnly") == "true",
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** The mesh model the Devices, Keys and Status screens read. Default: the mesh hosted in this app, opened on demand (S3, D-S3-14). Tests and screenshots inject one over a fake port. */
+    meshFactory: ((AppServices) -> MeshViewModel)? = null,
 ) : AutoCloseable {
     /** Bumped after every ledger write the app makes, so the Ledger screen recomposes. */
     var ledgerTick: Int by mutableIntStateOf(0)
 
     val layout: ModelLayout = ModelLayout(dirs.models.toFile())
+    val meshModel: MeshViewModel = meshFactory?.invoke(this) ?: MeshViewModel({ MeshHosting.open(this) }, scope)
     val models: ModelsController = ModelsController(this)
     val tryRunner: TryRunner = TryRunner(this)
 
     override fun close() {
+        meshModel.close()
         scope.cancel()
         ledger.close()
     }
@@ -82,6 +86,7 @@ class AppServices(
             downloadLedger: ((JsonlLedgerSink) -> DownloadLedger)? = null,
             wiring: ((ModelLayout) -> EngineWiring)? = null,
             allowCiOnly: Boolean = System.getProperty("asom.ci.allowCiOnly") == "true",
+            meshFactory: ((AppServices) -> MeshViewModel)? = null,
         ): AppServices {
             Files.createDirectories(dirs.root)
             val layout = ModelLayout(dirs.models.toFile())
@@ -95,11 +100,12 @@ class AppServices(
                 transport = transport,
                 downloadLedger = downloadLedger?.invoke(sink) ?: JsonlDownloadLedger(sink),
                 allowCiOnly = allowCiOnly,
+                meshFactory = meshFactory,
             )
         }
 
         /** Throw-away services in a fresh temp dir (rendering and tests). */
-        fun temporary(wiring: ((ModelLayout) -> EngineWiring)? = null): AppServices =
-            create(AppDirs(Files.createTempDirectory("asom-ui-")), wiring = wiring)
+        fun temporary(wiring: ((ModelLayout) -> EngineWiring)? = null, meshFactory: ((AppServices) -> MeshViewModel)? = null): AppServices =
+            create(AppDirs(Files.createTempDirectory("asom-ui-")), wiring = wiring, meshFactory = meshFactory)
     }
 }

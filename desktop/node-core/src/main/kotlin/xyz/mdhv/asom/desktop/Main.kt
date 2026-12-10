@@ -93,7 +93,7 @@ object NodeMain {
                 val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
                 rt.closers += ledger
                 val serving = QueueCountingEngine(hooks.localEngine ?: wiring.engine)
-                val vault = FileKeyVault(paths.dataDir.resolve("keys.vault"))
+                val vault = platform.keyVault(paths) ?: FileKeyVault(paths.dataDir.resolve("keys.vault"))
                 // the advisor (S3_PLAN 4.5) runs on a SECOND engine instance, never the serving one; without a native runtime the second instance is a NoopEngine and the advisor stays unavailable
                 val advisorFactory: (String) -> xyz.mdhv.asom.inference.LocalEngine? = { _ -> EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir))).engine.takeIf { it.hasLocalEngine } }
                 val svc = MeshService(paths, platform, config, rt, serving, ledger, vault, hooks, advisorFactory)
