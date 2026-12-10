@@ -85,6 +85,7 @@ implements, the CONSERVATIVE reading was taken and is recorded here. Nothing was
 | 2026-12-10 | f6282024 | d9e16153 | `app/src/androidTest` only: the one-click E2E scrolls the models list in a polling loop outside `waitUntil`. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-10 | d9e16153 | 58945ca9 | `core/`, `server/`, `app/`, `wear/`, `ledger/`, `storage/`, settings and `gradle/` change as the S3 mesh packages merge (mesh core, router, Android/Wear mesh). Pins move in the later commit that contains them. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-10 | 58945ca9 | 26ed93e5 | `core/mesh/src/test` only: the QuiescenceTest acceptor thread survives an idle accept timeout. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-10 | 26ed93e5 | 7cb43fdb | `core/mesh/src/test` only: TestLenderMainTest launches `$java.home/bin/java` by name. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-DL2-13 (orchestrator, first hosted run 2026-09-30): three defects only a hosted run could show
 
