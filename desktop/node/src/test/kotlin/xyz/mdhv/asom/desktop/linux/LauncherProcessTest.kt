@@ -40,18 +40,28 @@ class LauncherProcessTest {
         }
     }
 
-    private fun processBuilder(script: String, args: List<String>, javaOpts: String? = null): ProcessBuilder {
+    /** A private directory for the node's state and socket, writable by the uid the node runs as (65534 when this test runs as root). */
+    private fun nodeHome(): Path {
+        val d = Files.createTempDirectory(Path.of("/var/tmp"), "asom-launch-")
+        Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"))
+        return d
+    }
+
+    private fun processBuilder(script: String, args: List<String>, javaOpts: String? = null, home: Path = nodeHome()): ProcessBuilder {
         val pb = ProcessBuilder(command(script, args))
         val env = pb.environment()
         env.remove("JAVA_TOOL_OPTIONS") // the container's proxy settings are printed by the JVM itself and are not asom output
-        env["HOME"] = "/tmp" // the node writes nothing under HOME in this wave; a directory every uid can traverse
+        env["HOME"] = home.toString()
+        env["XDG_STATE_HOME"] = home.resolve("state").toString()
+        env["XDG_DATA_HOME"] = home.resolve("data").toString()
+        env["XDG_RUNTIME_DIR"] = home.resolve("run").toString()
         env.putAll(secretEnv)
         if (javaOpts != null) env["JAVA_OPTS"] = javaOpts
         return pb
     }
 
-    private fun run(script: String, args: List<String>, javaOpts: String? = null): Result {
-        val pb = processBuilder(script, args, javaOpts)
+    private fun run(script: String, args: List<String>, javaOpts: String? = null, home: Path = nodeHome()): Result {
+        val pb = processBuilder(script, args, javaOpts, home)
         val out = Files.createTempFile("asom-out-", ".txt")
         val err = Files.createTempFile("asom-err-", ".txt")
         pb.redirectOutput(out.toFile()).redirectError(err.toFile()).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
@@ -98,7 +108,7 @@ class LauncherProcessTest {
     fun `selftest through the real launcher exits 0 and names the not-yet-implemented members`() {
         val r = run("asom-node", listOf("--mode=selftest"))
         assertEquals(0, r.exit, r.out + r.err)
-        assertTrue(r.out.lines().any { it.startsWith("  [not-yet-implemented] control-socket") }, r.out)
+        assertFalse(r.out.lines().any { it.startsWith("  [not-yet-implemented] control-socket") }, "the control socket is served by the node since S3: " + r.out)
         assertTrue(r.out.trim().endsWith("0 failed"), r.out)
         noSecrets(r.out, r.err)
         Report.line("asom-node --mode=selftest (real launcher, LAB):\n" + r.out.trim().lines().joinToString("\n") { "    $it" })
@@ -106,7 +116,8 @@ class LauncherProcessTest {
 
     @Test
     fun `a foreground node starts OFF, holds no listening or bound socket, prints nothing on stdout, and exits 143 on SIGTERM`() {
-        val pb = processBuilder("asom-node", listOf("--foreground"))
+        val home = nodeHome()
+        val pb = processBuilder("asom-node", listOf("--foreground"), home = home)
         val out = Files.createTempFile("asom-out-", ".txt")
         val err = Files.createTempFile("asom-err-", ".txt")
         pb.redirectOutput(out.toFile()).redirectError(err.toFile()).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
@@ -127,19 +138,24 @@ class LauncherProcessTest {
             val netTables = listOf("tcp", "tcp6", "udp", "udp6").flatMap { runCatching { File("/proc/net/$it").readLines().drop(1) }.getOrDefault(emptyList()) }
             val unixTable = runCatching { File("/proc/net/unix").readLines().drop(1) }.getOrDefault(emptyList())
             val offenders = ArrayList<String>()
+            val control = ArrayList<String>()
             for (ino in held) {
                 if (netTables.any { row -> row.trim().split(Regex("\\s+")).getOrNull(9) == ino }) offenders += "inet socket $ino"
                 for (row in unixTable) {
                     val f = row.trim().split(Regex("\\s+"))
                     if (f.getOrNull(6) != ino) continue
                     val listening = (f[3].toLong(16) and 0x10000L) != 0L
-                    if (listening || f.size > 7) offenders += "unix socket $ino listening=$listening path=${f.getOrNull(7)}"
+                    // the one allowed bound unix socket is the control socket, inside this node's own runtime directory
+                    if (f.size > 7 && f[7].startsWith(home.resolve("run").toString())) control += f[7]
+                    else if (listening || f.size > 7) offenders += "unix socket $ino listening=$listening path=${f.getOrNull(7)}"
                 }
             }
-            assertTrue(offenders.isEmpty(), "the node holds a listening, bound or inet socket: $offenders")
-            val status = run("asom", listOf("status", "--json"))
-            assertEquals(0, status.exit)
-            Report.line("foreground node pid ${p.pid()}: ${held.size} socket descriptor(s) held, 0 inet, 0 listening, 0 bound unix (LAB, this container)")
+            assertTrue(offenders.isEmpty(), "the node holds a listening, bound or inet socket beyond its control socket: $offenders")
+            assertEquals(1, control.size, "exactly one control socket under the node's runtime directory: $control")
+            val status = run("asom", listOf("status", "--json"), home = home)
+            assertEquals(0, status.exit, status.err)
+            assertTrue("\"source\":\"live-node\"" in status.out, "a running node answers status itself: " + status.out)
+            Report.line("foreground node pid ${p.pid()}: ${held.size} socket descriptor(s) held, 0 inet, 1 bound unix (the control socket, 0700 directory), no mesh listener (LAB, this container)")
         } finally {
             p.destroy()
             assertTrue(p.waitFor(30, TimeUnit.SECONDS), "node did not stop on SIGTERM")
@@ -147,7 +163,7 @@ class LauncherProcessTest {
         assertEquals(143, p.exitValue())
         assertEquals("", Files.readString(out), "stdout stays empty")
         val errText = Files.readString(err)
-        assertTrue("UNSIGNED" in errText && "control-socket=NOT_YET_IMPLEMENTED(DL2)" in errText, errText)
+        assertTrue("UNSIGNED" in errText && "listeners=none" in errText && "control-socket=${home.resolve("run")}" in errText, errText)
         noSecrets(Files.readString(out), errText)
     }
 }

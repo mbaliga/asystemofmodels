@@ -35,6 +35,15 @@ interface DesktopPlatform {
 
     /** SO_PEERCRED (Linux) | getpeereid (macOS) | ACL (Windows). */
     fun controlSocket(paths: NodePaths): ControlSocketServer
+
+    /** The owner CLI's way to a running node (S3): the tty handoff on Linux. Null where this host has none (the verbs then say so). */
+    fun controlTransport(paths: NodePaths): xyz.mdhv.asom.desktop.control.ControlTransport? = null
+
+    /** Creates the private state directories before the node writes anything (S3). The default creates nothing. */
+    fun prepare(paths: NodePaths) {}
+
+    /** What the node serves the control socket as: TTY handoff (Unix) or ACL-only (Windows). */
+    val socketKind: xyz.mdhv.asom.desktop.control.SocketKind get() = xyz.mdhv.asom.desktop.control.SocketKind.UNIX_TTY_HANDOFF
 }
 
 /** The three hosting modes of `asom-node --mode=`. The label is what `asom status` shows and peers are told (self-reported). */

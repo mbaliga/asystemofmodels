@@ -14,6 +14,12 @@ interface VerifiedTty {
 
     /** Prints [prompt] and reads one line with echo off. The caller wipes the array. */
     fun readSecret(prompt: String): CharArray?
+
+    /** Prints [prompt] and reads one line with echo ON (a typed pairing code). Null on end of input or a timeout. */
+    fun readLine(prompt: String): String? = readSecret(prompt)?.let { String(it).also { _ -> it.fill('\u0000') } }
+
+    /** Prints [text] on the terminal (a pairing code the owner reads out). Never a secret. */
+    fun write(text: String) {}
 }
 
 /** What the transport knows about the socket the request arrived on. */
@@ -30,17 +36,28 @@ enum class SocketKind {
  * delegate is never called. On Windows the socket refuses them unconditionally ("use the desktop app"); they exist only in-process, where the
  * caller is the hosting process itself and calls the delegate directly.
  */
-class TrustGate(private val kind: SocketKind, private val delegate: ControlHandler) : ControlHandler {
-    override fun handle(request: ControlRequest, caller: CallerIdentity): ControlResponse {
-        if (!request.command.raisesTrust(request.args)) return delegate.handle(request, caller)
+class TrustGate(private val kind: SocketKind, private val delegate: ControlHandler) : StreamingControlHandler {
+    override fun stream(request: ControlRequest, caller: CallerIdentity, emit: (ControlResponse) -> Unit) {
+        if (request.command.raisesTrust(request.args)) {
+            val refused = verdict(request, caller)
+            if (refused != null) {
+                emit(refused)
+                return
+            }
+        }
+        if (delegate is StreamingControlHandler) delegate.stream(request, caller, emit) else emit(delegate.handle(request, caller))
+    }
+
+    /** Null means the request may proceed. */
+    private fun verdict(request: ControlRequest, caller: CallerIdentity): ControlResponse? {
         return when (kind) {
             SocketKind.WINDOWS_ACL_ONLY ->
                 ControlResponse(request.id, false, ControlCode.FORBIDDEN, "${request.command.wire} is not available over the control socket on Windows; use the desktop app")
             SocketKind.UNIX_TTY_HANDOFF ->
                 if (caller.tty == null) {
-                    ControlResponse(request.id, false, ControlCode.FORBIDDEN, "${request.command.wire} needs the caller's controlling terminal (tty handoff); none was verified")
+                    ControlResponse(request.id, false, ControlCode.FORBIDDEN, "${request.command.wire} needs the caller's controlling terminal (tty handoff); none was verified" + (caller.ttyRefusal?.let { ": $it" } ?: ""))
                 } else {
-                    delegate.handle(request, caller)
+                    null
                 }
         }
     }

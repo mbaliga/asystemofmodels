@@ -129,15 +129,13 @@ class LinuxPlatformTest {
     }
 
     @Test
-    fun `the control socket is a real ControlServer now, still unstarted, and declared as not started by the node`() {
+    fun `the control socket is a real ControlServer, built unstarted, and no longer declared not-yet-implemented`() {
         val p = wired("dell")
         val server = p.controlSocket(p.paths(HostMode.USER))
         assertTrue(server is xyz.mdhv.asom.desktop.linux.control.ControlServer)
         assertEquals(Path.of("/run/user/1000/asom/ctl.sock"), server.path)
         assertFalse(java.nio.file.Files.exists(server.path), "building the server binds nothing")
-        val declared = (server as xyz.mdhv.asom.desktop.PartiallyImplemented).notYetImplemented
-        assertEquals(1, declared.size)
-        assertFailsWith<NotYetImplementedException> { declared.single().probe() }
+        assertFalse(server is xyz.mdhv.asom.desktop.PartiallyImplemented, "asom-node serves the control socket since S3")
     }
 
     private fun tick(rt: NodeRuntime, clock: FakeClock, seconds: Int = 2) { clock.now += seconds * 1000L; rt.tick() }
@@ -257,7 +255,7 @@ class LinuxPlatformTest {
         assertEquals("amdgpu", (gov["gpuContention"] as JsonPrimitive).content)
         assertEquals("steamos-deck", (gov["rules"] as JsonPrimitive).content)
         val nyi = (o["notYetImplemented"] as JsonArray).joinToString("|") { (it as JsonPrimitive).content }
-        for (f in listOf("control-socket")) assertTrue(f in nyi, "$f missing from: $nyi")
+        assertFalse("control-socket" in nyi, "the control socket is served since S3: $nyi")
         for (f in listOf("keep-awake locks", "sleep watcher")) assertFalse(f in nyi, "$f is built in DL2 and must no longer be declared not-yet-implemented: $nyi")
         Report.line("status --json (deck-oled SYNTHETIC fixture): " + out.trim().take(200) + " ...")
     }
@@ -266,9 +264,7 @@ class LinuxPlatformTest {
     fun `selftest on the deck fixture reports the DL2 members honestly and passes everything else`() {
         val (code, out, _) = output { NodeMain.run(listOf("--mode=selftest"), it, HostFinder.find(listOf(platform("deck-oled"))) ) {} }
         assertEquals(ExitCodes.OK, code, out)
-        for (f in listOf("control-socket")) {
-            assertTrue(out.lines().any { it.startsWith("  [not-yet-implemented] $f") }, "$f: $out")
-        }
+        assertFalse(out.lines().any { it.startsWith("  [not-yet-implemented] control-socket") }, "the control socket is served since S3: $out")
         for (f in listOf("keep-awake locks", "sleep watcher")) assertFalse(out.contains("[not-yet-implemented] $f"), "$f is built in DL2: $out")
         assertTrue("[ok] ledger-roundtrip" in out && out.trim().endsWith("0 failed"), out)
         Report.line(out.trim().lines().last())

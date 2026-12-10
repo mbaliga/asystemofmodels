@@ -5,21 +5,36 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import kotlin.system.exitProcess
 import xyz.mdhv.asom.catalogue.download.ModelLayout
+import xyz.mdhv.asom.desktop.control.TrustGate
 import xyz.mdhv.asom.desktop.engine.EngineWiring
+import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
+import xyz.mdhv.asom.desktop.mesh.MeshControlHandler
+import xyz.mdhv.asom.desktop.mesh.MeshHooks
+import xyz.mdhv.asom.desktop.mesh.MeshService
+import xyz.mdhv.asom.desktop.mesh.QueueCountingEngine
+import xyz.mdhv.asom.desktop.vault.FileKeyVault
 
 /**
  * `asom-node`. Modes: `--mode=system|user|foreground|selftest` (aliases `--foreground`, `--self-test`); no default, so a
  * mode is always chosen on purpose. It refuses to run as root, finds its host through `ServiceLoader<DesktopPlatform>`,
  * and prints nothing secret: it never reads a token or a key, and its own output is a fixed banner plus status text.
- * This wave the node binds no socket at all and lending stays OFF.
+ * It serves the owner control socket (S3) and owns the [MeshService]. Lending stays OFF until the owner turns it on, the
+ * mesh listener opens only on a confirmed network and only while lending, pairing or borrowing, and the loopback API of
+ * the app (127.0.0.1:11435) is not started here.
  */
 object NodeMain {
+    const val LEDGER_FILE = "ledger.jsonl"
     private const val USAGE = "usage: asom-node --mode=system|user|foreground|selftest [--config=<file>]"
 
-    fun run(
+    fun run(args: List<String>, env: NodeEnv, lookup: HostLookup, awaitShutdown: (NodeRuntime) -> Unit): Int =
+        runWith(args, env, lookup, MeshHooks(), awaitShutdown)
+
+    /** [run] with the mesh seams a test launcher replaces (loopback interfaces, a scripted lender engine, a frame tap); production passes none. */
+    fun runWith(
         args: List<String>,
         env: NodeEnv,
         lookup: HostLookup,
+        hooks: MeshHooks,
         awaitShutdown: (NodeRuntime) -> Unit,
     ): Int {
         var modeName: String? = null
@@ -62,17 +77,39 @@ object NodeMain {
 
         if (selftest) return SelfTest(platform, env).run()
 
-        val rt = try {
+        val rt: NodeRuntime
+        var controlLine: String
+        try {
             val paths = platform.paths(mode)
+            platform.prepare(paths)
             // S2: the real engine iff the native library loads (in-process only; no listener), else NoopEngine.
             val wiring = EngineWiring.detect(ModelLayout(EngineWiring.modelsRoot(paths.dataDir)))
-            NodeRuntime(platform, mode, config, engine = wiring)
+            rt = NodeRuntime(platform, mode, config, engine = wiring)
+            val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
+            rt.closers += ledger
+            val serving = QueueCountingEngine(wiring.engine)
+            val vault = FileKeyVault(paths.dataDir.resolve("keys.vault"))
+            val svc = MeshService(paths, platform, config, rt, serving, ledger, vault, hooks)
+            rt.closers += svc
+            val handler = TrustGate(platform.socketKind, MeshControlHandler(svc, paths.ledgerDir.resolve(LEDGER_FILE)) { Thread({ Runtime.getRuntime().exit(0) }, "asom-shutdown").start() })
+            controlLine = try {
+                rt.closers += platform.controlSocket(paths).start(handler)
+                "control-socket=${paths.controlSocket}"
+            } catch (e: NotYetImplementedException) {
+                "control-socket=NOT_YET_IMPLEMENTED(${e.track})"
+            }
         } catch (e: HostRefusedException) {
             env.err.println("asom-node: ${e.message}")
             return ExitCodes.REFUSED
+        } catch (e: java.io.IOException) {
+            env.err.println("asom-node: cannot start: ${e.message}")
+            return ExitCodes.ERROR
+        } catch (e: IllegalStateException) {
+            env.err.println("asom-node: cannot start: ${e.message}")
+            return ExitCodes.ERROR
         }
         env.err.println(NodeVersion.BANNER)
-        env.err.println("mode=${mode.cliName} host=${mode.label} fsm=${rt.fsm.state} listeners=none control-socket=NOT_YET_IMPLEMENTED(DL2)")
+        env.err.println("mode=${mode.cliName} host=${mode.label} fsm=${rt.fsm.state} listeners=none $controlLine")
         awaitShutdown(rt)
         return ExitCodes.OK
     }
@@ -82,7 +119,7 @@ object NodeMain {
  * Blocks until the JVM is asked to stop (SIGTERM, Ctrl-C). The shutdown hook drains: a user disable, then OFF. The latch
  * is never released on purpose: the JVM exits when the hook returns, and calling exit from inside shutdown would hang.
  */
-internal fun blockUntilSignalled(rt: NodeRuntime) {
+fun blockUntilSignalled(rt: NodeRuntime) {
     Runtime.getRuntime().addShutdownHook(Thread({ rt.shutdown() }, "asom-drain"))
     CountDownLatch(1).await()
 }

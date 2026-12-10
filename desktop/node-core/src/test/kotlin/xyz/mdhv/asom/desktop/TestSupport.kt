@@ -64,14 +64,18 @@ class FakePlatform(
     var cpuOther: Int? = 0,
     val refuse: String? = null,
     private val extraNyi: List<NotYetImplementedFeature> = emptyList(),
+    /** S3 tests: an identity store that really signs (a file NIK under the node's identity directory). Default: the store that has no signer. */
+    private val nikFactory: ((NodePaths) -> NikStore)? = null,
 ) : DesktopPlatform, PartiallyImplemented {
+    private val root: Path by lazy { java.nio.file.Files.createTempDirectory("asom-fake-") }
+
     override fun paths(mode: HostMode): NodePaths {
         if (refuse != null) throw HostRefusedException(refuse)
-        val base = Path.of("/fake/${mode.cliName}")
+        val base = root.resolve(mode.cliName)
         return NodePaths(mode, base.resolve("state"), base.resolve("data"), base.resolve("state/ledger"), base.resolve("data/identity"), base.resolve("run"), base.resolve("run/ctl.sock"))
     }
 
-    override fun nikStore(paths: NodePaths): NikStore = object : NikStore { override val keyStorage = KeyStorage.UNKNOWN }
+    override fun nikStore(paths: NodePaths): NikStore = nikFactory?.invoke(paths) ?: object : NikStore { override val keyStorage = KeyStorage.UNKNOWN }
     override fun power(): PowerPort = power
     override fun presence(): PresencePort = object : PresencePort {
         override fun sample() = PresenceSample(cpuOther, null)

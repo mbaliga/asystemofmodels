@@ -23,15 +23,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import xyz.mdhv.asom.desktop.ControlSocketServer
-import xyz.mdhv.asom.desktop.NotYetImplementedException
-import xyz.mdhv.asom.desktop.NotYetImplementedFeature
-import xyz.mdhv.asom.desktop.PartiallyImplemented
 import xyz.mdhv.asom.desktop.control.CallerIdentity
 import xyz.mdhv.asom.desktop.control.ControlCode
 import xyz.mdhv.asom.desktop.control.ControlFrameException
 import xyz.mdhv.asom.desktop.control.ControlFrames
 import xyz.mdhv.asom.desktop.control.ControlHandler
 import xyz.mdhv.asom.desktop.control.ControlResponse
+import xyz.mdhv.asom.desktop.control.StreamingControlHandler
 import xyz.mdhv.asom.desktop.linux.host.DirMeta
 
 /** The control socket refuses to start (unsafe directory, a live node already there, no peer credentials). */
@@ -67,8 +65,8 @@ class ControlServerStats {
  * The owner-CLI control socket (CD-24, linux.md 7.3): an AF_UNIX stream server. Every connection is checked with
  * SO_PEERCRED BEFORE a single byte is read from it; a denied peer gets one FORBIDDEN frame and is closed. Frames are
  * the closed [ControlFrames] codec (1 MiB cap, integers only). This class is BUILT AHEAD of the D23/D25 rulings
- * (R3-CONFORMANCE-13): `asom-node` does not start it, so a running node still binds nothing; only a test or a later
- * owner-approved wiring calls [start]. Construction touches nothing.
+ * (R3-CONFORMANCE-13); since S3 `asom-node` starts it (OD-S3-1). Construction touches nothing; [start] binds.
+ * With a [handoff] each connection opens with the tty preamble (one byte, `T` with an SCM_RIGHTS descriptor or `N`).
  */
 class ControlServer(
     override val path: Path,
@@ -80,15 +78,11 @@ class ControlServer(
     private val peerCreds: PeerCredentialReader = SoPeerCred,
     private val limits: ControlLimits = ControlLimits(),
     private val beforeBind: () -> Unit = {},
-) : ControlSocketServer, PartiallyImplemented {
+    /** The tty handoff (S3_PLAN 4.7). Null serves the S2 protocol (no preamble), which a trust-raising verb can never pass. */
+    private val handoff: TtyHandoffReceiver? = null,
+) : ControlSocketServer {
 
     val stats = ControlServerStats()
-
-    override val notYetImplemented: List<NotYetImplementedFeature> = listOf(
-        NotYetImplementedFeature("control-socket (serving from asom-node: built and tested, not started until D23/D25 are ruled)", "D23/D25") {
-            throw NotYetImplementedException("control-socket serving from asom-node", "D23/D25")
-        },
-    )
 
     override fun start(handler: ControlHandler): AutoCloseable {
         if (!peerCreds.isSupported()) throw ControlSocketRefusedException("SO_PEERCRED is not available on this runtime; the control socket will not start without it")
@@ -198,7 +192,9 @@ class ControlServer(
                     conn.sendAndLinger(ControlResponse(0, false, ControlCode.FORBIDDEN, "not permitted"))
                     return
                 }
-                val caller = CallerIdentity("local-uid:${peer.user}")
+                val ho = handoff?.receive(conn.channel)
+                (ho?.tty as? AutoCloseable)?.let { conn.onClose += it }
+                val caller = CallerIdentity("local-uid:${peer.user}", ho?.tty, ho?.reason)
                 val input = Channels.newInputStream(conn.channel)
                 while (!closed.get()) {
                     conn.lastActivityNanos = System.nanoTime()
@@ -220,15 +216,20 @@ class ControlServer(
                     }
                     stats.requests.incrementAndGet()
                     conn.busy = true
-                    val response = try {
-                        handler.handle(request, caller)
+                    try {
+                        if (handler is StreamingControlHandler) {
+                            handler.stream(request, caller) { conn.send(it) }
+                        } else {
+                            conn.send(handler.handle(request, caller))
+                        }
+                    } catch (e: IOException) {
+                        throw e
                     } catch (_: Exception) {
-                        ControlResponse(request.id, false, ControlCode.INTERNAL, "internal error")
+                        conn.send(ControlResponse(request.id, false, ControlCode.INTERNAL, "internal error"))
                     } finally {
                         conn.busy = false
                         conn.lastActivityNanos = System.nanoTime()
                     }
-                    conn.send(response)
                 }
             } catch (_: IOException) {
                 // the peer went away or the connection was closed by the reaper or by close()
@@ -289,8 +290,12 @@ class ControlServer(
             }
         }
 
+        val onClose = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
+
         fun close() {
             runCatching { channel.close() }
+            for (c in onClose) runCatching { c.close() }
+            onClose.clear()
         }
     }
 

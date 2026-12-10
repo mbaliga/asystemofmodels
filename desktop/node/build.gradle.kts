@@ -18,7 +18,8 @@ kotlin {
 application {
     applicationName = "asom-node"
     mainClass.set("xyz.mdhv.asom.desktop.MainKt")
-    applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8", "-XX:-CreateCoredumpOnCrash")
+    // --add-opens: the Unix tty handoff reads the descriptor number of its own socket channel (JNA sendmsg/recvmsg); without it every trust-raising verb stays FORBIDDEN.
+    applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8", "-XX:-CreateCoredumpOnCrash", "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED")
 }
 
 dependencies {
@@ -34,7 +35,7 @@ val cliStartScripts = tasks.register<CreateStartScripts>("cliStartScripts") {
     mainClass.set("xyz.mdhv.asom.desktop.cli.AsomCliMainKt")
     outputDir = layout.buildDirectory.dir("cliScripts").get().asFile
     classpath = tasks.named<CreateStartScripts>("startScripts").get().classpath
-    defaultJvmOpts = listOf("-Dfile.encoding=UTF-8", "-XX:-CreateCoredumpOnCrash")
+    defaultJvmOpts = listOf("-Dfile.encoding=UTF-8", "-XX:-CreateCoredumpOnCrash", "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED")
 }
 distributions {
     main {
@@ -46,6 +47,7 @@ distributions {
 
 tasks.test {
     useJUnitPlatform()
+    jvmArgs("--add-opens=java.base/sun.nio.ch=ALL-UNNAMED")
     systemProperty("asom.repoRoot", rootProject.projectDir.parentFile.absolutePath)
     systemProperty("asom.fixtures", layout.projectDirectory.dir("src/test/resources/fixtures/sysfs").asFile.absolutePath)
     systemProperty("asom.report", layout.buildDirectory.file("reports/desktop/report.txt").get().asFile.absolutePath)

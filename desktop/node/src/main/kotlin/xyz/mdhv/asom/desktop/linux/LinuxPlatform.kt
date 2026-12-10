@@ -36,6 +36,8 @@ import xyz.mdhv.asom.desktop.linux.host.OsRelease
 import xyz.mdhv.asom.desktop.linux.host.SteamOsPolicy
 import xyz.mdhv.asom.desktop.linux.control.ControlClient
 import xyz.mdhv.asom.desktop.linux.control.ControlServer
+import xyz.mdhv.asom.desktop.linux.control.LinuxControlTransport
+import xyz.mdhv.asom.desktop.linux.control.TtyHandoffReceiver
 import xyz.mdhv.asom.desktop.linux.control.PeerAuthorizers
 import xyz.mdhv.asom.desktop.linux.control.SocketDirRule
 import xyz.mdhv.asom.desktop.linux.dbus.MiniDbus
@@ -148,7 +150,15 @@ class LinuxPlatform(
             socketPermissions = PosixFilePermissions.fromString(if (system) "rw-rw----" else "rw-------"),
             ownUid = { uids().first },
             dirMeta = env.dirMeta,
+            handoff = TtyHandoffReceiver(),
         )
+    }
+
+    override fun controlTransport(paths: NodePaths): xyz.mdhv.asom.desktop.control.ControlTransport =
+        LinuxControlTransport(paths.controlSocket, if (paths.mode == HostMode.SYSTEM) LinuxHostModeRules.SYSTEM_USER else env.userName)
+
+    override fun prepare(paths: NodePaths) {
+        LinuxPaths.prepare(paths)
     }
 
     /** The CLI side: the server must be `asom` in SYSTEM mode and the caller itself otherwise (T17(d), both directions). */

@@ -92,10 +92,51 @@ data class ControlResponse(
 }
 
 /** What the OS reports about the local caller: `local-uid:<user name>` (Linux, macOS), `local-sid:<sid>(acl)` (Windows). */
-data class CallerIdentity(val callerPkg: String, val tty: VerifiedTty? = null)
+data class CallerIdentity(val callerPkg: String, val tty: VerifiedTty? = null, val ttyRefusal: String? = null)
 
 fun interface ControlHandler {
     fun handle(request: ControlRequest, caller: CallerIdentity): ControlResponse
+}
+
+/**
+ * A handler that can answer one request with several frames: the exports (`ledger-export`, `trace-export`, `route-log`) and `infer` stream chunked frames.
+ * A chunk frame is `ok:true` with `result = {chunk: <UTF-8 text>, more: true}`; the last frame has `more` absent or false, or `ok:false`. A plain handler answers with
+ * exactly one frame, which is the last one.
+ */
+interface StreamingControlHandler : ControlHandler {
+    fun stream(request: ControlRequest, caller: CallerIdentity, emit: (ControlResponse) -> Unit)
+
+    override fun handle(request: ControlRequest, caller: CallerIdentity): ControlResponse {
+        var last: ControlResponse? = null
+        stream(request, caller) { last = it }
+        return last ?: ControlResponse(request.id, false, ControlCode.INTERNAL, "no response")
+    }
+}
+
+object ControlStream {
+    /** Chunks are at most this many UTF-16 units so that a frame (with JSON escapes) stays far below the 1 MiB frame cap. */
+    const val CHUNK_CHARS = 32 * 1024
+
+    fun chunk(id: Long, text: String): ControlResponse =
+        ControlResponse(id, true, null, null, JsonObject(mapOf("chunk" to JsonPrimitive(text), "more" to JsonPrimitive(true))))
+
+    fun end(id: Long, extra: Map<String, JsonElement> = emptyMap()): ControlResponse =
+        ControlResponse(id, true, null, null, JsonObject(extra + ("more" to JsonPrimitive(false))))
+
+    fun isFinal(r: ControlResponse): Boolean = !r.ok || (r.result?.get("more") as? JsonPrimitive)?.content != "true"
+
+    fun chunkText(r: ControlResponse): String? = (r.result?.get("chunk") as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    /** Splits [text] on code point boundaries into frames of at most [CHUNK_CHARS]. */
+    fun chunks(text: String): Sequence<String> = sequence {
+        var i = 0
+        while (i < text.length) {
+            var end = minOf(text.length, i + CHUNK_CHARS)
+            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+            yield(text.substring(i, end))
+            i = end
+        }
+    }
 }
 
 class ControlFrameException(val code: ControlCode, message: String) : IllegalArgumentException(message)

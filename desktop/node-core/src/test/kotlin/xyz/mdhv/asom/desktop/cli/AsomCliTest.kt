@@ -66,10 +66,31 @@ class AsomCliTest {
             assertTrue("NOT_IMPLEMENTED" in err2)
             n++
         }
-        // the command surface named by the plan
-        val surface = listOf("watch", "chat", "lend", "lan confirm", "unlock", "doctor", "install", "uninstall", "upgrade", "rollback", "bench", "ledger export")
+        // the stubs that are still stubs after S3: the DL2/DL3/DL5 surface that no S3 verb replaced
+        val surface = listOf("watch", "install", "uninstall", "upgrade", "rollback", "bench")
         assertTrue(AsomCli.STUB_NAMES.containsAll(surface), "missing from the surface: " + (surface - AsomCli.STUB_NAMES.toSet()))
+        assertEquals(surface.toSet(), AsomCli.STUB_NAMES.toSet(), "the S3 verbs are no longer stubs")
         Report.line("asom cli: $n stub commands answered NOT_IMPLEMENTED")
+    }
+
+    @Test
+    fun `the S3 verbs are real verbs, and on a host with no control transport they are refused, never a stub`() {
+        for (words in listOf(
+            listOf("mesh", "status"), listOf("mesh", "enable"), listOf("lend", "on"), listOf("lan", "confirm"), listOf("pair", "show"), listOf("pair", "join", "asom://x"),
+            listOf("peers"), listOf("peers", "revoke", "abc"), listOf("keys", "list"), listOf("unlock"), listOf("advisor", "off"), listOf("chat", "m", "hello"), listOf("route-log"),
+        )) {
+            val (code, out, err) = run(*words.toTypedArray())
+            assertEquals(ExitCodes.REFUSED, code, words.toString())
+            assertEquals("", out)
+            assertTrue("no control transport" in err, err)
+        }
+    }
+
+    @Test
+    fun `verbs with a missing argument are usage errors, and nothing is sent`() {
+        for (words in listOf(listOf("pair", "join"), listOf("peers", "grant"), listOf("keys", "add"), listOf("advisor", "on"), listOf("chat", "m"), listOf("ledger", "export"), listOf("lend", "sideways"))) {
+            assertEquals(ExitCodes.USAGE, run(*words.toTypedArray()).first, words.toString())
+        }
     }
 
     @Test

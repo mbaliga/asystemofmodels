@@ -46,6 +46,17 @@ class NodeRuntime(
 
     fun disableLending(): FsmStep = apply(FsmEvent.USER_DISABLE)
 
+    /**
+     * A drain ends when the host says nothing is in flight (INFLIGHT_DONE) or the grace deadline passed (GRACE_EXPIRED, which aborts what is left). The FSM is pure and
+     * emits no timer, so the host calls this on its own tick with the number of lender attempts still running. Null when not draining or still inside the grace.
+     */
+    fun drainTick(inflight: Int): FsmStep? {
+        if (fsm.state != LenderState.DRAINING) return null
+        if (inflight <= 0) return apply(FsmEvent.INFLIGHT_DONE)
+        val deadline = fsm.snapshot().drainDeadlineMs
+        return if (deadline != null && clock.nowMs() >= deadline) apply(FsmEvent.GRACE_EXPIRED) else null
+    }
+
     /** One governor evaluation: read the ports, derive events, apply them in order. Reading a port never throws out of here. */
     fun tick(): List<FsmStep> {
         val now = clock.nowMs()
@@ -59,11 +70,16 @@ class NodeRuntime(
         return eval.events.map { apply(it) }
     }
 
-    /** Drain and stop: a user disable, then the grace of a user drain is zero, so it ends at OFF at once. */
+    /** Resources the node opened (control socket, mesh service, ledger); closed in reverse order at shutdown, after lending is drained. */
+    val closers = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
+
+    /** Drain and stop: a user disable, then the grace of a user drain is zero, so it ends at OFF at once. Then everything the node opened is closed. */
     fun shutdown(): List<FsmStep> {
         val steps = ArrayList<FsmStep>(2)
         steps += apply(FsmEvent.USER_DISABLE)
         if (fsm.state == LenderState.DRAINING) steps += apply(FsmEvent.GRACE_EXPIRED)
+        for (c in closers.reversed()) runCatching { c.close() }
+        closers.clear()
         return steps
     }
 }
