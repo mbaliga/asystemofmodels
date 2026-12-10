@@ -17,6 +17,16 @@ import xml.etree.ElementTree as ET
 PACKAGE = "xyz.mdhv.asom.desktop.win.windows."
 MIN_TESTS = 20
 MAY_SKIP_ON_WINDOWS = {"PcpIT"}
+# One named test, and only for the TPM reason: the store fails closed when the Platform Crypto Provider is not ready (a hosted VM has no TPM),
+# so the signer case cannot run there. Any other skip of this class, or this test skipped for another reason, is still a failure.
+MAY_SKIP_TEST_ON_WINDOWS = {("MeshWindowsIT", "the user CNG key is core's signer")}
+TPM_NOTE = "no TPM"
+
+
+def may_skip(cls, name, note):
+    if cls in MAY_SKIP_ON_WINDOWS:
+        return True
+    return any(cls == c and name.startswith(n) for c, n in MAY_SKIP_TEST_ON_WINDOWS) and TPM_NOTE in note
 
 
 def load(directory):
@@ -57,7 +67,7 @@ def main(argv):
         bad.append(f"only {len(tests)} integration tests found, expected at least {MIN_TESTS}")
     bad += [f"FAILED {c}: {n}: {note}" for c, n, s, note in failed]
     if mode == "windows":
-        bad += [f"SKIPPED on Windows (not allowed): {c}: {n} {note}" for c, n, s, note in skipped if c not in MAY_SKIP_ON_WINDOWS]
+        bad += [f"SKIPPED on Windows (not allowed): {c}: {n} {note}" for c, n, s, note in skipped if not may_skip(c, n, note)]
         if not passed:
             bad.append("no integration test passed")
     else:
