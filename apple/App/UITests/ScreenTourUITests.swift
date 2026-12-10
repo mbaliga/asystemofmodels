@@ -60,6 +60,9 @@ final class ScreenTourUITests: XCTestCase {
         let more = app.tabBars.buttons["More"].firstMatch
         if more.waitForExistence(timeout: 5) {
             more.tap()
+            // "More" is a NavigationStack: a screen opened from it earlier is still pushed, so pop back to the list first
+            let back = app.navigationBars.buttons["More"].firstMatch
+            if back.waitForExistence(timeout: 2) { back.tap() }
             let row = app.buttons[title].firstMatch
             let text = app.staticTexts[title].firstMatch
             if row.waitForExistence(timeout: 5) {
