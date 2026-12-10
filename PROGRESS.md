@@ -2914,7 +2914,7 @@ Local after merge: `./gradlew -p ubuntu-touch/jvm utTest` exit 0; UT tokens, tex
 
 ### 2026-12-10 — S2 gate CLOSED: every S2 lane green on one head
 
-Head `d96778766e9bd3f273b93351860029dbda94c191`. Command: `gh api "repos/mbaliga/asystemofmodels/commits/d96778766e9bd3f273b93351860029dbda94c191/check-runs?per_page=100&filter=latest"`. Result: 114 check runs, 0 pending, 0 failed or cancelled; 100 conclude `success` and the remaining 14 are skipped or neutral (jobs a workflow gates off on this event).
+Head `d96778766e9bd3f273b93351860029dbda94c191`. Command: `gh api "repos/mbaliga/asystemofmodels/commits/d96778766e9bd3f273b93351860029dbda94c191/check-runs?per_page=100&filter=latest"`. Result: 100 latest check runs, all `success`, 0 pending, 0 failed or cancelled (`group_by(.conclusion)` printed `success 100`). The API's `total_count` of 114 also counts superseded attempts of re-run jobs.
 
 Included in that head: Android one-click E2E on the phone and tablet emulators, Wear one-click, desktop engine on six runners, the Apple lanes (iPhone and iPad screen tour, iPhone and iPad one-click E2E, watch, watch E2E, device builds, package simulators) and the Ubuntu Touch click build.
 
