@@ -123,7 +123,7 @@ Never `adb forward`.
   runs `adb emu redir add tcp:<hostPort>:11436`. The host client dials `127.0.0.1:<hostPort>`, which is host-side loopback (allowed for the host kit). The QR of the emulator names the
   guest address; the driver rewrites only its `a=` endpoint list to the redirect (the pin and the secret bind the pairing, not the address). If the redirect cannot reach the confirmed
   interface (the virtual Wi-Fi namespace), the case is `BLOCKED(emulator networking)` with `blocked-networking.txt` (interfaces, routes, redirects, guest listeners). It is never worked
-  around with a loopback path in the app.
+  around with a loopback path in the app. The reachability probe is guest-side: the host-side connect to the redirect always succeeds, so the driver holds the connection and treats an immediate close (no listener behind the redirect) as BLOCKED, a connection that stays open as reachable. Every host lender is started with `--loopback` and the driver asserts `LISTEN 127.0.0.1:<port>` in its log before pushing the QR.
 - **Emulator to host**: `TestLenderMain` binds the host's `127.0.0.1` in kit mode with `--advertise 10.0.2.2:<port>`; the emulator dials `10.0.2.2` through the emulator NAT. 10.0.2.2 is RFC 1918,
   so it is an eligible destination with no test mode.
 

@@ -46,7 +46,14 @@ guest_addr() { adbsh "ip -o -4 addr show" 2>/dev/null | awk '$2=="wlan0"||$2=="e
 stop_host() { [ -n "$HOSTPID" ] && kill "$HOSTPID" 2>/dev/null; HOSTPID=""; }
 redir_add() { adb emu redir add "tcp:$REDIRPORT:$MESHPORT" >> "$OUT/redir.log" 2>&1; }
 redir_del() { adb emu redir del "tcp:$REDIRPORT" >> "$OUT/redir.log" 2>&1; }
-reaches() { timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/$REDIRPORT" 2>/dev/null; }
+# Guest-side probe: the host-side connect to the redirect always succeeds (it is the emulator's own socket).
+# A live guest listener holds the connection open waiting for a TLS ClientHello; when the redirect cannot reach it
+# the emulator closes the connection at once. So: connect, wait 3s for a close; still open (read times out) = reachable.
+reaches() {
+  timeout 8 bash -c "exec 3<>/dev/tcp/127.0.0.1/$REDIRPORT || exit 2; read -t 3 -u 3 -N 1 _x; rc=\$?; [ \$rc -gt 128 ]" 2>/dev/null
+}
+# a host lender must bind the host loopback (10.0.2.2 is the emulator's alias for it)
+lender_bound() { for _ in $(seq 20); do grep -q "^LISTEN 127.0.0.1:$HOSTPORT" "$1" 2>/dev/null && return 0; sleep 1; done; echo "host lender did not bind 127.0.0.1:$HOSTPORT: $1" >&2; return 1; }
 blocked_evidence() {
   { echo "--- guest interfaces"; adbsh "ip addr" 2>&1; echo "--- guest routes"; adbsh "ip route" 2>&1; echo "--- console redirects"; adb emu redir list 2>&1
     echo "--- guest listeners"; adbsh "cat /proc/net/tcp" 2>&1 | head -20; } > "$OUT/blocked-networking.txt"
@@ -63,8 +70,9 @@ inst_wait() { wait "$INSTPID" 2>/dev/null; grep -q '^OK (' "$OUT/inst-$1.txt"; }
 case2() {
   say "case 2: the emulator (S, pasted pairing text) pairs with the host lender (D, typed SAS); ten borrows; two-sided join"
   clear_ext; rm -f "$OUT/c2-host.txt"; mkfifo "$OUT/c2-in" 2>/dev/null
-  sh "$KIT/bin/test-lender.sh" --role lender --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas-stdin --dir "$OUT/c2-state" --model stories15m --decode-tps 40 --ttft-ms 50 < <(tail -f "$OUT/c2-in") > "$OUT/c2-host.txt" 2>&1 &
+  sh "$KIT/bin/test-lender.sh" --role lender --loopback --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas-stdin --dir "$OUT/c2-state" --model stories15m --decode-tps 40 --ttft-ms 50 < <(tail -f "$OUT/c2-in") > "$OUT/c2-host.txt" 2>&1 &
   HOSTPID=$!
+  lender_bound "$OUT/c2-host.txt" || { result case2 "FAIL the host lender did not bind 127.0.0.1:$HOSTPORT"; stop_host; return; }
   for _ in $(seq 60); do grep -q '^QR: ' "$OUT/c2-host.txt" 2>/dev/null && break; sleep 1; done
   local qr; qr="$(sed -n 's/^QR: //p' "$OUT/c2-host.txt" | head -1)"
   [ -n "$qr" ] || { result case2 "FAIL host lender printed no QR"; stop_host; return; }
@@ -112,8 +120,9 @@ case3() {
 case4() {
   say "case 4: the host lender is killed mid-stream; interruption, then SELF serves (llama.cpp stories15M)"
   clear_ext; mkfifo "$OUT/c4-in" 2>/dev/null
-  sh "$KIT/bin/test-lender.sh" --role lender --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas-stdin --dir "$OUT/c4-state" --model stories15m --decode-tps 5 --ttft-ms 100 < <(tail -f "$OUT/c4-in") > "$OUT/c4-host.txt" 2>&1 &
+  sh "$KIT/bin/test-lender.sh" --role lender --loopback --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas-stdin --dir "$OUT/c4-state" --model stories15m --decode-tps 5 --ttft-ms 100 < <(tail -f "$OUT/c4-in") > "$OUT/c4-host.txt" 2>&1 &
   HOSTPID=$!
+  lender_bound "$OUT/c4-host.txt" || { result case4 "FAIL the host lender did not bind 127.0.0.1:$HOSTPORT"; stop_host; return; }
   for _ in $(seq 60); do grep -q '^QR: ' "$OUT/c4-host.txt" 2>/dev/null && break; sleep 1; done
   push_text qr.txt "$(sed -n 's/^QR: //p' "$OUT/c4-host.txt" | head -1)"
   inst c4 c4_hostLenderKilledMidStreamIsAnInterruptionThenSelfServes -e asom.e3.self "$([ "$SELF" = 1 ] && echo true || echo false)"
@@ -144,8 +153,9 @@ case5() {
 case6() {
   say "case 6a: the host D types a WRONG code and refuses"
   clear_ext; rm -f "$OUT/c6a-host.txt"
-  sh "$KIT/bin/test-lender.sh" --role lender --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas 000000 --dir "$OUT/c6a-state" --model stories15m > "$OUT/c6a-host.txt" 2>&1 &
+  sh "$KIT/bin/test-lender.sh" --role lender --loopback --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --sas 000000 --dir "$OUT/c6a-state" --model stories15m > "$OUT/c6a-host.txt" 2>&1 &
   HOSTPID=$!
+  lender_bound "$OUT/c6a-host.txt" || { result case6a "FAIL the host lender did not bind 127.0.0.1:$HOSTPORT"; stop_host; return; }
   for _ in $(seq 60); do grep -q '^QR: ' "$OUT/c6a-host.txt" 2>/dev/null && break; sleep 1; done
   push_text qr.txt "$(sed -n 's/^QR: //p' "$OUT/c6a-host.txt" | head -1)"
   inst c6a c6a_hostTypesAWrongCodeAndRefuses
@@ -199,8 +209,9 @@ wear_w1() {
   push_text sas.txt "$sas"; echo "" > "$OUT/w1-in"
   wait "$HOSTPID" 2>/dev/null; HOSTPID=""
   # phase B: the SAME host identity (same --dir) serves as a lender advertised at 10.0.2.2
-  sh "$KIT/bin/test-lender.sh" --role lender --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --dir "$OUT/w1-state" --model stories15m --decode-tps 40 --ttft-ms 50 > "$OUT/w1-lender.txt" 2>&1 &
+  sh "$KIT/bin/test-lender.sh" --role lender --loopback --port "$HOSTPORT" --advertise "10.0.2.2:$HOSTPORT" --dir "$OUT/w1-state" --model stories15m --decode-tps 40 --ttft-ms 50 > "$OUT/w1-lender.txt" 2>&1 &
   HOSTPID=$!
+  lender_bound "$OUT/w1-lender.txt" || { result wear_w1 "FAIL the host lender did not bind 127.0.0.1:$HOSTPORT"; stop_host; return; }
   for _ in $(seq 30); do grep -q '^READY' "$OUT/w1-lender.txt" 2>/dev/null && break; sleep 1; done
   push_text phase-b.txt "$HOSTPORT"
   if inst_wait w1; then result wear_w1 PASS; else result wear_w1 "FAIL instrumentation: $(tail -5 "$OUT/inst-w1.txt" | tr '\n' ' ')"; fi
