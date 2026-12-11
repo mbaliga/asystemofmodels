@@ -122,7 +122,7 @@ jobs:
           test "$PROCESSOR_ARCHITECTURE" = "AMD64"
       - name: "Real TLS, W08 and permission tests (ACL path: owner-only is attempted and labelled UNVERIFIED)"
         shell: bash
-        run: ./gradlew :core:mesh:test --stacktrace
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
       - name: Lines
         shell: bash
         run: python core/mesh/tools/family_lines.py --require-all
@@ -151,7 +151,7 @@ jobs:
           uname -m
           test "$(uname -m)" = "arm64"
       - name: Real TLS, W08 and permission tests
-        run: ./gradlew :core:mesh:test --stacktrace
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
       - name: Lines
         run: python3 core/mesh/tools/family_lines.py --require-all
       - name: Evidence line
@@ -180,7 +180,7 @@ jobs:
           uname -m
           test "$(uname -m)" = "x86_64"
       - name: Real TLS, W08 and permission tests
-        run: ./gradlew :core:mesh:test --stacktrace
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
       - name: Lines
         run: python3 core/mesh/tools/family_lines.py --require-all
       - name: Evidence line
