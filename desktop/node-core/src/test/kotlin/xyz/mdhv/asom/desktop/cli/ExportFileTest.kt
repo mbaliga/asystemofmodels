@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import xyz.mdhv.asom.desktop.Captured
 import xyz.mdhv.asom.desktop.control.ControlCommand
 import xyz.mdhv.asom.desktop.control.ControlRequest
@@ -18,13 +19,20 @@ import xyz.mdhv.asom.desktop.control.ControlTransport
 /** Exports are created by the CLI as its own uid: exclusively (O_EXCL), without following a symlink (O_NOFOLLOW), mode 0600. No command takes a daemon-side path. */
 class ExportFileTest {
     private val dir = Files.createTempDirectory("asom-export-")
+    private val posix = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+
+    /** Creating a symlink needs a privilege on Windows (developer mode or admin); a hosted runner may not have it. */
+    private fun canSymlink(): Boolean = try {
+        val t = dir.resolve("probe-target"); Files.writeString(t, "x")
+        val l = dir.resolve("probe-link"); Files.createSymbolicLink(l, t); true
+    } catch (_: Exception) { false } catch (_: Error) { false }
 
     @Test
     fun `a new export is created 0600 and written whole`() {
         val p = dir.resolve("ledger.jsonl")
         ExportFile.create(p).use { it.write(ByteBuffer.wrap("row\n".toByteArray())) }
         assertEquals("row\n", Files.readString(p))
-        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(p))
+        if (posix) assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(p))
     }
 
     @Test
@@ -37,6 +45,7 @@ class ExportFileTest {
 
     @Test
     fun `a symlink at the path is refused, whether it points at a file or at nothing, and its target is untouched`() {
+        assumeTrue(canSymlink(), "this account cannot create symbolic links")
         val target = dir.resolve("victim")
         Files.writeString(target, "victim data")
         val toFile = dir.resolve("link-to-file")
@@ -67,16 +76,18 @@ class ExportFileTest {
         val out = dir.resolve("export.jsonl")
         assertEquals(0, MeshCli(cap.env(), t, false).run(listOf("ledger", "export", out.toString())), cap.errText)
         assertEquals("{\"a\":1}\n{\"a\":2}\n", Files.readString(out))
-        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(out))
+        if (posix) assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(out))
         val cap2 = Captured()
         assertEquals(1, MeshCli(cap2.env(), t, false).run(listOf("ledger", "export", out.toString())))
         assertTrue("already exists" in cap2.errText, cap2.errText)
         assertEquals(1, asked, "the second export never reached the node")
         // a route log to a symlink is refused too
-        val link = dir.resolve("log-link")
-        Files.createSymbolicLink(link, out)
-        val cap3 = Captured()
-        assertEquals(1, MeshCli(cap3.env(), t, false).run(listOf("route-log", link.toString())))
+        if (canSymlink()) {
+            val link = dir.resolve("log-link")
+            Files.createSymbolicLink(link, out)
+            val cap3 = Captured()
+            assertEquals(1, MeshCli(cap3.env(), t, false).run(listOf("route-log", link.toString())))
+        }
         assertEquals("{\"a\":1}\n{\"a\":2}\n", Files.readString(out))
     }
 

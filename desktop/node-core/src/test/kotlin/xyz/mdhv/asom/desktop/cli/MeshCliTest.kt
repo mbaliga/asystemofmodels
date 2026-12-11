@@ -96,9 +96,9 @@ class MeshCliTest {
             on(ControlStream.chunk(r.id, "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n"))
             ControlStream.end(r.id)
         }
-        assertEquals("Hello\n", run("chat", "m", "hi", transport = sse).second)
+        assertEquals("Hello\n", run("chat", "m", "hi", transport = sse).second.replace(System.lineSeparator(), "\n"))
         val plain = ControlTransport { r, on -> on(ControlStream.chunk(r.id, "tok0 ")); on(ControlStream.chunk(r.id, "tok1 ")); ControlStream.end(r.id) }
-        assertEquals("tok0 tok1 \n", run("chat", "m", "hi", transport = plain).second)
+        assertEquals("tok0 tok1 \n", run("chat", "m", "hi", transport = plain).second.replace(System.lineSeparator(), "\n"))
     }
 
     @Test

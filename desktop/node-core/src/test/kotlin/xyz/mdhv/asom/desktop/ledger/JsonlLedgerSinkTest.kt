@@ -168,11 +168,13 @@ class JsonlLedgerSinkTest {
             val lines = Files.readAllLines(file)
             assertEquals(1, lines.size)
             assertEquals(rec, JsonlLedgerSink.JSON.decodeFromString(RouteRecord.serializer(), lines[0]))
-            assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), Files.getPosixFilePermissions(file))
-            assertEquals(
-                setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE),
-                Files.getPosixFilePermissions(file.parent),
-            )
+            if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+                assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), Files.getPosixFilePermissions(file))
+                assertEquals(
+                    setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE),
+                    Files.getPosixFilePermissions(file.parent),
+                )
+            }
         } finally {
             dir.toFile().deleteRecursively()
         }

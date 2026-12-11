@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.TestInstance
 import xyz.mdhv.asom.desktop.LawCounter
 import xyz.mdhv.asom.desktop.Report
@@ -22,12 +23,14 @@ import xyz.mdhv.asom.desktop.Report
 class DefaultTtyOpenerTest {
     private val laws = LawCounter(listOf("no-tty-piped-stdin", "no-tty-console-provider-forced", "console-fallback-rule", "tty-positive"))
 
+    private val linux = System.getProperty("os.name").orEmpty().startsWith("Linux")
+
+    /** The child-JVM laws need setsid and a pty (Linux); elsewhere they are skipped, and only the pure rule law remains. */
     @AfterAll
-    fun allLawsExercised() = laws.assertAllExercised("DefaultTtyOpener")
+    fun allLawsExercised() { if (linux) laws.assertAllExercised("DefaultTtyOpener") }
 
     private fun runChild(vararg jvmArgs: String): String {
-        val os = System.getProperty("os.name").orEmpty()
-        check(os.startsWith("Linux")) { "this test needs setsid (Linux); node-core tests run on Linux in CI. os=$os" }
+        assumeTrue(linux, "this test needs setsid (Linux)")
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val cp = System.getProperty("asom.testClasspath") ?: error("asom.testClasspath is not set (run through Gradle)")
         val home = Files.createTempDirectory("asom-tty-home-")
@@ -83,7 +86,7 @@ class DefaultTtyOpenerTest {
 
     @Test
     fun `a real controlling terminal does answer, so the tty branch is exercised and not only its absence`() {
-        check(System.getProperty("os.name").orEmpty().startsWith("Linux")) { "this test needs a pty (Linux)" }
+        assumeTrue(linux, "this test needs a pty (Linux)")
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val cp = System.getProperty("asom.testClasspath") ?: error("asom.testClasspath is not set (run through Gradle)")
         val dir = Files.createTempDirectory("asom-tty-pty-")

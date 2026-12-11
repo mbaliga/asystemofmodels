@@ -166,7 +166,9 @@ jobs:
       - name: Lines mode
         run: |
           mkdir -p out
-          ./gradlew --version > /dev/null 2>&1
+          # Warm the wrapper distribution first, with retries: a download that fails here and is retried by the next gradlew writes its progress
+          # ("Downloading: ...", dots) to stdout, which would land in jvm.lines (CI 2026-12-10, a services.gradle.org timeout).
+          for i in 1 2 3 4 5; do ./gradlew --version > /dev/null 2>&1 && break; sleep 20; done
           ./gradlew -p lab :conformance-runner:run --args='lines M01,M02,M03,M04,M05,M06,M08' --quiet > out/jvm.lines
           wc -l out/jvm.lines
       # The JVM lane on the Swift-signed fixtures: a scratch repository root holds the fixtures only (the lab is not edited).

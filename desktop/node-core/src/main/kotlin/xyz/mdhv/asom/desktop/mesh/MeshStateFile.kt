@@ -31,6 +31,9 @@ data class MeshStateDoc(
 )
 
 class MeshStateFile(private val file: Path) {
+    private companion object {
+        val POSIX = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+    }
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
 
     @Synchronized fun read(): MeshStateDoc {
@@ -43,7 +46,8 @@ class MeshStateFile(private val file: Path) {
         val dir = file.parent
         Files.createDirectories(dir)
         if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) { "the mesh state path is not a regular file: $file" }
-        val tmp = Files.createTempFile(dir, "mesh-state-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        val tmp = if (POSIX) Files.createTempFile(dir, "mesh-state-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        else Files.createTempFile(dir, "mesh-state-", ".tmp")
         try {
             Files.writeString(tmp, json.encodeToString(MeshStateDoc.serializer(), doc), Charsets.UTF_8)
             try {

@@ -16,13 +16,15 @@ import java.nio.file.attribute.PosixFilePermissions
 object ExportFile {
     class Refused(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+    private val POSIX = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+
     fun create(path: Path): SeekableByteChannel {
         try {
-            return Files.newByteChannel(
-                path,
-                setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
-            )
+            val opts = setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
+            // Windows (no POSIX attribute view) rejects the mode attribute with UnsupportedOperationException; the file then inherits the
+            // owner-only ACL of the user's profile directory instead.
+            return if (POSIX) Files.newByteChannel(path, opts, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+            else Files.newByteChannel(path, opts)
         } catch (e: FileAlreadyExistsException) {
             throw Refused("refusing to write $path: it already exists (or is a symbolic link)", e)
         } catch (e: IOException) {

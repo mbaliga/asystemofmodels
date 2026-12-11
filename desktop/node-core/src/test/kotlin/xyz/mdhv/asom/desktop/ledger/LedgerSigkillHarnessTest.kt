@@ -79,7 +79,12 @@ class LedgerSigkillHarnessTest {
                     for (point in listOf("BEFORE_WRITE", "MID_WRITE", "AFTER_WRITE_BEFORE_FORCE", "AFTER_FORCE_BEFORE_ACK", "AFTER_ACK")) {
                         val o = runChild(dir, mode, point, row, total = 5)
                         runs++
-                        assertEquals(137, o.exit, "the child must die of SIGKILL (137), not exit by itself: $mode $point $row")
+                        if (System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+                            // TerminateProcess has no signal status: a forcibly destroyed child reports a plain non-zero exit (1), never 0
+                            assertTrue(o.exit != 0, "the child must be killed, not exit by itself: $mode $point $row (exit ${o.exit})")
+                        } else {
+                            assertEquals(137, o.exit, "the child must die of SIGKILL (137), not exit by itself: $mode $point $row")
+                        }
                         val ackedExpected = if (point == "AFTER_ACK") row else row - 1
                         assertEquals(ackedExpected, o.acked, "acknowledged rows at $mode $point $row")
                         // durable >= acknowledged, and at most one unacknowledged row survived
