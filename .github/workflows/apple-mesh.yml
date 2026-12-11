@@ -125,6 +125,8 @@ jobs:
       - name: Lines mode
         run: |
           mkdir -p out
+          # Warm the wrapper distribution with retries: a failed download retried by the next gradlew writes its progress to stdout, into jvm.lines (CI 2026-12-10).
+          for i in 1 2 3 4 5; do ./gradlew --version > /dev/null 2>&1 && break; sleep 20; done
           ./gradlew -p lab :conformance-runner:run --args='lines W04,W05,W06,W07,L02' --quiet > out/jvm.lines
           wc -l out/jvm.lines
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
