@@ -241,7 +241,9 @@ class ThreeNodeTlsTest {
         // 2. during the back-off l1 is not asked at all
         val before = sw.opens.get()
         val second = pipe.handle(request())
-        assertEquals(pin(l2).nodeTag, second.record.peerNode)
+        // The property is that the kicked lender is not used. Which of the other candidates answers (l2 or this machine's own engine, when a slow
+        // runner has aged l2's state past its TTL, CI 2026-12-10) is incidental, so only l1 is excluded.
+        assertTrue(second.record.peerNode != pin(l1).nodeTag, "the kicked lender did not serve the request")
         assertEquals(before, sw.opens.get(), "a kicked lender is left alone during its back-off")
         // 3. after the back-off it has recovered; the router sends it an offer-only probe, it accepts, and it serves again
         sw.isSlow = false
