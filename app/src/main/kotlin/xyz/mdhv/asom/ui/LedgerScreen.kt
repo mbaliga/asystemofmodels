@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +53,7 @@ fun LedgerScreen() {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
     val rows by remember { ServiceLocator.ledgerDb.dao().recent(200) }
-        .collectAsState(initial = emptyList())
+        .collectOnMain(initial = emptyList())
     var payload by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {

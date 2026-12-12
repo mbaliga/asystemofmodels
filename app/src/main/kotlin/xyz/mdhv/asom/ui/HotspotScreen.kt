@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,7 +29,7 @@ import xyz.mdhv.asom.ui.theme.AsomTokens
 @Composable
 fun HotspotScreen() {
     val pairings by remember { ServiceLocator.pairingDb.dao().observeAll() }
-        .collectAsState(initial = emptyList())
+        .collectOnMain(initial = emptyList())
 
     if (pairings.isEmpty()) {
         Text(

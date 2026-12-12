@@ -14,7 +14,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,13 +31,13 @@ import xyz.mdhv.asom.ui.theme.AsomTokens
 @Composable
 fun StatusScreen() {
     val context = LocalContext.current
-    val running by AsomService.running.collectAsState()
-    val activity by AsomService.activity.collectAsState()
+    val running by AsomService.running.collectOnMain()
+    val activity by AsomService.activity.collectOnMain()
     val settings = remember { Settings(context) }
     var bootStart by remember { mutableStateOf(settings.bootStartEnabled) }
-    val verbose by ServiceLocator.verboseMode.collectAsState()
-    val startError by AsomService.startError.collectAsState()
-    val ledgerDegraded by ServiceLocator.ledgerDegraded.collectAsState()
+    val verbose by ServiceLocator.verboseMode.collectOnMain()
+    val startError by AsomService.startError.collectOnMain()
+    val ledgerDegraded by ServiceLocator.ledgerDegraded.collectOnMain()
     // Binder call — re-read on daemon state changes and tab re-entry, not on
     // every recomposition.
     val notificationsEnabled = remember(running) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
@@ -166,7 +165,7 @@ private fun LocalEngineRows() {
 /** S3: what the mesh is doing, with shapes and words. Reading it never starts the mesh (the controller is built only on the first enable). */
 @Composable
 private fun MeshStatusRows() {
-    val ui by ServiceLocator.mesh.ui.collectAsState()
+    val ui by ServiceLocator.mesh.ui.collectOnMain()
     val lend = ui.lend
     InfoRow("Use my devices", if (ui.meshOn) "${AsomTokens.StateGlyph.ACTIVE} on" else "${AsomTokens.StateGlyph.INACTIVE} off")
     if (ui.meshOn) {

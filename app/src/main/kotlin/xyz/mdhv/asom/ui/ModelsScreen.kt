@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +54,7 @@ import xyz.mdhv.asom.ui.theme.ProvenanceKind
 @Composable
 fun ModelsScreen() {
     val manager = ServiceLocator.modelDownloadManager
-    val states by remember { manager.observeAll() }.collectAsState(initial = emptyList())
+    val states by remember { manager.observeAll() }.collectOnMain(initial = emptyList())
     val byId = states.associateBy { it.modelId }
     val ciOnly = ServiceLocator.allowCiOnlyModels
     val items = remember(states.size, ciOnly) {
@@ -139,9 +138,9 @@ private fun ModelCard(item: OneClickItem, state: ModelDownloadEntity?, manager: 
     val installed = status == DownloadStatus.VERIFIED || status == DownloadStatus.DOWNLOADED
     val pinned = state?.pinned == true
     val runs = ServiceLocator.verifyRuns
-    val verify = runs.results.collectAsState().value[model.id]
-    val verifying = model.id in runs.running.collectAsState().value
-    val verifyError = runs.errors.collectAsState().value[model.id]
+    val verify = runs.results.collectOnMain().value[model.id]
+    val verifying = model.id in runs.running.collectOnMain().value
+    val verifyError = runs.errors.collectOnMain().value[model.id]
     var tryOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 

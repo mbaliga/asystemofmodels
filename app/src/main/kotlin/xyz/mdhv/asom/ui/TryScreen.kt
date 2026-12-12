@@ -13,7 +13,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +64,7 @@ fun TryScreen() {
 @Composable
 fun TryPanel(modelId: String, onClose: (() -> Unit)?) {
     val context = LocalContext.current
-    val running by AsomService.running.collectAsState()
+    val running by AsomService.running.collectOnMain()
     var prompt by remember { mutableStateOf("Say hello in five words.") }
     var text by remember { mutableStateOf("") }
     var echo by remember { mutableStateOf<ChatEcho?>(null) }

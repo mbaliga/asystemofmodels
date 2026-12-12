@@ -13,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +43,7 @@ fun LendScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val mesh = ServiceLocator.mesh
-    val ui by mesh.ui.collectAsState()
+    val ui by mesh.ui.collectOnMain()
     val scope = rememberCoroutineScope()
     var lending by remember { mutableStateOf(settings.lending) }
     var charging by remember { mutableStateOf(settings.lendWhileCharging) }

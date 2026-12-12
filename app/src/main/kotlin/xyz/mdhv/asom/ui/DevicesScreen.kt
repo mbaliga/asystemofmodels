@@ -27,7 +27,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -104,7 +103,7 @@ fun DevicesScreen() {
     val context = LocalContext.current
     val mesh = ServiceLocator.mesh
     val settings = remember { Settings(context) }
-    val ui by mesh.ui.collectAsState()
+    val ui by mesh.ui.collectOnMain()
     val scope = rememberCoroutineScope()
     var askConsent by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
@@ -299,7 +298,7 @@ private fun ConsentRow(label: String, checked: Boolean, enabled: Boolean, tag: S
 
 @Composable
 private fun AppToggles(settings: Settings) {
-    val pairings by remember { ServiceLocator.pairingDb.dao().observeAll() }.collectAsState(initial = emptyList())
+    val pairings by remember { ServiceLocator.pairingDb.dao().observeAll() }.collectOnMain(initial = emptyList())
     var tick by remember { mutableStateOf(0) }
     val pkgs = (pairings.map { it.packageName } + "device-owner").distinct()
     pkgs.forEach { pkg ->
