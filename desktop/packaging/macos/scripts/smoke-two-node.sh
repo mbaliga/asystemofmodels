@@ -7,6 +7,6 @@ app="${1:?usage: smoke-two-node.sh <asom-node.app> <asom-mac-helper> [evidence.j
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 lib="$repo/desktop/packaging/macos/macplatform/build/testkit/lib"
 [ -d "$lib" ] || { echo "smoke-two-node: $lib is missing: run :packaging:macos:macplatform:testkitInstall" >&2; exit 2; }
-args=(--lib "$lib" --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher --java "$app/Contents/runtime/Contents/Home/bin/java" --jvm-opt "-Dasom.mac.helper=$helper")
+args=(--lib "$lib" --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher --java "$app/Contents/runtime/Contents/Home/bin/java" --jvm-opt="-Dasom.mac.helper=$helper")
 [ -z "$ev" ] || args+=(--evidence "$ev")
 exec python3 "$repo/desktop/packaging/ci/mesh_two_process.py" "${args[@]}"

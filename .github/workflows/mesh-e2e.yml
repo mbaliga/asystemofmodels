@@ -342,7 +342,7 @@ jobs:
       - name: three real node processes (MacTestLauncher), 200 chat requests through one borrower, one lender killed and restarted, ledgers joined (no firewall rules on macOS)
         run: |
           python3 tools/mesh/console_e2e.py --lib desktop/packaging/macos/macplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher --java java \
-            --jvm-opt "-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
+            --jvm-opt="-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
             --work "$RUNNER_TEMP/m3" --out "$RUNNER_TEMP/e2e" --requests 200 --ports 11436,11437,11438 --evidence "$RUNNER_TEMP/evidence-macos-3node.jsonl"
       - name: the Kotlin report over the exported ledgers, and the independent checker
         if: always()

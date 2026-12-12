@@ -425,7 +425,7 @@ jobs:
       - name: "two real processes on the PACKAGED runtime (MacTestLauncher: file key tier injected)"
         run: |
           python3 desktop/packaging/ci/mesh_two_process.py --lib desktop/packaging/macos/macplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher \
-            --java /Applications/asom-node.app/Contents/runtime/Contents/Home/bin/java --jvm-opt "-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
+            --java /Applications/asom-node.app/Contents/runtime/Contents/Home/bin/java --jvm-opt="-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
             --work "$RUNNER_TEMP/mesh" --evidence "$RUNNER_TEMP/evidence-mesh.jsonl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
