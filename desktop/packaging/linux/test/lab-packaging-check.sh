@@ -97,7 +97,9 @@ st="$(runh "$H" "$img/bin/asom-node" --mode=selftest 2>&1)"; rc=$?
 echo "$st" | grep -Eq '^selftest: [0-9]+ ok, [0-9]+ not-yet-implemented, 0 failed$' && ok "selftest reports 0 failed" || bad "selftest summary: $(echo "$st" | tail -1)"
 n_ok="$(echo "$st" | sed -n 's/^selftest: \([0-9]*\) ok.*/\1/p')"
 [ "${n_ok:-0}" -gt 0 ] && ok "selftest ran $n_ok ok checks (non-vacuous)" || bad "selftest ran no ok checks"
-echo "$st" | grep -q 'not-yet-implemented\] control-socket' && ok "selftest reports the control socket as not-yet-implemented (honest, not flattered)" || bad "selftest does not report control-socket as not yet implemented"
+# S3 stage A: the node starts the ControlServer, so the selftest must NOT declare the control socket not-yet-implemented, and must have resolved its socket path
+echo "$st" | grep -q 'not-yet-implemented\] control-socket' && bad "selftest still declares control-socket not yet implemented (it is implemented)" || ok "selftest does not declare the control socket not-yet-implemented (it is implemented)"
+echo "$st" | grep -q '\[ok\] paths: .*socket=' && ok "selftest resolved the control socket path" || bad "selftest reported no control socket path"
 echo "$st" | sed -n '1,3p' | sed 's/^/    | /'
 root_out="$("$img/bin/asom-node" --mode=selftest 2>&1)"; root_rc=$?
 if [ "$(id -u)" = "0" ]; then

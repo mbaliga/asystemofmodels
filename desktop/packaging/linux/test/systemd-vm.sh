@@ -116,7 +116,10 @@ pid="$(systemctl show asom -p MainPID --value)"
 if [ -n "$pid" ] && [ "$pid" != "0" ] && [ "$(ps -o user= -p "$pid" | tr -d ' ')" = "asom" ]; then ok "3 the node runs as user asom (pid $pid)"; else bad "3 the node does not run as asom (pid '$pid')"; fi
 listeners="$(ss -H -lntup 2>/dev/null | grep -c "pid=$pid," || true)"
 unix_listeners="$(ss -H -lxp 2>/dev/null | grep -c "pid=$pid," || true)"
-[ "${listeners:-0}" = "0" ] && [ "${unix_listeners:-0}" = "0" ] && ok "3 the running node holds no listening socket (TCP, UDP or Unix)" || bad "3 the node holds $listeners inet and $unix_listeners unix listeners"
+# S3 stage A: the node serves the CLI/UI control socket (a Unix socket under /run/asom, peer-credential gated). With the mesh off it holds NO inet (TCP/UDP) listener; the one unix listener must be that control socket.
+unix_paths="$(ss -H -lxp 2>/dev/null | grep "pid=$pid," | awk '{print $5}' | tr '\n' ' ')"
+[ "${listeners:-0}" = "0" ] && ok "3 the running node holds no inet listener (TCP or UDP) with the mesh off" || bad "3 the node holds $listeners inet listeners"
+[ "${unix_listeners:-0}" = "1" ] && case "$unix_paths" in /run/asom/*) true;; *) false;; esac && ok "3 the node's only unix listener is the control socket under /run/asom ($unix_paths)" || bad "3 the node holds $unix_listeners unix listeners: $unix_paths"
 [ "$(stat -c '%a %U' /var/lib/asom)" = "700 asom" ] && ok "3 /var/lib/asom is 0700 asom" || bad "3 /var/lib/asom is $(stat -c '%a %U' /var/lib/asom)"
 [ "$(stat -c '%a %U' /run/asom)" = "750 asom" ] && ok "3 /run/asom is 0750 asom" || bad "3 /run/asom is $(stat -c '%a %U' /run/asom)"
 show="$(systemctl show asom -p LimitCORE -p MemorySwapMax -p StandardOutput -p StandardError)"
@@ -126,7 +129,9 @@ echo "$show" | grep -qx 'StandardOutput=null' && echo "$show" | grep -qx 'Standa
 
 # 4 (local snapshot, ERR-CLI-1 / ERR-DL2-4)
 snap="$(systemd-run --quiet --wait --pipe --collect --uid=asom --gid=asom --setenv=JAVA_HOME="$java_home" "$dest/bin/asom" status --json --mode=system 2>&1)"
-host="$(printf '%s\n' "$snap" | grep '^{' | head -1 | sed -n 's/.*"host":"\([^"]*\)".*/\1/p')"
+# status --json now returns the live node's mesh snapshot (source live-node) whose field is hostLabel; the older offline report used "host"
+host="$(printf '%s\n' "$snap" | grep '^{' | head -1 | sed -n 's/.*"hostLabel":"\([^"]*\)".*/\1/p')"
+[ -n "$host" ] || host="$(printf '%s\n' "$snap" | grep '^{' | head -1 | sed -n 's/.*"host":"\([^"]*\)".*/\1/p')"
 [ "$host" = "dedicated-user" ] && ok "4 asom status (local snapshot, as user asom under systemd) reports host=dedicated-user" || bad "4 host='$host' output: $snap"
 
 # 5 to 8: locks, through the real Inhibitor in a diagnostic (InhibitorProbeMain), as user asom
