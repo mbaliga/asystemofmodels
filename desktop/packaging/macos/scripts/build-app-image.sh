@@ -32,8 +32,10 @@ if [ -z "$ver" ]; then
   [ -n "$ver" ] || die "could not read NodeVersion.STRING" 2
 fi
 # jpackage on macOS wants a numeric app version (1 to 3 integers); the scaffold string is not one, and it is shown in BUILD-INFO and by --version
-appver="$(printf '%s' "$ver" | sed -n 's/^\([0-9]\{1,\}\(\.[0-9]\{1,\}\)\{0,2\}\).*/\1/p')"
-[ -n "$appver" ] || appver="0.0.0"
+# macOS (jpackage) rejects an app-version whose first number is 0: map <major>.<minor> to 1.<major>.<minor> (0.0.0-scaffold -> 1.0.0). Only the bundle/pkg version; the product version stays as it is.
+core="$(printf '%s' "$ver" | sed -n 's/^\([0-9]\{1,\}\(\.[0-9]\{1,\}\)\{0,1\}\).*/\1/p')"
+case "$core" in *.*) ;; ?*) core="$core.0" ;; esac
+appver="1.${core:-0.0}"
 jdk_bin=""
 if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/jlink" ]; then jdk_bin="$JAVA_HOME/bin"; else j="$(command -v jlink || true)"; [ -n "$j" ] && jdk_bin="$(dirname "$j")"; fi
 [ -n "$jdk_bin" ] && [ -x "$jdk_bin/jpackage" ] || die "no JDK 21 with jlink and jpackage (set JAVA_HOME)" 2

@@ -7,7 +7,10 @@ while [ "$#" -gt 0 ]; do case "$1" in --app) app="$2"; shift 2 ;; --out) out="$2
 [ "$(uname -s)" = Darwin ] && [ -d "$app/Contents/MacOS" ] || { echo "build-pkg: needs macOS and --app <asom-node.app>" >&2; exit 2; }
 [ -n "$out" ] || out="$(dirname "$app")"
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
-appver="$(printf '%s' "$ver" | sed -n 's/^\([0-9]\{1,\}\(\.[0-9]\{1,\}\)\{0,2\}\).*/\1/p')"; [ -n "$appver" ] || appver="0.0.0"
+# macOS (jpackage) rejects an app-version whose first number is 0: map <major>.<minor> to 1.<major>.<minor> (0.0.0-scaffold -> 1.0.0). Only the bundle/pkg version; the product version stays as it is.
+core="$(printf '%s' "$ver" | sed -n 's/^\([0-9]\{1,\}\(\.[0-9]\{1,\}\)\{0,1\}\).*/\1/p')"
+case "$core" in *.*) ;; ?*) core="$core.0" ;; esac
+appver="1.${core:-0.0}"
 root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
 cp -R "$app" "$root/"
 pkg="$out/asom-desktop-$ver-macos-$(uname -m)-UNSIGNED-not-for-release.pkg"
