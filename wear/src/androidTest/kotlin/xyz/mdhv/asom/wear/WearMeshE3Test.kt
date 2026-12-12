@@ -36,15 +36,24 @@ class WearMeshE3Test {
 
     private fun file(name: String): String? = File(dir, name).takeIf { it.isFile }?.readText()?.trim()
 
-    /** The driver reads these when no pairing window opened, so it can tell a networking limit of the emulator (BLOCKED) from a real failure (FAIL, with the cause). */
+    /** The driver reads these when no pairing window opened, so the CI log says exactly why (it never converts the failure into BLOCKED by itself). */
     private fun note(name: String, text: String) { runCatching { File(dir, name).writeText(text) } }
+
+    /** Every Network the app can see with its transports, and what the product offers of them: separates "no eligible transport" from a product defect. */
+    private fun networkDump(): String = runCatching {
+        val nets = xyz.mdhv.asom.mesh.android.AndroidInterfaceProvider(ctx).nets()
+        nets.joinToString("\n", prefix = "networks seen by ConnectivityManager (${nets.size}):\n") {
+            "  ${it.ifaceName} wifi=${it.wifi} ethernet=${it.ethernet} cellular=${it.cellular} vpn=${it.vpn} bluetooth=${it.bluetooth} addrs=${it.addresses} gw=${it.gatewayV4} " +
+                "-> offered=${xyz.mdhv.asom.mesh.android.AndroidInterfaces.kindOf(it, false)}"
+        }
+    }.getOrElse { "network dump failed: $it" }
 
     @Test fun w1_watchShowsItsCodeThePeerJoinsAndOneBorrowCompletes() {
         assumeTrue(args.getString("asom.e3.case") == "w1")
         try {
             w1()
         } catch (e: Throwable) {
-            note("fail.txt", "${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(1500)}")
+            note("fail.txt", "${e.javaClass.simpleName}: ${e.message}\n${networkDump()}\n${e.stackTraceToString().take(1500)}")
             throw e
         }
     }
@@ -55,11 +64,7 @@ class WearMeshE3Test {
         val enableError = mesh.enable()
         assertEquals(null, enableError, "enable")
         val i = mesh.ui.value.ifaces.firstOrNull { it.kind == IfaceKind.WIFI } ?: mesh.ui.value.ifaces.firstOrNull { it.kind == IfaceKind.ETHERNET }
-        if (i == null) {
-            // the Wear image offers no Wi-Fi or Ethernet network to the app (cellular is never offered): an emulator networking limit, not a product failure
-            note("blocked.txt", "no WIFI or ETHERNET network is offered to the app on this emulator; offered: ${mesh.ui.value.ifaces}")
-            throw AssertionError("no WIFI or ETHERNET interface: ${mesh.ui.value.ifaces}")
-        }
+            ?: throw AssertionError("no WIFI or ETHERNET interface offered: ${mesh.ui.value.ifaces}")
         mesh.confirm(i.id)
         say("IFACE", "${i.id} ${i.kind}"); say("ADDR", i.addresses.joinToString(","))
         say("KEYSTORAGE", mesh.ui.value.nodeEnabled.let { mesh.node?.config?.keyTier?.wire })

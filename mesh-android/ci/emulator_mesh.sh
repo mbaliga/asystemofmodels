@@ -205,12 +205,14 @@ wear_w1() {
   if [ -z "$qr" ]; then
     adb logcat -d -s ASOM_E3:I AndroidRuntime:E 2>/dev/null | tail -60 > "$OUT/logcat-w1.txt"
     local why; why="$(adbsh "cat $EXT/fail.txt" 2>/dev/null | tr -d '\r' | head -3 | tr '\n' ' ')"
-    if adbsh "test -f $EXT/blocked.txt" 2>/dev/null; then
-      blocked_evidence; adbsh "cat $EXT/blocked.txt" >> "$OUT/blocked-networking.txt" 2>/dev/null
-      result wear_w1 "BLOCKED(emulator networking: the Wear image offers no Wi-Fi or Ethernet network to the app; see blocked-networking.txt)"
+    blocked_evidence
+    { echo "--- dumpsys connectivity (networks, transports)"; adbsh "dumpsys connectivity" 2>&1 | head -150
+      echo "--- instrumentation output"; cat "$OUT/inst-w1.txt"; echo "--- fail.txt (offered networks and why)"; adbsh "cat $EXT/fail.txt" 2>&1; } >> "$OUT/blocked-networking.txt"
+    if [ -z "$(adbsh "ip -o -4 addr show" 2>/dev/null | awk '$2=="wlan0"||$2=="eth0"')" ]; then
+      # BLOCKED only on evidence, as case7 does: the guest really has no Wi-Fi or Ethernet link
+      result wear_w1 "BLOCKED(emulator networking: the guest has no inet address on wlan0 or eth0; see blocked-networking.txt)"
     else
-      blocked_evidence
-      result wear_w1 "FAIL the watch opened no pairing window: ${why:-no fail.txt; instrumentation: $(tail -5 "$OUT/inst-w1.txt" | tr '\n' ' ')}"
+      result wear_w1 "FAIL the watch opened no pairing window although the guest has $(guest_addr): ${why:-no fail.txt; instrumentation: $(tail -5 "$OUT/inst-w1.txt" | tr '\n' ' ')} (see blocked-networking.txt, logcat-w1.txt, inst-w1.txt)"
     fi
     return
   fi
