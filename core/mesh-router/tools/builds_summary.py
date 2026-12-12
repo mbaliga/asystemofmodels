@@ -22,15 +22,9 @@ BUILDS = {
     "ubuntu-touch/jvm": "ubuntu-touch/jvm/*/build/test-results/test/*.xml",
     "engine": "engine/*/build/test-results/test/*.xml",
 }
-KNOWN_RED = {
-    ("xyz.mdhv.asom.lab.conformance.ConformanceSuiteTest", "W00-001 request headers"),
-    ("xyz.mdhv.asom.lab.conformance.ConformanceSuiteTest", "W00-002 echo headers; request + echo together are every string constant of AsomHeaders"),
-    ("xyz.mdhv.asom.lab.conformance.ConformanceSuiteTest", "W00-003 error codes in declaration order with HTTP status and OpenAI type"),
-    ("xyz.mdhv.asom.lab.conformance.ConformanceSuiteTest", "W00-004 egress wire values (exhaustive: no `peer` in v1)"),
-    ("xyz.mdhv.asom.lab.conformance.NegativeControlsTest", "flippingAWireConstantFailsW00()"),
-    ("xyz.mdhv.asom.lab.ledger.RecordProjectionTest", "theFrozenV1EgressEnumIsUntouchedAndTheLabEnumIsSeparate()"),
-    ("xyz.mdhv.asom.ut.Utc04ErrorsTest", "everyUiErrorCodeIsTheV1EnumPlusThreeUiOnlyValues()"),
-}
+# Empty since the integration of s3-mesh-core (2026-12-10): the seven tests that were red at the S3 base because they asserted the frozen v1 sets
+# (peer egress, X-Asom-Failover, LEDGER_UNAVAILABLE) now assert the S3 additions, so any red test is unexpected.
+KNOWN_RED: set = set()
 
 
 def is_known(c, n):

@@ -202,3 +202,5 @@ cancellation continues (section 1.3, L-L5b): with the mesh on, the cloud attempt
 terminal row (`terminal = true`, `egress` and `reach` = the furthest class an attempt reached, status 499, `meshCode` `client-closed`). A live peer attempt counts as having reached the peer (the
 offer was made); its own rows are the session's. With the mesh off a v1 row (status 499) is written only when content left. `CloudExecutorImpl` hands the pipeline what it had seen (usage, output
 size) through `AttemptCtx.partialRow`, so the row carries tokens and cost where known.
+
+> **Update 2026-12-12.** The seven tests named above were updated by the integration of s3-mesh-core (lab W00 vectors, the lab and Ubuntu Touch tests, `S3ContractTest`) and are green; `KNOWN_RED` in `builds_summary.py` is now empty, so any red test in the four builds fails the job.
