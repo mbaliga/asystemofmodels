@@ -18,6 +18,11 @@ LAB evidence only: hosted runners are VIRTUALIZED, NOT DEVICE EVIDENCE. The scri
 """
 import argparse, base64, json, os, platform, re, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
 
+# The lender's contention governor serves only after "other" CPU has stayed below eligiblePermille (default 20%) and holds a 10-minute hold-down after a
+# contention signal. A hosted runner running two JVMs, Gradle and the build never settles, so the lender stays ARMED (CI 2026-12-12, Windows and Linux). These
+# drivers are CI-only: the contention gates are made non-binding; power, thermal, the FSM and the host gate stay real. Real installs use their own config.
+GOVERNOR_TEST_GATES = {"cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000}
+
 KEY = "sk-live-ITSECRET-4d2f8a90c1e7b3"
 PASS = "it passphrase 3391 correct horse"
 
@@ -40,7 +45,7 @@ class Node:
             os.chmod(self.tap, 0o777)
         if not os.path.exists(self.cfg):
             with open(self.cfg, "w") as f:
-                json.dump({"meshPort": free_port(), "eligibleHoldMs": 0, "sampleIntervalMs": 100}, f)
+                json.dump({"meshPort": free_port(), "eligibleHoldMs": 0, "sampleIntervalMs": 100, **GOVERNOR_TEST_GATES}, f)
         self.errlog = os.path.join(home, "node.err")
         self.outlog = os.path.join(home, "node.out")
 
