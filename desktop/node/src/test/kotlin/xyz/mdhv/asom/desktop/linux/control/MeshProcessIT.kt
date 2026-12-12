@@ -28,7 +28,7 @@ class MeshProcessIT {
     private fun node(name: String, vararg flags: String, home: Path = ProcKit.sandbox("asom-mesh-$name-")): ProcKit.Node {
         val cfg = home.resolve("node.json")
         // a restart keeps its configuration, so a peer's stored endpoint (this node's address and port) is still right
-        if (!Files.exists(cfg)) Files.writeString(cfg, """{"meshPort":${port()},"eligibleHoldMs":0,"sampleIntervalMs":100}""")
+        if (!Files.exists(cfg)) Files.writeString(cfg, nodeConfigJson(port()))
         Files.setPosixFilePermissions(cfg, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
         val tap = home.resolve("tap")
         Files.createDirectories(tap)
@@ -39,6 +39,18 @@ class MeshProcessIT {
         ) + flags
         return ProcKit.Node(home, launcher = cmd).start()
     }
+
+    /**
+     * The governor will not serve until "other" CPU has been below eligiblePermille (default 20%) and it holds a 10-minute hold-down after a contention signal. Two JVMs, Gradle and
+     * a JIT warm-up on a shared 2-core runner are above that, so the lender never left ARMED (the CI failure). The contention gates are not the test's subject, so they are set so
+     * a sample below 100% is eligible and none is a drain (a permille never exceeds 1000). Everything else (power, thermal, hold-down FSM) stays real.
+     */
+    private fun nodeConfigJson(meshPort: Int): String =
+        """{"meshPort":$meshPort,"eligibleHoldMs":0,"sampleIntervalMs":100,"cpuOtherDrainPermille":1000,"gpuOtherDrainPermille":1000,"eligiblePermille":1000}"""
+
+    private fun diagnostics(n: ProcKit.Node): String =
+        listOf(listOf("mesh", "status"), listOf("route-log"), listOf("peers")).joinToString("\n") { a -> "$ asom ${a.joinToString(" ")}\n" + n.cli(*a.toTypedArray()).let { "(${it.first}) ${it.second}${it.third}" } } +
+            "\n--- node.err ---\n" + runCatching { Files.readString(n.errFile) }.getOrDefault("(unreadable)")
 
     private fun yes(p: ProcKit.Pty, prompt: String) { p.expect(prompt); p.write("y\n") }
 
@@ -89,7 +101,7 @@ class MeshProcessIT {
             b.ctty("peers", "grant", aTag, "--route", "on").use { yes(it, "Grant "); assertEquals(0, it.finish().first) }
             a.ctty("lend", "on").use { yes(it, "Lend this machine"); assertEquals(0, it.finish().first) }
             val end = System.currentTimeMillis() + 30_000
-            while (!cliOk(a, "mesh", "status").contains("SERVING")) { check(System.currentTimeMillis() < end) { "lender never SERVING: " + a.cli("mesh", "status") }; Thread.sleep(300) }
+            while (!cliOk(a, "mesh", "status").contains("SERVING")) { check(System.currentTimeMillis() < end) { "lender never SERVING within 30 s after `lend on`:\n" + diagnostics(a) }; Thread.sleep(300) }
             assertTrue("OPEN (lending)" in cliOk(a, "mesh", "status"), "the listener is open only for lending")
 
             // the borrower records a trace from here on (the leak grep below must cover a trace that exists)
@@ -122,7 +134,7 @@ class MeshProcessIT {
                 assertTrue("OPEN" !in cliOk(a2, "mesh", "status"), "a restarted node has no listener and is not lending")
                 a2.ctty("lend", "on").use { yes(it, "Lend this machine"); assertEquals(0, it.finish().first) }
                 val end2 = System.currentTimeMillis() + 30_000
-                while (!cliOk(a2, "mesh", "status").contains("SERVING")) { check(System.currentTimeMillis() < end2); Thread.sleep(300) }
+                while (!cliOk(a2, "mesh", "status").contains("SERVING")) { check(System.currentTimeMillis() < end2) { "restarted lender never SERVING:\n" + diagnostics(a2) }; Thread.sleep(300) }
                 // the router keeps a failed peer out for its cool-down (reservation residue, breaker): the requests are answered locally until it is usable again, then by the peer
                 val back = System.currentTimeMillis() + 60_000
                 var again = ""
