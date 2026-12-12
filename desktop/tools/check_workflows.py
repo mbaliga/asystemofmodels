@@ -267,12 +267,37 @@ def main(argv):
     for k in required:
         if total.get(k, 0) == 0:
             bad.append(f"rule '{k}' looked at no cases: the check would be vacuous")
+    bad.extend(yaml_parse_errors())
     if bad:
         for b in bad:
             print("VIOLATION: " + b)
         return 1
     print("workflow-law: OK")
     return 0
+
+
+def yaml_parse_errors():
+    """Every file under .github/workflows must parse as YAML. GitHub reports an unparseable workflow as a failed run with ZERO jobs, which no
+    job-level check sees: desktop-engine.yml sat in that state through the S2 gate (an unquoted `: ` inside a scalar). PyYAML is optional
+    (the rest of this script is standard library only): without it the rule is skipped and says so."""
+    try:
+        import yaml
+    except ImportError:
+        print("workflow-law: YAML parse rule skipped (PyYAML is not installed here)")
+        return []
+    errors = []
+    names = sorted(n for n in os.listdir(os.path.join(ROOT, ".github", "workflows")) if n.endswith((".yml", ".yaml")))
+    for n in names:
+        path = os.path.join(ROOT, ".github", "workflows", n)
+        try:
+            with open(path, encoding="utf-8") as f:
+                yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            mark = getattr(e, "problem_mark", None)
+            where = f" at line {mark.line + 1}" if mark else ""
+            errors.append(f"{n} is not valid YAML{where}: {getattr(e, 'problem', e)}")
+    print(f"workflow-law: {len(names)} workflow files parsed as YAML")
+    return errors
 
 
 if __name__ == "__main__":

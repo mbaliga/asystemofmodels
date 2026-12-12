@@ -290,7 +290,7 @@ jobs:
           set -o pipefail
           xvfb-run -a ./gradlew -p desktop :app-ui:oneClickE2E -Pasom.engine.bundle=false --console=plain 2>&1 | tee desktop/app-ui/build/oneClickE2E-noop.log
       - name: the NoopEngine E2E said so
-        run: grep -F "E2E engine: none (No local engine in this build)" desktop/app-ui/build/oneClickE2E-noop.log
+        run: 'grep -F "E2E engine: none (No local engine in this build)" desktop/app-ui/build/oneClickE2E-noop.log'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

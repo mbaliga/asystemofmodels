@@ -237,7 +237,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: the desktop node, natively on this runner (installDist: asom-node and the asom CLI)
+      - name: "the desktop node, natively on this runner (installDist: asom-node and the asom CLI)"
         run: ./gradlew -p desktop :node:installDist --console=plain
       # ubuntu-24.04-arm's default gcc 13 rejects the '+sme' feature of llama.cpp's armv9.2 DL variant (engine-native CI 2026-12-09).
       - name: build the native engine (engine/tools/build_native.sh, gcc-14; llama.cpp by engine/llama.lock)
