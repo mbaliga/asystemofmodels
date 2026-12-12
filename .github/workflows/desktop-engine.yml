@@ -139,6 +139,26 @@ jobs:
           printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E1","sha":"%s","workflow":"desktop-engine","job":"engine","runner":"%s","arch":"%s","artifact":"%s"}\n' \
             "${{ matrix.os }}" "${{ github.sha }}" "${{ matrix.runner }}" "${{ matrix.arch }}" "$NAME" >> desktop/app-ui/build/evidence.jsonl
 
+      # Native diagnostics (Linux; read-only, nothing leaves the runner except the uploaded CI artifact): linux-aarch64 died with a
+      # SIGSEGV in libstdc++ (run 48992318428) and the cause is NOT established. This prints ldd / RUNPATH / required symbol versions of
+      # every shipped library, the CPU features, and the backend selection of the installed app, before the E2E runs.
+      - name: native diagnostics (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p desktop/app-ui/build
+          bash engine/tools/diag_native_linux.sh "engine/build/native/${{ matrix.os }}-${{ matrix.arch }}" 2>&1 | tee desktop/app-ui/build/native-diagnostics.txt
+      - name: engine status (selected ggml backend variants) before the E2E (Linux, diagnostic only)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          ulimit -c 0
+          ./gradlew -p desktop :app-ui:installDist --console=plain
+          rc=0
+          (cd desktop/app-ui && xvfb-run -a build/install/asom-ui/bin/asom-ui --engine-status) 2>&1 | tee desktop/app-ui/build/engine-status-pre.txt || rc=$?
+          echo "engine-status exit: $rc (pipe status ${PIPESTATUS[0]})" | tee -a desktop/app-ui/build/engine-status-pre.txt
+
       # ---- E0: node-core and app-ui tests (the app bundles the library just built) ----
       - name: ':node-core:test :app-ui:test (Linux, under xvfb)'
         if: runner.os == 'Linux'
@@ -237,6 +257,10 @@ jobs:
             desktop/app-ui/build/reports/tests
             desktop/app-ui/build/test-results
             desktop/node-core/build/test-results
+            desktop/app-ui/build/native-diagnostics.txt
+            desktop/app-ui/build/engine-status-pre.txt
+            desktop/app-ui/hs_err_pid*.log
+            desktop/app-ui/replay_pid*.log
             engine/build/native/${{ matrix.os }}-${{ matrix.arch }}/native-manifest.json
           retention-days: 7
           if-no-files-found: warn
