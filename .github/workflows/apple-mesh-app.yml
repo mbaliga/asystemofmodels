@@ -174,9 +174,10 @@ jobs:
           uname -a
           sw_vers
           xcodebuild -version
-      - name: Install pinned XcodeGen and generate the project
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project (separate step, as the install adds XcodeGen to GITHUB_PATH for later steps only)
         run: |
-          bash apple/App/ci/install_xcodegen.sh
           xcodegen generate --spec apple/App/project.yml
           # resolve AsomMesh's third-party packages to the versions its own Package.resolved pins
           mkdir -p apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
@@ -265,10 +266,12 @@ jobs:
           bash engine/tools/build_native.sh --jobs 4
           python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$RUNNER_TEMP/models"
           ls engine/build/native
-      - name: Install pinned XcodeGen and generate the project
+      - name: Install pinned XcodeGen
+        if: steps.net.outputs.private == 'true'
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project (separate step, as the install adds XcodeGen to GITHUB_PATH for later steps only)
         if: steps.net.outputs.private == 'true'
         run: |
-          bash apple/App/ci/install_xcodegen.sh
           xcodegen generate --spec apple/App/project.yml
           mkdir -p apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
           cp apple/AsomMesh/Package.resolved apple/App/AsomApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
