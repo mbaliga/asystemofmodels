@@ -57,6 +57,13 @@ class FileNik private constructor(
         private const val FLAG_DPAPI = 1
 
         fun create(dir: Path, dpapi: DpapiPort?, acl: WinAcl, plan: AclPlan): FileNik {
+            // A directory that does not exist yet is made here with exactly the plan's DACL (found by the first hosted Windows run, 2026-12-12: the
+            // first mesh enable died with NoSuchFileException on the missing identity directory). An EXISTING directory is never changed: its DACL
+            // is only verified below, so an open directory still refuses the key.
+            if (!Files.exists(dir)) {
+                Files.createDirectories(dir)
+                acl.replace(dir, plan.required)
+            }
             val bad = AclVerifier.violations(plan, acl.snapshot(dir))
             require(bad.isEmpty()) { "refusing to write the T0 key: directory DACL does not honour the plan: $bad" }
             val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()

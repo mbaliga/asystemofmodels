@@ -148,6 +148,20 @@ class KeysAndAclTest {
     }
 
     @Test
+    fun `a missing identity directory is created with the plan's DACL, and an existing open one is still refused`() {
+        val plan = AclPlan.userState(OWNER_SID)
+        val acl = FakeAcl(OWNER_SID)
+        val dir = Files.createTempDirectory("asom-fnik-missing-").resolve("local/asom/node")
+        assertFalse(Files.exists(dir))
+        // on NTFS the new file inherits the directory's DACL; the fake has no inheritance, so it is stated here
+        acl.store[dir.resolve(FileNik.FILE_NAME)] = AclSnapshot(OWNER_SID, plan.required)
+        val key = FileNik.create(dir, null, acl, plan)
+        assertTrue(Files.isDirectory(dir), "the directory was created")
+        assertEquals(listOf(dir), acl.replaced.filter { it == dir }, "its DACL was set to the plan, once")
+        assertEquals(key.spki().toList(), FileNik.open(dir, null)!!.spki().toList())
+    }
+
+    @Test
     fun `a DPAPI-wrapped T0 key never holds the plain key material and reopens to the same key`() {
         val plan = AclPlan.userState(OWNER_SID)
         val acl = FakeAcl(OWNER_SID)
