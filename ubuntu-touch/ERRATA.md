@@ -85,6 +85,7 @@ CONSERVATIVE reading was taken and is recorded here. Nothing was silently guesse
 | 2026-12-10 | d9e16153 | 58945ca9 | `core/`, `server/`, `app/`, `wear/`, `ledger/`, `storage/`, settings and `gradle/` change as the S3 mesh packages merge (mesh core, router, Android/Wear mesh). Pins move in the later commit that contains them. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-10 | 58945ca9 | 26ed93e5 | `core/mesh/src/test` only: the QuiescenceTest acceptor thread survives an idle accept timeout. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-10 | 26ed93e5 | 7cb43fdb | `core/mesh/src/test` only: TestLenderMainTest launches `$java.home/bin/java` by name. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-12 | 7cb43fdb | 10bed0fe | `core/`, `app/`, `wear/`, `mesh-android/` change in the first hosted-CI fix round of S3 (jar names, test fixes, `collectOnMain`, Wear E3 diagnostics). Pins move in the later commit that contains them. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-UT-CLICK-2 (orchestrator, first hosted Clickable run 2026-09-30)
 
