@@ -1,0 +1,569 @@
+# S2 package s2-apple-engine: apple/AsomEngine (llama.cpp for iOS, iPadOS, macOS and watchOS).
+#
+# EVIDENCE LABELS. Every result is UNSIGNED, hosted-CI evidence and none of it is device evidence:
+#   E0  stub build and pure-logic tests, no native artifacts
+#   E1  unsigned build of a slice (xcframework slices, watch slices, generic iOS/watchOS device builds)
+#   E3  SIMULATOR inference (iPhone, iPad, Apple Watch simulators, CPU)
+#   E4  VIRTUALIZED hosted macOS runner inference (a VM, NOT a device)
+# iOS device arm64 and watchOS arm64/arm64_32 are E1 only. Every Apple device row stays NEEDS-DEVICE-VALIDATION
+# (OD-2: no Apple Team ID; nothing is signed).
+#
+# This file was written in a container with no Xcode, no Swift and no GitHub Actions: it was only parsed as YAML.
+# Every job is UNVERIFIED until a hosted run has been seen. Do not read a green badge as more than the log lines.
+#
+# The engine makes no network calls. The only egress here is CI egress: the pinned llama.cpp fetch (git, tree-verified)
+# and the sha-pinned CI test models (scripts/fetch_ci_model.sh), never app egress.
+#
+# Action pins are copied from the existing workflows (checkout v4.3.1, upload-artifact v4.6.2) or resolved with
+# `git ls-remote` on 2026-12-09 (cache v4.2.4, download-artifact v4.3.0). Runners are macos-26 and macos-15-intel.
+
+name: apple-engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/AsomEngine/**"
+      - "engine/llama.lock"
+      - "tools/engine/**"
+      - "fixtures/catalogue.starter.v1.json"
+      - ".github/workflows/apple-engine.yml"
+  pull_request:
+    paths:
+      - "apple/AsomEngine/**"
+      - "engine/llama.lock"
+      - "tools/engine/**"
+      - "fixtures/catalogue.starter.v1.json"
+      - ".github/workflows/apple-engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-engine-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apple/AsomEngine
+
+jobs:
+  # E0. No native artifacts at all: this is exactly what the S1 apple-app.yml path resolves.
+  stub:
+    name: "stub (no Artifacts: resolve, build, StubTests + LogicTests)"
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+          swift --version
+      - name: Helper self-tests and shell syntax
+        run: |
+          python3 -I scripts/pick_sim.py --selftest
+          python3 -I scripts/evidence.py --selftest
+          python3 -I scripts/make_manifest.py --selftest
+          python3 -I ../../tools/engine/check_no_network_symbols.py --selftest
+          for f in scripts/*.sh; do bash -n "$f"; echo "bash -n $f ok"; done
+          if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/*.sh || true; fi
+      - name: Resolve and build with no Artifacts
+        run: |
+          test ! -e Artifacts
+          swift package dump-package > "$RUNNER_TEMP/pkg-stub.json"
+          python3 -I - "$RUNNER_TEMP/pkg-stub.json" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          binary = [t["name"] for t in doc["targets"] if t["type"] == "binary"]
+          assert binary == [], "stub resolution must declare no binary target, got %s" % binary
+          print("targets:", [t["name"] for t in doc["targets"]])
+          PY
+          swift build 2>&1 | tee "$RUNNER_TEMP/build-stub.log"
+      - name: StubTests and LogicTests (no Artifacts)
+        run: swift test --filter 'StubTests|LogicTests' 2>&1 | tee "$RUNNER_TEMP/test-stub.log"
+      - name: StubTests and LogicTests with ASOM_ENGINE_FORCE_STUB=1
+        run: |
+          swift package reset
+          ASOM_ENGINE_FORCE_STUB=1 swift test --filter 'StubTests|LogicTests' 2>&1 | tee "$RUNNER_TEMP/test-forcestub.log"
+          grep -E "Executed [0-9]+ tests" "$RUNNER_TEMP/test-forcestub.log" | tail -n 1
+      - name: Evidence line
+        run: |
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform apple --level E0 --job stub \
+            --artifact evidence-apple-engine-stub --runner macos-26
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-engine-stub
+          path: apple/AsomEngine/evidence.jsonl
+          retention-days: 7
+
+  # E1. The pinned build-xcframework.sh for ios-sim ios-device macos, option check, no-network symbol check.
+  xcframework:
+    name: xcframework (ios-sim ios-device macos, E1)
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          uname -a
+          sw_vers
+          xcodebuild -version
+          cmake --version
+      - name: Build llama.xcframework
+        run: scripts/build_xcframework.sh 2>&1 | tee "$RUNNER_TEMP/build-xcframework.log"
+      - name: Resolve with only llama.xcframework and build the package for macOS
+        run: |
+          swift package reset
+          swift package dump-package > "$RUNNER_TEMP/pkg-main.json"
+          python3 -I - "$RUNNER_TEMP/pkg-main.json" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          binary = sorted(t["name"] for t in doc["targets"] if t["type"] == "binary")
+          assert binary == ["llama"], "expected only the llama binary target, got %s" % binary
+          print("binary targets:", binary)
+          PY
+          swift build 2>&1 | tail -n 5
+      - name: Unsigned generic iOS device build of the package (E1)
+        run: |
+          xcodebuild build -scheme AsomEngine -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd-ios-device CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/ios-device.log" | tail -n 20
+          grep -F '** BUILD SUCCEEDED **' "$RUNNER_TEMP/ios-device.log"
+      - name: Package the artifact (a tar keeps the macOS framework symlinks)
+        run: |
+          mkdir -p out
+          tar -C Artifacts -czf out/llama.xcframework.tar.gz llama.xcframework
+          cp Artifacts/manifest.json Artifacts/build-options.txt out/
+          ls -l out
+      - name: Evidence line
+        run: |
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform apple --level E1 --job xcframework \
+            --artifact apple-llama-xcframework-UNSIGNED-not-for-release --runner macos-26
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apple-llama-xcframework-UNSIGNED-not-for-release
+          path: apple/AsomEngine/out
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-engine-xcframework
+          path: apple/AsomEngine/evidence.jsonl
+          retention-days: 7
+
+  # E4 VIRTUALIZED: real stories260k + stories15m (+ the instruct model for C6) inference on the hosted macOS VM.
+  macos-host:
+    name: macos-host (swift test, CPU, E4 VIRTUALIZED; Metal informational)
+    needs: xcframework
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = "arm64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-llama-xcframework-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/xcf
+      - name: Install the xcframework under Artifacts/
+        run: |
+          mkdir -p Artifacts
+          tar -C Artifacts -xzf "$RUNNER_TEMP/xcf/llama.xcframework.tar.gz"
+          ls Artifacts/llama.xcframework
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/asom-models
+          key: asom-models-${{ hashFiles('fixtures/catalogue.starter.v1.json') }}
+      - name: Fetch the sha-pinned CI models (a failure here fails the job)
+        run: |
+          echo "ASOM_MODEL_STORIES260K=$(scripts/fetch_ci_model.sh stories260k)" >> "$GITHUB_ENV"
+          echo "ASOM_MODEL_STORIES15M=$(scripts/fetch_ci_model.sh stories15m)" >> "$GITHUB_ENV"
+          echo "ASOM_MODEL_INSTRUCT=$(scripts/fetch_ci_model.sh smollm2-360m-instruct-q8)" >> "$GITHUB_ENV"
+      - name: "swift test (CPU: nGpuLayers 0), real inference"
+        env:
+          ASOM_CONFORMANCE_PROFILE: full
+        run: |
+          swift test 2>&1 | tee "$RUNNER_TEMP/test-host.log"
+          grep -E "Executed [0-9]+ tests" "$RUNNER_TEMP/test-host.log" | tail -n 1 | grep -E "(with| and) 0 failures"
+      - name: Conformance and speed lines (tok/s)
+        if: always()
+        run: grep -E "^CONFORMANCE " "$RUNNER_TEMP/test-host.log" | tee "$RUNNER_TEMP/conformance-host.txt" || true
+      - name: Metal run (informational, may be unavailable on a VM)
+        continue-on-error: true
+        env:
+          ASOM_CONFORMANCE_PROFILE: full
+          ASOM_GPU_LAYERS: "99"
+        run: |
+          swift test --filter 'AsomEngineTests/ConformanceTests/testMetalInformational' 2>&1 | tee "$RUNNER_TEMP/test-metal.log"
+          grep -E "METAL informational|^CONFORMANCE " "$RUNNER_TEMP/test-metal.log" || true
+      - name: Evidence line
+        run: |
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform macos-arm64 --level E4 --job macos-host \
+            --artifact evidence-apple-engine-macos-host --runner macos-26
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-apple-engine-macos-host
+          path: |
+            apple/AsomEngine/evidence.jsonl
+            ${{ runner.temp }}/test-host.log
+            ${{ runner.temp }}/conformance-host.txt
+            ${{ runner.temp }}/test-metal.log
+          retention-days: 7
+
+  # E3 SIMULATOR: the conformance suite on the newest iPhone and the newest iPad simulator, CPU only.
+  ios-sim:
+    name: ios-sim (iPhone and iPad simulators, SIMULATOR)
+    needs: xcframework
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = "arm64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-llama-xcframework-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/xcf
+      - name: Install the xcframework under Artifacts/
+        run: |
+          mkdir -p Artifacts
+          tar -C Artifacts -xzf "$RUNNER_TEMP/xcf/llama.xcframework.tar.gz"
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/asom-models
+          key: asom-models-${{ hashFiles('fixtures/catalogue.starter.v1.json') }}
+      - name: Fetch the sha-pinned CI models (a failure here fails the job)
+        run: |
+          echo "ASOM_MODEL_STORIES260K=$(scripts/fetch_ci_model.sh stories260k)" >> "$GITHUB_ENV"
+          echo "ASOM_MODEL_STORIES15M=$(scripts/fetch_ci_model.sh stories15m)" >> "$GITHUB_ENV"
+      - name: Pick simulators
+        run: |
+          xcrun simctl list devices available
+          echo "IPHONE=$(python3 -I scripts/pick_sim.py iphone)" >> "$GITHUB_ENV"
+          echo "IPAD=$(python3 -I scripts/pick_sim.py ipad)" >> "$GITHUB_ENV"
+      - name: Conformance on the iPhone simulator (CPU)
+        run: |
+          mkdir -p out
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b
+          TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
+          TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
+          TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+            -only-testing:AsomEngineTests -only-testing:LogicTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
+            -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
+          grep -F '** TEST SUCCEEDED **' out/iphone.log
+          grep -E "Executed [1-9][0-9]* tests" out/iphone.log
+          grep -E "CONFORMANCE " out/iphone.log || true
+      - name: Conformance on the iPad simulator (CPU)
+        run: |
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b
+          TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
+          TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
+          TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
+            -only-testing:AsomEngineTests -only-testing:LogicTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
+            -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
+          grep -F '** TEST SUCCEEDED **' out/ipad.log
+          grep -E "Executed [1-9][0-9]* tests" out/ipad.log
+          grep -E "CONFORMANCE " out/ipad.log || true
+      - name: Evidence lines
+        run: |
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform ios --level E3 --job ios-sim \
+            --artifact evidence-apple-engine-ios-sim --runner macos-26
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform ipados --level E3 --job ios-sim \
+            --artifact evidence-apple-engine-ios-sim --runner macos-26
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-apple-engine-ios-sim
+          path: |
+            apple/AsomEngine/evidence.jsonl
+            apple/AsomEngine/out/*.log
+          retention-days: 7
+
+  # Spike S2-W1. Independent of the other jobs; every failure is recorded as BLOCKED with its own label.
+  watch-spike:
+    name: "watch-spike (S2-W1: CMake slices E1, Apple Watch simulator E3)"
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = "arm64"
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          cmake --version
+          xcodebuild -showsdks | grep -i watch || true
+      # (1) watchOS simulator runtime: present, else download, else BLOCKED(watchOS simulator runtime missing).
+      #     This is NOT an S2-W1 failure; the slices are still built below.
+      - name: Check for a watchOS simulator runtime
+        id: runtime
+        run: |
+          has_runtime() {
+            xcrun simctl list runtimes -j | python3 -I -c '
+          import json, sys
+          doc = json.load(sys.stdin)
+          ok = [r for r in doc.get("runtimes", []) if r.get("platform") == "watchOS" and r.get("isAvailable", True)]
+          print("watchOS runtimes:", [r.get("name") for r in ok], file=sys.stderr)
+          sys.exit(0 if ok else 1)'
+          }
+          if has_runtime; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no watchOS simulator runtime; trying: xcodebuild -downloadPlatform watchOS"
+            xcodebuild -downloadPlatform watchOS || echo "downloadPlatform failed"
+            if has_runtime; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+          fi
+      # (2) the CMake slices.
+      - name: Build the watchOS slices (E1)
+        id: build
+        continue-on-error: true
+        run: scripts/build_watch.sh 2>&1 | tee "$RUNNER_TEMP/build-watch.log"
+      - name: S2-W1 status
+        if: always()
+        run: |
+          echo "build outcome: ${{ steps.build.outcome }}"
+          if [ -f Artifacts/watch-status.json ]; then cat Artifacts/watch-status.json; fi
+      - name: Evidence for the build (E1 per slice, BLOCKED with the S2-W1 label otherwise)
+        if: always()
+        run: |
+          python3 -I - "${{ steps.build.outcome }}" "${{ steps.runtime.outputs.present }}" <<'PY'
+          import json, os, subprocess, sys
+          outcome, runtime = sys.argv[1], sys.argv[2]
+          def ev(level, platform, job, reason=None):
+              cmd = ["python3", "-I", "scripts/evidence.py", "--out", "evidence.jsonl", "--platform", platform, "--level", level,
+                     "--job", job, "--artifact", "evidence-apple-engine-watch-spike", "--runner", "macos-26"]
+              if reason:
+                  cmd += ["--reason", reason]
+              subprocess.run(cmd, check=True)
+          status = {}
+          if os.path.exists("Artifacts/watch-status.json"):
+              status = json.load(open("Artifacts/watch-status.json")).get("slices", {})
+          if not status:
+              ev("BLOCKED", "watchos", "watch-spike-build", "S2-W1 build did not produce a status file (outcome %s)" % outcome)
+          for key, val in sorted(status.items()):
+              if val == "OK":
+                  ev("E1", "watchos", "watch-spike-build-" + key)
+              else:
+                  ev("BLOCKED", "watchos", "watch-spike-build-" + key, val)
+          if runtime != "true":
+              ev("BLOCKED", "watchos", "watch-spike-runtime", "BLOCKED(watchOS simulator runtime missing), not an S2-W1 failure")
+          PY
+      - name: Resolve with only LlamaWatch.xcframework (llama.xcframework absent)
+        if: steps.build.outcome == 'success'
+        run: |
+          swift package reset
+          swift package dump-package > "$RUNNER_TEMP/pkg-watch.json"
+          python3 -I - "$RUNNER_TEMP/pkg-watch.json" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          binary = sorted(t["name"] for t in doc["targets"] if t["type"] == "binary")
+          assert binary == ["LlamaWatch"], "expected only LlamaWatch, got %s" % binary
+          print("binary targets:", binary)
+          PY
+      - name: Unsigned generic watchOS device build of the package (E1)
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          xcodebuild build -scheme AsomEngine -destination 'generic/platform=watchOS' \
+            -derivedDataPath build/dd-watch-device CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/watch-device.log" | tail -n 20
+          grep -F '** BUILD SUCCEEDED **' "$RUNNER_TEMP/watch-device.log"
+      - name: Package the artifact
+        if: steps.build.outcome == 'success'
+        run: |
+          mkdir -p out
+          tar -C Artifacts -czf out/LlamaWatch.xcframework.tar.gz LlamaWatch.xcframework
+          cp Artifacts/watch-status.json Artifacts/watch-manifest.json Artifacts/watch-build-options.txt out/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.build.outcome == 'success'
+        with:
+          name: apple-llamawatch-xcframework-UNSIGNED-not-for-release
+          path: apple/AsomEngine/out
+          retention-days: 7
+      # (3) inference on the newest Apple Watch simulator: C2/C3 with stories260k (E3 SIMULATOR).
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        if: steps.build.outcome == 'success' && steps.runtime.outputs.present == 'true'
+        with:
+          path: ${{ runner.temp }}/asom-models
+          key: asom-models-${{ hashFiles('fixtures/catalogue.starter.v1.json') }}
+      - name: Apple Watch simulator setup (scheme, simulator, boot)
+        id: watchsetup
+        if: steps.build.outcome == 'success' && steps.runtime.outputs.present == 'true'
+        continue-on-error: true
+        run: |
+          set -e
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
+          xcodebuild -list
+          echo "using scheme: $SCHEME"
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          WATCH="$(python3 -I scripts/pick_sim.py watch)"
+          echo "WATCH=$WATCH" >> "$GITHUB_ENV"
+          xcrun simctl boot "$WATCH" || true
+          xcrun simctl bootstatus "$WATCH" -b
+      - name: Apple Watch simulator test, C2/C3 (E3 SIMULATOR)
+        id: watchtest
+        if: steps.watchsetup.outcome == 'success'
+        continue-on-error: true
+        run: |
+          MODEL="$(scripts/fetch_ci_model.sh stories260k)"
+          mkdir -p out
+          TEST_RUNNER_ASOM_MODEL_STORIES260K="$MODEL" \
+          TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=watch \
+          xcodebuild test -scheme "$SCHEME" -destination "id=$WATCH" -derivedDataPath build/dd-watch \
+            -only-testing:AsomEngineTests/ConformanceTests/testWatchProfile -only-testing:LogicTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
+            -resultBundlePath out/watch.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch.log
+          grep -F '** TEST SUCCEEDED **' out/watch.log
+          grep -E "Executed [1-9][0-9]* tests" out/watch.log
+          grep -E "CONFORMANCE " out/watch.log || true
+      - name: Evidence for the simulator test
+        if: always() && steps.build.outcome == 'success' && steps.runtime.outputs.present == 'true'
+        run: |
+          if [ "${{ steps.watchtest.outcome }}" = "success" ]; then
+            python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level E3 --job watch-spike-sim \
+              --artifact evidence-apple-engine-watch-spike --runner macos-26
+          elif [ "${{ steps.watchsetup.outcome }}" != "success" ]; then
+            python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level BLOCKED --job watch-spike-sim \
+              --artifact evidence-apple-engine-watch-spike --runner macos-26 \
+              --reason "BLOCKED(watch simulator CI setup: scheme/simulator/boot outcome ${{ steps.watchsetup.outcome }}), not an S2-W1 engine failure"
+          else
+            python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level BLOCKED --job watch-spike-sim \
+              --artifact evidence-apple-engine-watch-spike --runner macos-26 \
+              --reason "S2-W1 watch simulator test: outcome ${{ steps.watchtest.outcome }} (see out/watch.log)"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-apple-engine-watch-spike
+          path: |
+            apple/AsomEngine/evidence.jsonl
+            apple/AsomEngine/out/watch.log
+            apple/AsomEngine/Artifacts/watch-status.json
+            ${{ runner.temp }}/build-watch.log
+          retention-days: 7
+
+  # E0 resolution matrix: no Artifacts (stub), only llama.xcframework (watch stays stub), both.
+  resolution:
+    name: resolution (stub, main only, both)
+    needs: [xcframework, watch-spike]
+    if: ${{ !cancelled() && needs.xcframework.result == 'success' }}
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = "arm64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-llama-xcframework-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/xcf
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        id: dlwatch
+        continue-on-error: true
+        with:
+          name: apple-llamawatch-xcframework-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/xcfw
+      - name: Resolve the three states
+        run: |
+          expect() {  # expect <dir> <comma list of binary targets>
+            (cd "$1" && swift package dump-package) > "$RUNNER_TEMP/dump.json"
+            python3 -I - "$RUNNER_TEMP/dump.json" "$2" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          got = ",".join(sorted(t["name"] for t in doc["targets"] if t["type"] == "binary"))
+          assert got == sys.argv[2], "binary targets: got '%s', expected '%s'" % (got, sys.argv[2])
+          print("OK binary targets = '%s'" % got)
+          PY
+          }
+          copy_pkg() { rm -rf "$1"; mkdir -p "$1"; rsync -a --exclude Artifacts --exclude build --exclude .build ./ "$1/"; }
+          # the package refers to ../../tools only from scripts, so a copy resolves on its own
+          copy_pkg "$RUNNER_TEMP/r-none";  expect "$RUNNER_TEMP/r-none" ""
+          copy_pkg "$RUNNER_TEMP/r-main";  mkdir -p "$RUNNER_TEMP/r-main/Artifacts"
+          tar -C "$RUNNER_TEMP/r-main/Artifacts" -xzf "$RUNNER_TEMP/xcf/llama.xcframework.tar.gz"
+          expect "$RUNNER_TEMP/r-main" "llama"
+          if [ -f "$RUNNER_TEMP/xcfw/LlamaWatch.xcframework.tar.gz" ]; then
+            copy_pkg "$RUNNER_TEMP/r-both"; mkdir -p "$RUNNER_TEMP/r-both/Artifacts"
+            tar -C "$RUNNER_TEMP/r-both/Artifacts" -xzf "$RUNNER_TEMP/xcf/llama.xcframework.tar.gz"
+            tar -C "$RUNNER_TEMP/r-both/Artifacts" -xzf "$RUNNER_TEMP/xcfw/LlamaWatch.xcframework.tar.gz"
+            expect "$RUNNER_TEMP/r-both" "LlamaWatch,llama"
+            echo "both=true" >> "$RUNNER_TEMP/res.env"
+          else
+            echo "LlamaWatch artifact absent (watch-spike did not produce it): the 'both' state is BLOCKED(S2-W1), not tested"
+            echo "both=false" >> "$RUNNER_TEMP/res.env"
+          fi
+      - name: Evidence line
+        run: |
+          python3 -I scripts/evidence.py --out evidence.jsonl --platform apple --level E0 --job resolution \
+            --artifact evidence-apple-engine-resolution --runner macos-26
+          if grep -q "both=false" "$RUNNER_TEMP/res.env"; then
+            python3 -I scripts/evidence.py --out evidence.jsonl --platform watchos --level BLOCKED --job resolution \
+              --artifact evidence-apple-engine-resolution --runner macos-26 \
+              --reason "S2-W1 both-artifacts resolution not tested: no LlamaWatch artifact"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-engine-resolution
+          path: apple/AsomEngine/evidence.jsonl
+          retention-days: 7
+
+  # Informational: the x86_64 macOS slice on CPU. Never gates anything; not claimed as an evidence level.
+  intel-info:
+    name: intel-info (macos-15-intel, x86_64, informational)
+    needs: xcframework
+    runs-on: macos-15-intel
+    continue-on-error: true
+    env:
+      RUNNER_LABEL: macos-15-intel
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: test "$(uname -m)" = "x86_64"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-llama-xcframework-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/xcf
+      - name: Install the xcframework under Artifacts/
+        run: |
+          mkdir -p Artifacts
+          tar -C Artifacts -xzf "$RUNNER_TEMP/xcf/llama.xcframework.tar.gz"
+      - name: Fetch the sha-pinned CI models
+        run: |
+          echo "ASOM_MODEL_STORIES260K=$(scripts/fetch_ci_model.sh stories260k)" >> "$GITHUB_ENV"
+          echo "ASOM_MODEL_STORIES15M=$(scripts/fetch_ci_model.sh stories15m)" >> "$GITHUB_ENV"
+      - name: swift test on the x86_64 macOS slice (CPU, informational)
+        env:
+          ASOM_CONFORMANCE_PROFILE: mobile
+        run: |
+          swift test --filter 'AsomEngineTests|LogicTests' 2>&1 | tee "$RUNNER_TEMP/test-intel.log"
+          grep -E "^CONFORMANCE " "$RUNNER_TEMP/test-intel.log" || true

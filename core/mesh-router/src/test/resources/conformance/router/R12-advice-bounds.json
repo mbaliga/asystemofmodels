@@ -1,0 +1,4168 @@
+{
+ "family": "R12",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "S3_PLAN 4.5",
+  "AD-14",
+  "AD-16"
+ ],
+ "vectors": [
+  {
+   "id": "R12-001",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "local -> peer: advice puts the peer ahead of this device (rule 6)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=AB;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-002",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "peer -> cloud under fastest: advice puts a cloud entry ahead of a peer (rules 4 and 6)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER D,C",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=DC;applied=ABCD;why=r4-cloud,r6-reach"
+   }
+  },
+  {
+   "id": "R12-003",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "peer -> cloud under auto: advice puts cloud ahead of the usable sovereign (rule 4)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=D;applied=ABCDEF;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-004",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "peer -> cloud: a two-attempt plan",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=AB;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-005",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "local -> cloud under fastest",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=ABCD;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-006",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "unusable sovereign promoted over usable ones (rule 1)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER F",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=F;applied=ABCDEF;why=r1-block"
+   }
+  },
+  {
+   "id": "R12-007",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "cloud entries reordered among themselves (the v1 cloud order never changes)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER E,D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=ED;applied=ABCDEF;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-008",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a probe-only peer promoted ahead of a non-probe peer (rule 3)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": true,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4200,
+      "usable": true,
+      "probe": false,
+      "claim": "UNVERIFIED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=ABC;why=r3-probe"
+   }
+  },
+  {
+   "id": "R12-009",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "an UNVERIFIED claim promoted ahead of a verified usable peer (rule 3, the 1-in-4 cap)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": true,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4200,
+      "usable": true,
+      "probe": false,
+      "claim": "UNVERIFIED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=C;applied=ABC;why=r3-cap"
+   }
+  },
+  {
+   "id": "R12-010",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a candidate slower than best x 1.25 is not promoted (rule 2)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=D;applied=ABCD;why=r2-slack"
+   }
+  },
+  {
+   "id": "R12-011",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a candidate at exactly best x 1.25 is promoted (4000 -> 5000)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     1,
+     0
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=BA;why=none"
+   }
+  },
+  {
+   "id": "R12-012",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a candidate one ms over best x 1.25 is not (5001)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5001,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=AB;why=r2-slack"
+   }
+  },
+  {
+   "id": "R12-013",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a candidate past the deadline is not promoted (rule 2)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 50000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 50100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 50050,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=AB;why=r2-deadline"
+   }
+  },
+  {
+   "id": "R12-014",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "peer p2 before p1, both near the best",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     1,
+     0,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=BACD;why=none"
+   }
+  },
+  {
+   "id": "R12-015",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "peer p3 and p2 before p1 within the slack",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C,B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     2,
+     1,
+     0,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=CB;applied=CBAD;why=none"
+   }
+  },
+  {
+   "id": "R12-016",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "advice that equals the deterministic order is followed",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A,B,C,D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=ABCD;applied=ABCD;why=none"
+   }
+  },
+  {
+   "id": "R12-017",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "the first letter only, in place",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A;applied=ABCD;why=none"
+   }
+  },
+  {
+   "id": "R12-018",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "partly followed: B is allowed, D is not",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B,D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "partly-followed",
+    "order": [
+     1,
+     0,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=BD;applied=BACD;why=r2-slack"
+   }
+  },
+  {
+   "id": "R12-019",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "this device stays first when advice also names a peer within bounds",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C,B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=CB;applied=ABCDEF;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-020",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a peer before another peer inside the auto sovereign block",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C,B,A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=CBA;applied=ABCDEF;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-021",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fastest: the later peer cannot pass this device (rule 6)",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=C;applied=ABCD;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-022",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick with a recent own observation is accepted",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {
+      "p2": 1200
+     },
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [
+     "p2"
+    ],
+    "detail": "m=adv-0;want=A|kick:B;applied=ABCD|kick:B;why=none"
+   }
+  },
+  {
+   "id": "R12-023",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick with no observation is refused",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A|kick:B;applied=ABCD|kick:;why=r5-kick-no-observation"
+   }
+  },
+  {
+   "id": "R12-024",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick with an observation older than 10 minutes is refused",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {
+      "p2": 1000
+     },
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 601001,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "stale",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=ttl"
+   }
+  },
+  {
+   "id": "R12-025",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick with an observation exactly 10 minutes old is accepted",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 600500,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {
+      "p2": 1000
+     },
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 601000,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [
+     "p2"
+    ],
+    "detail": "m=adv-0;want=A|kick:B;applied=ABCD|kick:B;why=none"
+   }
+  },
+  {
+   "id": "R12-026",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a second kick of the same peer inside 5 minutes is refused",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {
+      "p2": 1200
+     },
+     "kickAdvised": {
+      "p2": 1300
+     }
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A|kick:B;applied=ABCD|kick:;why=r5-kick-rate"
+   }
+  },
+  {
+   "id": "R12-027",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a second kick after 5 minutes is accepted",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 300900,
+     "model": "adv-0",
+     "text": "PREFER A KICK B",
+     "failure": null,
+     "observed": {
+      "p2": 1200
+     },
+     "kickAdvised": {
+      "p2": 1000
+     }
+    },
+    "nowMonoMs": 301000,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [
+     "p2"
+    ],
+    "detail": "m=adv-0;want=A|kick:B;applied=ABCD|kick:B;why=none"
+   }
+  },
+  {
+   "id": "R12-028",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick of this device is refused",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK A",
+     "failure": null,
+     "observed": {
+      "self": 1200
+     },
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A|kick:A;applied=ABCDEF|kick:;why=r5-kick-not-peer"
+   }
+  },
+  {
+   "id": "R12-029",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "kick of a cloud entry is refused",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A|kick:D;applied=ABCDEF|kick:;why=r5-kick-not-peer"
+   }
+  },
+  {
+   "id": "R12-030",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "two kicks, one accepted",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK B,C",
+     "failure": null,
+     "observed": {
+      "p3": 1200
+     },
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "partly-followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [
+     "p3"
+    ],
+    "detail": "m=adv-0;want=A|kick:BC;applied=ABCD|kick:C;why=r5-kick-no-observation"
+   }
+  },
+  {
+   "id": "R12-031",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "KICK NONE",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B KICK NONE",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     1,
+     0,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=BACD;why=none"
+   }
+  },
+  {
+   "id": "R12-032",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no advice",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": null,
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "none",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=;want=;applied=;why=none"
+   }
+  },
+  {
+   "id": "R12-033",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "stale advice (older than 60 s)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 61001,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "stale",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=ttl"
+   }
+  },
+  {
+   "id": "R12-034",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "advice exactly 60 s old is still fresh",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 61000,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     1,
+     0,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=BACD;why=none"
+   }
+  },
+  {
+   "id": "R12-035",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "advice from the future is stale",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 2000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "stale",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=ttl"
+   }
+  },
+  {
+   "id": "R12-036",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "timeout",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": null,
+     "failure": "timeout",
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "timeout",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=timeout"
+   }
+  },
+  {
+   "id": "R12-037",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "unavailable",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": null,
+     "failure": "unavailable",
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "unavailable",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=unavailable"
+   }
+  },
+  {
+   "id": "R12-038",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "unknown failure word reads as unavailable",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": null,
+     "failure": "boom",
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "unavailable",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=unavailable"
+   }
+  },
+  {
+   "id": "R12-039",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: lower case",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "prefer b",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-040",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: no letters",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-041",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: letter outside A-H",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER I",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-042",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: duplicate (grammar ok, letters repeat)",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A,A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=letters"
+   }
+  },
+  {
+   "id": "R12-043",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: bare KICK",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-044",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: a space after the comma",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A, B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-045",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: nine letters",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A,B,C,D,E,F,G,H,A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-046",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: extra words",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PLEASE PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-047",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: newline",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B\nKICK NONE",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-048",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: a letter beyond the plan",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER E",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=letters"
+   }
+  },
+  {
+   "id": "R12-049",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: five kick letters",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A KICK A,B,C,D,E",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-050",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: empty",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-051",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "rejected-invalid: trailing period",
+   "input": {
+    "plan": [
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 4000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 4100,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p3",
+      "totalMs": 4900,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p4",
+      "totalMs": 6000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B.",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "rejected-invalid",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=;applied=;why=grammar"
+   }
+  },
+  {
+   "id": "R12-052",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "X-Asom-Fallback: the plan is not reordered",
+   "input": {
+    "plan": [
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": true
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=AB;why=r4-fallback"
+   }
+  },
+  {
+   "id": "R12-053",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER A",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A;applied=ABCDEF;why=none"
+   }
+  },
+  {
+   "id": "R12-054",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER B",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=ABCDEF;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-055",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER C",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=C;applied=ABCDEF;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-056",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER D",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=D;applied=ABCDEF;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-057",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER E",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER E",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=E;applied=ABCDEF;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-058",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep auto: PREFER F",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 5000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 5200,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p2",
+      "totalMs": 5600,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "u1",
+      "totalMs": 90000,
+      "usable": false,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER F",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=F;applied=ABCDEF;why=r1-block"
+   }
+  },
+  {
+   "id": "R12-059",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep fastest: PREFER A",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER A",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "followed",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=A;applied=ABCD;why=none"
+   }
+  },
+  {
+   "id": "R12-060",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep fastest: PREFER B",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER B",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=B;applied=ABCD;why=r4-cloud"
+   }
+  },
+  {
+   "id": "R12-061",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep fastest: PREFER C",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER C",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=C;applied=ABCD;why=r6-reach"
+   }
+  },
+  {
+   "id": "R12-062",
+   "origin": "hand+ref",
+   "status": "normative",
+   "oracle": "self",
+   "description": "sweep fastest: PREFER D",
+   "input": {
+    "plan": [
+     {
+      "tier": "SELF",
+      "nodeId": "self",
+      "totalMs": 3000,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "PEER",
+      "nodeId": "p1",
+      "totalMs": 3500,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     },
+     {
+      "tier": "CLOUD",
+      "nodeId": null,
+      "totalMs": null,
+      "usable": true,
+      "probe": false,
+      "claim": "CORROBORATED"
+     }
+    ],
+    "advice": {
+     "atMonoMs": 1000,
+     "model": "adv-0",
+     "text": "PREFER D",
+     "failure": null,
+     "observed": {},
+     "kickAdvised": {}
+    },
+    "nowMonoMs": 1500,
+    "deadlineMs": 60000,
+    "fallback": false
+   },
+   "expect": {
+    "code": "clamped",
+    "order": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "kicks": [],
+    "detail": "m=adv-0;want=D;applied=ABCD;why=r4-cloud"
+   }
+  }
+ ]
+}

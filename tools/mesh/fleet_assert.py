@@ -1,0 +1,588 @@
+#!/usr/bin/env python3
+"""The linux-fleet assertions, one printed line each (PASS, FAIL, BLOCKED(reason), NOTE, SKIP). Standard library only; run it as `python3 -I`.
+
+    fleet_assert.py --run <out of fleet_run.py> [--report <asom-loadgen report.json>] [--key-file <file holding the dummy key>] [--evidence <file.jsonl>]
+    fleet_assert.py --selftest
+
+The run directory (written by fleet_run.py): meta.json, bridge.pcap, nodes/<A..E>/{ledger.jsonl, trace.jsonl, identity.json, loadgen.jsonl, frames.jsonl, home/, tmp/}, transcripts/.
+VIRTUALIZED - NOT DEVICE EVIDENCE. Exit 1 when any line is FAIL; BLOCKED is not a pass and is not hidden: it names the defect that stops the check.
+
+What each family can and cannot show (docs/s3/FLEET.md, "What each check proves"):
+  * ledger laws and joins: the exported accounts agree with each other and with the law text. Not that a row is true.
+  * the bridge pcap: FLOW SHAPE only (who talked to whom on which ports, and when). Inter-node traffic is TLS 1.3, so it says nothing about content.
+  * the frame tap (a test-only decrypted-frame log on every node): CONTENT claims, e.g. that the key never travelled in a frame.
+  * file greps: that the dummy key is in no file of the nodes that must not hold it. A grep proves only what its positive control proves it can find.
+"""
+import base64
+import json
+import os
+import re
+import struct
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import join_ledgers as jl  # noqa: E402  (the independent checker; it is imported for its parsing and laws, never for the Kotlin report)
+
+LABEL = "VIRTUALIZED - NOT DEVICE EVIDENCE"
+ADVICE_CODES = {"none", "followed", "partly-followed", "clamped", "rejected-invalid", "stale", "timeout", "unavailable"}
+ADVICE_DETAIL = re.compile(r"^m=[^;]*;want=[A-H,]*(\|kick:[A-H,]*)?;applied=[A-H,]*(\|kick:[A-H,]*)?;why=[^;]*$")
+
+
+class Out:
+    def __init__(self, evidence=None):
+        self.lines, self.evidence, self.fails = [], evidence, 0
+
+    def emit(self, status, name, detail=""):
+        text = f"{status:<8} {name}" + (f": {detail}" if detail else "")
+        print(text, flush=True)
+        self.lines.append((status, name, detail))
+        if status == "FAIL":
+            self.fails += 1
+        if self.evidence:
+            with open(self.evidence, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"step": name, "ok": status in ("PASS", "NOTE", "SKIP"), "status": status, "detail": detail, "label": LABEL}) + "\n")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- pcap
+def read_pcap(path):
+    """Yields (ts_ms, proto, src_ip, sport, dst_ip, dport, tcp_flags) for every IPv4 TCP or UDP packet. Ethernet, Linux cooked v1 and v2 captures."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 24:
+        return
+    magic = data[:4]
+    if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
+        end, nano = "<", magic == b"\x4d\x3c\xb2\xa1"
+    elif magic in (b"\xa1\xb2\xc3\xd4", b"\xa1\xb2\x3c\x4d"):
+        end, nano = ">", magic == b"\xa1\xb2\x3c\x4d"
+    else:
+        raise ValueError("not a pcap file (pcapng is not read; tcpdump -w writes pcap)")
+    link = struct.unpack(end + "I", data[20:24])[0]
+    off = 24
+    while off + 16 <= len(data):
+        sec, frac, caplen, _ = struct.unpack(end + "IIII", data[off:off + 16])
+        off += 16
+        pkt = data[off:off + caplen]
+        off += caplen
+        ts = sec * 1000 + (frac // 1_000_000 if nano else frac // 1000)
+        if link == 1 and len(pkt) >= 14:
+            et, ip = struct.unpack(">H", pkt[12:14])[0], pkt[14:]
+            if et == 0x8100 and len(pkt) >= 18:
+                et, ip = struct.unpack(">H", pkt[16:18])[0], pkt[18:]
+        elif link == 113 and len(pkt) >= 16:
+            et, ip = struct.unpack(">H", pkt[14:16])[0], pkt[16:]
+        elif link == 276 and len(pkt) >= 20:
+            et, ip = struct.unpack(">H", pkt[0:2])[0], pkt[20:]
+        else:
+            continue
+        if et != 0x0800 or len(ip) < 20 or ip[0] >> 4 != 4:
+            continue
+        ihl, proto = (ip[0] & 15) * 4, ip[9]
+        src, dst = ".".join(map(str, ip[12:16])), ".".join(map(str, ip[16:20]))
+        if proto in (6, 17) and len(ip) >= ihl + 8:
+            sp, dp = struct.unpack(">HH", ip[ihl:ihl + 4])
+            flags = ip[ihl + 13] if proto == 6 and len(ip) >= ihl + 14 else 0
+            yield ts, "tcp" if proto == 6 else "udp", src, sp, dst, dp, flags
+        else:
+            yield ts, "other-%d" % proto, src, 0, dst, 0, 0
+
+
+def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=()):
+    pk = list(read_pcap(pcap))
+    out.emit("PASS" if pk else "FAIL", "pcap-non-vacuous", f"{len(pk)} IPv4 TCP/UDP packets on the bridge (BPF `ip and (tcp or udp)`; ARP, IPv6 ND/MLD and IGMP are outside the filter by construction, and IPv6 is disabled on the network)")
+    foreign = [p for p in pk if p[1] != "tcp"]
+    out.emit("PASS" if not foreign else "FAIL", "pcap-tcp-only", f"{len(pk) - len(foreign)} TCP packets, {len(foreign)} other" + (f"; first: {foreign[0][1]} {foreign[0][2]}:{foreign[0][3]} -> {foreign[0][4]}:{foreign[0][5]}" if foreign else ""))
+    udp5353 = [p for p in pk if p[1] == "udp" and 5353 in (p[3], p[5])]
+    out.emit("PASS" if not udp5353 else "FAIL", "pcap-no-mdns", f"{len(udp5353)} UDP packets on port 5353 (no mDNS in S3)")
+    tcp = [p for p in pk if p[1] == "tcp"]
+    stray = [p for p in tcp if p[2] not in node_ips or p[4] not in node_ips]
+    off_port = [p for p in tcp if port not in (p[3], p[5])]
+    out.emit("PASS" if not stray else "FAIL", "pcap-only-node-addresses", f"{len(tcp)} TCP packets, {len(stray)} with an endpoint outside the node addresses {sorted(node_ips)}")
+    out.emit("PASS" if not off_port else "FAIL", "pcap-only-mesh-port", f"{len(off_port)} TCP packets whose neither end is the mesh port {port}")
+    if idle:
+        n = [p for p in pk if idle[0] <= p[0] < idle[1]]
+        # A node that moved to another address leaves a TCP connection that its peers' kernels keep retransmitting into (tcp_retries2 allows about 15 minutes): data segments toward the OLD
+        # address, with the exponential back-off. That is the kernel answering a vanished peer, not a node initiating anything; they are counted and listed apart, never silently dropped.
+        stale = [p for p in n if gone_ips and p[4] in gone_ips and p[6] & 0x18 == 0x18]
+        rest = [p for p in n if p not in stale]
+        out.emit("PASS" if not rest else "FAIL", "pcap-idle-window-silent", f"{len(rest)} TCP/UDP packets in the idle window of {(idle[1] - idle[0]) // 1000} s (mesh enabled, A-E lending, no caller)")
+        if stale:
+            out.emit("NOTE", "pcap-idle-kernel-retransmissions", f"{len(stale)} data segments in the idle window toward {sorted(gone_ips)} (the address B left); they are one stale connection's TCP retransmissions with back-off, sent by the kernel of the peer that still held it")
+    flows = {}
+    for p in tcp:
+        k = tuple(sorted([(p[2], p[3]), (p[4], p[5])]))
+        flows[k] = flows.get(k, 0) + 1
+    pairs = {}
+    for (a, b), c in flows.items():
+        key = tuple(sorted([a[0], b[0]]))
+        pairs[key] = pairs.get(key, 0) + 1
+    out.emit("NOTE", "pcap-flow-shape", f"{len(flows)} TCP connections between {len(pairs)} node pairs (flow shape only: the payload is TLS 1.3 and says nothing about content)")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- leak grep
+def grep_tree(root, needles, skip=()):
+    """(files scanned, hits) over every regular file under [root], raw bytes, no decoding assumptions."""
+    files, hits = 0, []
+    for d, _, names in os.walk(root):
+        for n in names:
+            p = os.path.join(d, n)
+            if n in skip or os.path.islink(p) or not os.path.isfile(p):
+                continue
+            try:
+                with open(p, "rb") as f:
+                    blob = f.read()
+            except OSError:
+                continue
+            files += 1
+            for nd in needles:
+                if nd.encode() in blob:
+                    hits.append(p)
+                    break
+    return files, hits
+
+
+def tap_hits(frames_path, needles):
+    """(frames scanned, hits) over a frame tap file: every payload is decoded, so a key sent inside a frame is found whatever its base64 alignment."""
+    n, hits = 0, 0
+    with open(frames_path, "rb") as f:
+        for line in f:
+            m = re.search(rb'"payloadB64":"([^"]*)"', line)
+            if not m:
+                continue
+            n += 1
+            dec = base64.b64decode(m.group(1))
+            if any(nd.encode() in dec or nd.encode() in line for nd in needles):
+                hits += 1
+    return n, hits
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- helpers over the run
+def load(run):
+    with open(os.path.join(run, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    nodes = []
+    for n in sorted(meta["nodes"]):
+        d = os.path.join(run, "nodes", n)
+        node = jl.load_node(d) if os.path.isfile(os.path.join(d, "ledger.jsonl")) else {"name": n, "tag": None, "rows": []}
+        node["name"] = n
+        node["tag"] = node["tag"] or meta["nodes"][n].get("tag")
+        node["dir"] = d
+        node["trace"] = []
+        tp = os.path.join(d, "trace.jsonl")
+        if os.path.isfile(tp):
+            node["trace"] = [l for l in open(tp, encoding="utf-8") if l.strip()]
+        node["results"] = []
+        lp = os.path.join(d, "loadgen.jsonl")
+        if os.path.isfile(lp):
+            node["results"] = [json.loads(l) for l in open(lp, encoding="utf-8") if l.strip()]
+        nodes.append(node)
+    return meta, nodes
+
+
+def by_name(nodes, n):
+    return next(x for x in nodes if x["name"] == n)
+
+
+def placed_shares(nodes, t_from, t_to):
+    """Placed attempts per target in [t_from, t_to): peer intent rows, cloud intent rows, and terminal rows served locally (self). Same definition as the Kotlin report's."""
+    tag2name = {n["tag"]: n["name"] for n in nodes if n["tag"]}
+    counts = {}
+    for n in nodes:
+        for r in n["rows"]:
+            ts = r.get("ts") or 0
+            if not (t_from <= ts < t_to):
+                continue
+            if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT":
+                k = tag2name.get(r.get("peerNode"), "tag:" + str(r.get("peerNode")))
+            elif r.get("meshKind") is None and r.get("egress") == "CLOUD" and r.get("phase") == "INTENT":
+                k = "cloud@" + n["name"]
+            elif r.get("terminal") and r.get("servedClass") == "LOCAL":
+                k = "self@" + n["name"]
+            else:
+                continue
+            counts[k] = counts.get(k, 0) + 1
+    return counts
+
+
+def advice_counts(nodes, names=("A", "B")):
+    c = {}
+    detail_bad = []
+    for n in nodes:
+        if n["name"] not in names:
+            continue
+        for r in n["rows"]:
+            if r.get("terminal") and r.get("adviceCode") is not None:
+                code = r["adviceCode"]
+                c[code] = c.get(code, 0) + 1
+                if code not in ADVICE_CODES:
+                    detail_bad.append(f"{n['name']}: unknown code {code}")
+                if r.get("adviceDetail") is not None and not ADVICE_DETAIL.match(r["adviceDetail"]):
+                    detail_bad.append(f"{n['name']}: detail grammar {r['adviceDetail'][:60]}")
+    return c, detail_bad
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- the assertions
+def run_all(run, report_path, key_file, evidence):
+    out = Out(evidence)
+    meta, nodes = load(run)
+    ch, t0, L = meta.get("chaos", {}), meta.get("t0Ms", 0), meta.get("loadSeconds", 0)
+    names = {n["name"] for n in nodes}
+    tags = {n["name"]: n["tag"] for n in nodes}
+    A, B = by_name(nodes, "A"), by_name(nodes, "B")
+
+    out.emit("PASS" if not meta.get("defaultRouteOnA", True) else "FAIL", "no-default-route", "the fleet network is internal: no default route, so the core `no-gw` fingerprint applies for the whole run")
+    w = meta.get("wrongSasRefused")
+    out.emit("PASS" if w and w["aExit"] != 0 and w["eExit"] != 0 else "FAIL", "wrong-sas-refused", f"typed wrong code x3 between A and E: exits {w}")
+    total_req = sum(len(n["results"]) for n in nodes)
+    out.emit("PASS" if total_req >= 600 else "FAIL", "load-volume", f"{total_req} requests from A and B (>= 600 required for the full run; the profile was builtin:sustained for {L} s)")
+
+    # ledger joins, the four laws, and the two checkers
+    res = jl.check(nodes)
+    for law, v in res["laws"].items():
+        out.emit("PASS" if v["violationCount"] == 0 and v["cases"] > 0 else "FAIL", f"law-{law}", f"cases={v['cases']} violations={v['violationCount']}" + ("; " + "; ".join(v["violations"][:3]) if v["violationCount"] else ""))
+    j = res["joins"]["attempts"]
+    out.emit("PASS" if j["orphansInClosedSessions"] == 0 and j["attemptsJoined"] > 0 else "FAIL", "ledger-joins-complete",
+             f"attempts joined={j['attemptsJoined']}, orphans on sessions closed by both nodes={j['orphansInClosedSessions']}; all orphans: requester={j['requesterOrphans']} lender={j['lenderOrphans']} (sessions the chaos killed have no close row and are not judged), external={j['externalAttempts']}, collisions={j['collisions']}")
+    if report_path and os.path.isfile(report_path):
+        with open(report_path, encoding="utf-8") as f:
+            kreport = json.load(f)
+        lines, ok = jl.compare(res, kreport)
+        out.emit("PASS" if ok else "FAIL", "checkers-agree", f"{len(lines)} shared numbers, Kotlin asom-loadgen report == join_ledgers.py" + ("" if ok else ": " + "; ".join(l for l in lines if l.startswith("FAIL"))[:300]))
+        tr = kreport.get("trace", {})
+        for n in ("A", "B"):
+            t = tr.get(n)
+            ok = isinstance(t, dict) and t.get("chainOk") is True and t.get("planLines", 0) > 0 and t.get("integrityFailures", 1) == 0
+            out.emit("PASS" if ok else "FAIL", f"replay-chain-{n}", f"{t.get('lines') if isinstance(t, dict) else '?'} trace lines, {t.get('planLines') if isinstance(t, dict) else '?'} plan lines, integrity failures {t.get('integrityFailures') if isinstance(t, dict) else '?'}")
+        out.emit("NOTE", "replay-replan", "re-plan equality is UNAVAILABLE offline: the exported trace holds digests of the router's inputs, not the inputs (the in-process replay is PipelineTest's). 'replay mismatches 0' here means the hash chain and every line shape verify.")
+    else:
+        out.emit("FAIL", "checkers-agree", "no Kotlin report was given (--report)")
+
+    # spread during contention: after the warm-up, before the first chaos event
+    kill = ch.get("killCMs", t0 + int(0.3 * L * 1000))
+    shares = placed_shares(nodes, t0 + int(0.05 * L * 1000), kill)
+    lenders = {k: v for k, v in shares.items() if not k.startswith(("self@", "cloud@"))}
+    tot = sum(lenders.values())  # the same population on both sides: peer placements only (self@ and cloud@ are neither counted nor in the denominator)
+    if len(lenders) >= 3 and tot:
+        mx = max(lenders.items(), key=lambda kv: kv[1])
+        out.emit("PASS" if mx[1] * 1000 <= 700 * tot else "FAIL", "spread-le-70pct", f"{len(lenders)} lenders placed on, {tot} peer placements in the contention window, max {mx[0]} {mx[1] * 100 // tot}% (limit 70%): {shares}")
+    else:
+        out.emit("FAIL", "spread-le-70pct", f"fewer than 3 lenders were placed on in the window ({shares}); the bound is not testable")
+
+    # C: interruption or failover, then reused after the rejoin
+    t_kill, t_start = ch.get("killCMs"), ch.get("startCMs")
+    if t_kill and t_start:
+        hit = [r for n in nodes for r in n["results"] if (r.get("interrupted") or r.get("failover")) and t_kill - 5000 <= r.get("startWallMs", 0) <= t_start + 60000]
+        out.emit("PASS" if hit else "FAIL", "c-interruption-or-failover", f"{len(hit)} requests started in [kill-5s, restart+60s] were interrupted or carried X-Asom-Failover")
+        reused = [r for n in (A, B) for r in n["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["C"] and (r.get("ts") or 0) > t_start + 20000]
+        out.emit("PASS" if reused else "FAIL", "c-reused-after-rejoin", f"{len(reused)} placement intents on C after its restart + 20 s")
+    else:
+        out.emit("FAIL", "c-interruption-or-failover", "no kill/restart times in meta.json")
+
+    # B: reused after the address change; the new endpoint came from B's HELLO
+    t_ip = ch.get("ipChangeBMs")
+    if t_ip:
+        new = meta.get("bNewIp", "")
+        served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("peerNode") == tags["B"] and 200 <= (r.get("status") or 0) <= 299 and (r.get("ts") or 0) > t_ip + 10000]
+        a_dials = [r for r in A["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and str(r.get("destAddr", "")).startswith(new + ":") and (r.get("ts") or 0) > t_ip]
+        b_dials = [r for r in B["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and r.get("peerNode") == tags["A"] and (r.get("ts") or 0) > t_ip]
+        src = sorted({r.get("addrSource") for r in a_dials})
+        # (1) what B itself did: the SAME interface stayed confirmed and the listener, if open, is on the new address (the confirmation-binds-an-interface rule of S3_PLAN 4.6)
+        try:
+            with open(os.path.join(B["dir"], "status.json"), encoding="utf-8") as f:
+                bst = json.load(f)
+            eth = next((x for x in bst.get("networks", []) if x.get("name") == "eth0"), {})
+            lst = bst.get("listener", {})
+            bound_ok = (not lst.get("open")) or lst.get("reason") != "lending" or any(str(x).startswith(new + ":") for x in lst.get("bound", []))
+            ok_b = eth.get("confirmation") == "MATCH" and bound_ok
+            out.emit("PASS" if ok_b else "FAIL", "b-stayed-confirmed-after-ip-change", f"B's eth0 after the move: confirmation {eth.get('confirmation')!r}, listener open={lst.get('open')} reason={lst.get('reason')} bound={lst.get('bound')} (the new address is {new})")
+        except (OSError, ValueError) as e:
+            out.emit("FAIL", "b-stayed-confirmed-after-ip-change", f"no readable status of B: {e}")
+        # (2) what A learned and did: only meaningful if B had a reason to talk to A after the move
+        if served and (("hello" in src) or b_dials):
+            out.emit("PASS", "b-reused-after-ip-change", f"{len(served)} attempts from A on B SERVED (2xx outcome rows) more than 10 s after B moved to {new}")
+            out.emit("PASS", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src}); B dialled A {len(b_dials)} times after the move. No locate exists in S3")
+        elif not b_dials:
+            why = (f"FAIL(scenario-harness defect, not a node defect: B never dialled A after the move ({len(b_dials)} dials), so no HELLO of B reached A and A could not learn B's new address; B has no reason to talk to A "
+                   f"while all of its requests are for a model A does not hold, and its control server was saturated by its own load when the introduction was tried. A's attempts on B after the move: {len(served)} served)")
+            out.emit("FAIL", "b-reused-after-ip-change", why)
+            out.emit("FAIL", "b-endpoint-from-hello", why)
+        else:
+            out.emit("FAIL", "b-reused-after-ip-change", f"B dialled A {len(b_dials)} times after the move but A placed {len(served)} served attempts on B")
+            out.emit("FAIL", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src})")
+    else:
+        out.emit("FAIL", "b-reused-after-ip-change", "no address-change time in meta.json")
+
+    # E: kicked, then probed (the back-off is 5 minutes, so a short load cannot show the probe)
+    placed_on_e = [r for n in (A, B) for r in n["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["E"]]
+    kicks = [(r.get("ts") or 0, r.get("routeDetail")) for n in (A, B) for r in n["rows"] if r.get("terminal") and "EVICTED_" in str(r.get("routeDetail")) and tags["E"] in str(r.get("routeDetail"))]
+    if kicks:
+        first = min(k[0] for k in kicks)
+        later = [r for r in placed_on_e if (r.get("ts") or 0) > first + 290_000]
+        out.emit("PASS", "e-kicked", f"{len(kicks)} terminal rows record EVICTED_* for E, first at +{(first - t0) // 1000}s ({len(placed_on_e)} placements on E in all)")
+        if L >= 420:
+            out.emit("PASS" if later else "FAIL", "e-probed-after-backoff", f"{len(later)} placement intents on E after the 5 min back-off")
+        else:
+            out.emit("SKIP", "e-probed-after-backoff", f"the load ran {L} s, shorter than the 5 min back-off plus a margin")
+    elif not placed_on_e:
+        out.emit("FAIL", "e-kicked", "E was never placed on (0 intents), so a kick could not happen: the scenario did not exercise the slow lender (no endpoint for E, or the router never chose it)")
+    else:
+        out.emit("FAIL", "e-kicked", f"E was placed on {len(placed_on_e)} times and no terminal row records an EVICTED_* kick of it")
+
+    # D: revoked at +80%: no new attempts, and its next frames are refused
+    t_rev = ch.get("revokeDMs")
+    if t_rev:
+        after = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
+        out.emit("PASS" if not after else "FAIL", "d-no-attempts-after-revoke", f"{len(after)} placement intents on D more than 2 s after A revoked it")
+        peers = meta.get("peersOnAAfterRevoke", "")
+        d_line = next((l for l in peers.splitlines() if f"tag={tags['D']}" in l), "")
+        out.emit("PASS" if "status=REVOKED" in d_line else "FAIL", "d-shown-revoked-on-A", f"`asom peers` on A right after the revoke: {d_line.strip()[:160]!r}")
+        revrows = [r for r in A["rows"] if r.get("meshKind") == "REVOCATION"]
+        out.emit("NOTE", "d-revocation-rows", f"{len(revrows)} REVOCATION rows on A (a REVOKE_NOTICE is sent only while a session to D is open; none open is a legitimate 0)")
+        served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SERVED" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
+        fp = os.path.join(A["dir"], "frames.jsonl")
+        off = meta.get("aFramesBeforeRevoke", 0)
+        offers = 0
+        if os.path.isfile(fp):
+            with open(fp, "rb") as f:
+                for i, line in enumerate(f):
+                    if i >= off and b'"dir":"in"' in line and (b'"name":"INFER_OFFER"' in line or b'"name":"INFER_BODY"' in line):
+                        offers += 1
+        out.emit("PASS" if not served and not offers else "FAIL", "d-next-frame-refused", f"after the revoke A served {len(served)} attempts for D and its frame tap shows {offers} inbound INFER_OFFER/INFER_BODY frames (D ran {meta.get('dProbeAfterRevokeExit')!r} as its probe exit)")
+    else:
+        out.emit("FAIL", "d-no-attempts-after-revoke", "no revoke time in meta.json")
+
+    # cloud
+    cloud = {n["name"]: sum(1 for r in n["rows"] if r.get("egress") == "CLOUD") for n in nodes}
+    others = {k: v for k, v in cloud.items() if k != "A"}
+    out.emit("PASS" if not any(others.values()) else "FAIL", "cloud-rows-only-on-A", f"cloud rows per node {cloud}; B, C, D, E must hold 0")
+    out.emit("BLOCKED", "cloud-served-by-A", f"BLOCKED(node-defect: the desktop node does not wire cloud members (MeshBorrow KDoc, docs/s3/DESKTOP.md) and MeshHooks has no provider seam, so A cannot reach a mock provider without editing :node-core). A's cloud rows: {cloud.get('A')}")
+
+    # key leak, four parts
+    key = None
+    if key_file and os.path.isfile(key_file):
+        key = open(key_file, encoding="utf-8").read().strip()
+    if not key:
+        out.emit("FAIL", "key-leak", "no dummy key file was given (--key-file): the grep has no needle")
+    else:
+        out.emit("BLOCKED", "key-leak-i-mock-provider-log", "BLOCKED(node-defect: no provider override, so the dummy key never reaches a mock provider's header log and the original positive control cannot run)")
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "x"))
+            with open(os.path.join(t, "x", "planted.txt"), "w") as f:
+                f.write("planted copy: " + key)
+            n, hits = grep_tree(t, [key])
+        out.emit("PASS" if hits else "FAIL", "key-leak-i-b-substitute-control", f"the same grep finds a planted copy of the key ({len(hits)} of {n} files). SUBSTITUTE control, labelled: it proves the grep works, not that A sent the key anywhere")
+        planted_tap = tempfile.NamedTemporaryFile("w", delete=False)
+        planted_tap.write('{"dir":"out","payloadB64":"%s"}\n' % base64.b64encode(("x" + key + "y").encode()).decode())
+        planted_tap.close()
+        _, ph = tap_hits(planted_tap.name, [key])
+        os.unlink(planted_tap.name)
+        out.emit("PASS" if ph == 1 else "FAIL", "key-leak-ii-tap-control", "the frame-tap scan finds a key hidden inside a base64 payload")
+        tot_frames, tot_hits = 0, 0
+        for n in nodes:
+            fp = os.path.join(n["dir"], "frames.jsonl")
+            if os.path.isfile(fp):
+                f_, h_ = tap_hits(fp, [key])
+                tot_frames, tot_hits = tot_frames + f_, tot_hits + h_
+        out.emit("PASS" if tot_frames > 0 and tot_hits == 0 else "FAIL", "key-leak-ii-frame-taps", f"{tot_frames} decrypted peer frames over {len(nodes)} nodes, {tot_hits} contain the key")
+        files, hits = 0, []
+        for n in "BCDE":
+            f_, h_ = grep_tree(by_name(nodes, n)["dir"], [key])
+            files, hits = files + f_, hits + h_
+        out.emit("PASS" if files > 20 and not hits else "FAIL", "key-leak-iii-files-of-B-to-E", f"{files} files of B, C, D, E (state, ledger, logs, /tmp), {len(hits)} contain the key")
+        fa, ha = 0, []
+        for sub in ("ledger.jsonl", "trace.jsonl", "route-log.jsonl", "status.json", "home", "tmp", "loadgen.jsonl"):
+            p = os.path.join(A["dir"], sub)
+            if os.path.isdir(p):
+                f_, h_ = grep_tree(p, [key])
+                fa, ha = fa + f_, ha + h_
+            elif os.path.isfile(p):
+                f_, h_ = grep_tree(os.path.dirname(p), [key], skip=tuple(x for x in os.listdir(os.path.dirname(p)) if x != sub))
+                fa, ha = fa + f_, ha + h_
+        tr = os.path.join(run, "transcripts")
+        f_, h_ = grep_tree(tr, [key]) if os.path.isdir(tr) else (0, [])
+        out.emit("PASS" if fa > 5 and f_ > 0 and not ha and not h_ else "FAIL", "key-leak-iv-A-ledger-trace-logs-control-outputs", f"{fa} files of A and {f_} transcript files (the CLI and control-socket outputs), {len(ha) + len(h_)} contain the key")
+
+    # advice
+    codes, bad = advice_counts(nodes)
+    failure_codes = ("none", "timeout", "unavailable")  # timeout / unavailable mean the advisor produced no reply: they are not advice
+    real = sum(v for k, v in codes.items() if k not in failure_codes)
+    out.emit("PASS" if real >= 20 else "FAIL", "advice-codes", f"{real} adviceCodes that reflect a real advisor reply (followed, partly-followed, clamped, rejected-invalid, stale; >= 20 required) on A and B; per code {dict(sorted(codes.items()))}"
+             + ("" if real >= 20 or not codes.get("timeout") else "; the advisor only timed out or was unavailable, it produced no advice"))
+    out.emit("PASS" if not bad else "FAIL", "advice-grammar", f"every adviceCode is in the closed set and every adviceDetail has the m=;want=;applied=;why= form ({len(bad)} violations)")
+    out.emit("NOTE", "advice-rules-1-to-6", "rules (1)-(6) are enforced by AdviceBounds and proven by its 10 000-case property tests and R12 vectors; the exported trace holds digests of the plan and the advised plan, not their contents, so the fleet cannot re-derive the bounds from the trace (no inputs export exists in S3)")
+
+    # pcap
+    ips = {v["ip"] for v in meta["nodes"].values()} | {meta.get("bNewIp")}
+    idle = (meta["idle"]["fromMs"], meta["idle"]["toMs"]) if meta.get("idle", {}).get("toMs") else None
+    pp = os.path.join(run, "bridge.pcap")
+    if os.path.isfile(pp):
+        gone = {meta["nodes"]["B"]["ip"]} if meta.get("chaos", {}).get("ipChangeBMs") else set()
+        pcap_checks(out, pp, ips, meta.get("meshPort", 11436), idle, gone)
+    else:
+        out.emit("FAIL", "pcap-non-vacuous", "no bridge.pcap")
+    print(f"fleet_assert: {sum(1 for s, _, _ in out.lines if s == 'PASS')} PASS, {out.fails} FAIL, {sum(1 for s, _, _ in out.lines if s == 'BLOCKED')} BLOCKED ({LABEL})")
+    if out.fails:
+        return 1
+    return 3 if any(s == "BLOCKED" for s, _, _ in out.lines) else 0  # BLOCKED is not a pass: the job stays red until the node defect is fixed
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- upload set
+def summaries(run, out):
+    """The upload set of the fleet job: the per-node exports as the nodes wrote them (ledger, trace, identity, status, loadgen results; they hold no content and no key), a frame-tap SUMMARY
+    (counts by node, direction and frame name: no frame body, no payload) and a capture SUMMARY (packets per node pair and per direction). Never a home directory, a frame body or a transcript."""
+    os.makedirs(out, exist_ok=True)
+    meta, nodes = load(run)
+    tap = {}
+    for n in nodes:
+        fp = os.path.join(n["dir"], "frames.jsonl")
+        d = os.path.join(out, "nodes", n["name"])
+        os.makedirs(d, exist_ok=True)
+        for f in ("ledger.jsonl", "trace.jsonl", "identity.json", "status.json", "route-log.jsonl", "loadgen.jsonl", "run.json"):
+            if os.path.isfile(os.path.join(n["dir"], f)):
+                with open(os.path.join(n["dir"], f), "rb") as src, open(os.path.join(d, f), "wb") as dst:
+                    dst.write(src.read())
+        c = {}
+        if os.path.isfile(fp):
+            with open(fp, "rb") as f:
+                for line in f:
+                    m = re.search(rb'"dir":"(in|out)".*?"name":"([A-Za-z0-9_x]+)"', line)
+                    if m:
+                        k = m.group(1).decode() + " " + m.group(2).decode()
+                        c[k] = c.get(k, 0) + 1
+        tap[n["name"]] = dict(sorted(c.items()))
+    with open(os.path.join(out, "frame-tap-summary.json"), "w") as f:
+        json.dump({"label": LABEL, "note": "counts only: no frame body, no payload", "nodes": tap}, f, indent=1)
+    pp = os.path.join(run, "bridge.pcap")
+    lines = [f"capture summary ({LABEL}); flow shape only, the payload is TLS 1.3", "BPF: ip and (tcp or udp)"]
+    if os.path.isfile(pp):
+        pairs = {}
+        n_tcp = n_udp = 0
+        for ts, proto, src, sp, dst, dp, _ in read_pcap(pp):
+            n_tcp += proto == "tcp"
+            n_udp += proto == "udp"
+            k = (src, dst, proto)
+            pairs[k] = pairs.get(k, 0) + 1
+        lines.append(f"tcp packets {n_tcp}, udp packets {n_udp}")
+        for (src, dst, proto), c in sorted(pairs.items()):
+            lines.append(f"{proto} {src} -> {dst}: {c}")
+    with open(os.path.join(out, "capture-summary.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"fleet_assert: upload set in {out}")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- selftest
+def _pcap(packets, link=1):
+    b = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link)
+    for ts_ms, proto, src, sp, dst, dp in packets:
+        ip = bytes([0x45, 0, 0, 40, 0, 0, 0, 0, 64, 6 if proto == "tcp" else 17, 0, 0]) + bytes(map(int, src.split("."))) + bytes(map(int, dst.split(".")))
+        l4 = struct.pack(">HH", sp, dp) + bytes(16)
+        fr = bytes(12) + b"\x08\x00" + ip + l4
+        b += struct.pack("<IIII", ts_ms // 1000, (ts_ms % 1000) * 1000, len(fr), len(fr)) + fr
+    return b
+
+
+def _pcap_flags(packets):
+    """Like _pcap, with the PSH+ACK flags (0x18) set in every TCP header."""
+    raw = bytearray(_pcap(packets))
+    off = 24
+    while off + 16 <= len(raw):
+        caplen = struct.unpack("<I", raw[off + 8:off + 12])[0]
+        raw[off + 16 + 14 + 20 + 13] = 0x18
+        off += 16 + caplen
+    return bytes(raw)
+
+
+def selftest():
+    bad = []
+
+    def check(name, cond):
+        print(("PASS " if cond else "FAIL ") + name)
+        if not cond:
+            bad.append(name)
+
+    ips = {"172.30.0.11", "172.30.0.12"}
+    good = [(1000, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436), (1010, "tcp", "172.30.0.12", 11436, "172.30.0.11", 40000)]
+    with tempfile.TemporaryDirectory() as d:
+        def run_pcap(pk, idle=None):
+            p = os.path.join(d, "x.pcap")
+            open(p, "wb").write(_pcap(pk))
+            o = Out()
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()):
+                pcap_checks(o, p, ips, 11436, idle)
+            return {n: s for s, n, _ in o.lines}
+
+        def run_pcap_gone(pk, idle):
+            p = os.path.join(d, "y.pcap")
+            open(p, "wb").write(_pcap_flags(pk))
+            o = Out()
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()):
+                pcap_checks(o, p, ips | {"172.30.0.99"}, 11436, idle, {"172.30.0.99"})
+            return {n: s for s, n, _ in o.lines}
+
+        r = run_pcap(good, (5000, 6000))
+        check("pcap: a clean capture passes every pcap check", all(v in ("PASS", "NOTE") for v in r.values()) and r["pcap-idle-window-silent"] == "PASS")
+        check("pcap: a UDP 5353 packet fails the no-mDNS and TCP-only checks", run_pcap(good + [(1020, "udp", "172.30.0.11", 5353, "224.0.0.251", 5353)])["pcap-no-mdns"] == "FAIL")
+        r2 = run_pcap_gone(good + [(5500, "tcp", "172.30.0.11", 11436, "172.30.0.99", 55222)], (5000, 6000))
+        check("pcap: a retransmission toward an address that left is a NOTE, not a failure", r2.get("pcap-idle-window-silent") == "PASS" and r2.get("pcap-idle-kernel-retransmissions") == "NOTE")
+        check("pcap: a packet in the idle window fails it", run_pcap(good + [(5500, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436)], (5000, 6000))["pcap-idle-window-silent"] == "FAIL")
+        check("pcap: a foreign address fails", run_pcap(good + [(1030, "tcp", "172.30.0.11", 40000, "8.8.8.8", 11436)])["pcap-only-node-addresses"] == "FAIL")
+        check("pcap: a packet off the mesh port fails", run_pcap(good + [(1040, "tcp", "172.30.0.11", 40000, "172.30.0.12", 22)])["pcap-only-mesh-port"] == "FAIL")
+        check("pcap: an empty capture is not a pass", run_pcap([])["pcap-non-vacuous"] == "FAIL")
+        key = "sk-fleet-DUMMY-selftest-1"
+        os.makedirs(os.path.join(d, "clean"))
+        for i in range(3):
+            open(os.path.join(d, "clean", f"f{i}"), "w").write("nothing here")
+        check("grep: a clean tree has no hit", grep_tree(os.path.join(d, "clean"), [key])[1] == [])
+        open(os.path.join(d, "clean", "f1"), "w").write("a " + key + " b")
+        check("grep: a planted key is found (the positive control)", len(grep_tree(os.path.join(d, "clean"), [key])[1]) == 1)
+        tp = os.path.join(d, "frames.jsonl")
+        open(tp, "w").write('{"dir":"in","payloadB64":"%s"}\n{"dir":"out","payloadB64":"%s"}\n' % (base64.b64encode(b"hello").decode(), base64.b64encode(b"zz" + key.encode()).decode()))
+        check("tap: a key inside a decoded frame payload is found, an innocent frame is not", tap_hits(tp, [key]) == (2, 1))
+    rows = [{"ts": 100 + i, "meshKind": "INFER_SENT", "phase": "INTENT", "peerNode": "tagB" if i % 4 else "tagC"} for i in range(8)]
+    nodes = [{"name": "A", "tag": "tagA", "rows": rows}, {"name": "B", "tag": "tagB", "rows": []}, {"name": "C", "tag": "tagC", "rows": []}]
+    s = placed_shares(nodes, 0, 1000)
+    check("spread: shares count peer intents per target", s == {"B": 6, "C": 2})
+    c, badd = advice_counts([{"name": "A", "rows": [{"terminal": True, "adviceCode": "followed", "adviceDetail": "m=x;want=BA;applied=BA;why=none"}, {"terminal": True, "adviceCode": "none", "adviceDetail": "m=;want=;applied=;why=none"},
+                                                    {"terminal": True, "adviceCode": "weird", "adviceDetail": "garbage"}]}])
+    check("advice: counts per code and grammar violations are found", c == {"followed": 1, "none": 1, "weird": 1} and len(badd) == 2)
+    o = Out()
+    import io, contextlib
+    with contextlib.redirect_stdout(io.StringIO()):
+        o.emit("FAIL", "x")
+        o.emit("BLOCKED", "y")
+    check("a BLOCKED line is not a FAIL and not a PASS", o.fails == 1 and [s for s, _, _ in o.lines] == ["FAIL", "BLOCKED"])
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _d:
+        ev = os.path.join(_d, "ev.jsonl")
+        o2 = Out(ev)
+        with contextlib.redirect_stdout(io.StringIO()):
+            o2.emit("BLOCKED", "z")
+        check("a BLOCKED line is written to the evidence with ok:false", json.loads(open(ev).read())["ok"] is False)
+    if bad:
+        print("FAIL fleet_assert selftest: " + "; ".join(bad))
+        return 1
+    print("PASS fleet_assert selftest")
+    return 0
+
+
+def main(argv):
+    if "--selftest" in argv:
+        return selftest()
+
+    def opt(n):
+        return argv[argv.index(n) + 1] if n in argv else None
+
+    if opt("--summaries"):
+        return summaries(opt("--summaries"), opt("--out") or "upload")
+    if not opt("--run"):
+        print(__doc__)
+        return 2
+    return run_all(opt("--run"), opt("--report"), opt("--key-file"), opt("--evidence"))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

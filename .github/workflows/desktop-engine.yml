@@ -1,0 +1,302 @@
+name: desktop-engine
+
+# S2 desktop one-click models (s2-desktop): real local inference in the Compose for Desktop app (desktop/app-ui, in-process with
+# desktop/node-core). The llama.cpp native library is built by engine/tools/build_native.sh|.ps1 BEFORE Gradle, bundled into the app
+# resources by `:app-ui:bundleEngineNative`, and exercised by a headless one-click end-to-end test with a REAL Hugging Face download.
+#
+# EVIDENCE LABELS (never stronger than this): E0 = JVM unit tests, E1 = unsigned native build, E2 = headless screenshots,
+# E4 = real download plus real in-process inference on a CI runner CPU. Every E4 line is "VIRTUALIZED - NOT DEVICE EVIDENCE":
+# a hosted runner is a VM, not an owner device, so every device row (Windows arm64, Intel Mac, Steam Deck, ...) stays
+# NEEDS-DEVICE-VALIDATION. Every artifact is UNSIGNED and not for release.
+#
+# EGRESS HERE IS CI EGRESS, not app egress: the app downloads one 19 MB test model from huggingface.co (302) and its CDN (*.hf.co)
+# through the product downloader, each hop ledgered before any body byte; the first run in a job always uses the real network path
+# and prints the ledger rows. A verified copy of the file (build/e2e/model-cache) is used only by the second, offline cache-hit
+# test. The app opens no socket and no listener (OD-S2-1: the 127.0.0.1:11435 path on desktop is proven by engine-native).
+#
+# STATUS: CI not yet run. Written and run only on linux x86_64 in a container (no Windows, no macOS, no arm, no GitHub Actions).
+# Every other runner is UNVERIFIED until a hosted run has been seen. windows-11-arm builds ONE clang-cl baseline without DL
+# variants (engine ERRATA). macos-15-intel is the primary Intel Mac runner (Intel Macs end ~2027, docs/s2/DESKTOP.md);
+# macos-26-intel is informational and gates nothing.
+#
+# Pins (commit SHA, tag in the comment): the same as desktop-app.yml and engine-native.yml (checkout v4, setup-java v4,
+# setup-gradle v4, upload-artifact v4, setup-python v5.6.0).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/app-ui/**"
+      - "desktop/node-core/**"
+      - "engine/**"
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - ".github/workflows/desktop-engine.yml"
+  pull_request:
+    paths:
+      - "desktop/app-ui/**"
+      - "desktop/node-core/**"
+      - "engine/**"
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - ".github/workflows/desktop-engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+# Pure-JVM jobs never see an Android SDK.
+env:
+  ANDROID_HOME: ""
+  ANDROID_SDK_ROOT: ""
+
+jobs:
+  engine:
+    name: engine (${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    # macos-26-intel is informational: its failure never fails the workflow.
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: linux-x86_64, runner: ubuntu-24.04, os: linux, arch: x86_64, raw_arch: x86_64, informational: false }
+          - { label: linux-aarch64, runner: ubuntu-24.04-arm, os: linux, arch: aarch64, raw_arch: aarch64, informational: false }
+          - { label: windows-x86_64, runner: windows-2025, os: windows, arch: x86_64, raw_arch: AMD64, informational: false }
+          - { label: windows-aarch64 (clang-cl baseline, no DL), runner: windows-11-arm, os: windows, arch: aarch64, raw_arch: ARM64, informational: false }
+          - { label: macos-aarch64, runner: macos-26, os: macos, arch: aarch64, raw_arch: arm64, informational: false }
+          - { label: macos-x86_64 (primary Intel), runner: macos-15-intel, os: macos, arch: x86_64, raw_arch: x86_64, informational: false }
+          - { label: macos-x86_64 (macos-26-intel, INFORMATIONAL), runner: macos-26-intel, os: macos, arch: x86_64, raw_arch: x86_64, informational: true }
+    env:
+      NAME: desktop-engine-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.informational && '-macos26intel-INFORMATIONAL' || '' }}-UNSIGNED-not-for-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: assert architecture (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          got="$(uname -m)"
+          echo "uname -m = $got, expected ${{ matrix.raw_arch }}"
+          [ "$got" = "${{ matrix.raw_arch }}" ] || { echo "architecture mismatch"; exit 1; }
+      - name: assert architecture (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $got = $env:PROCESSOR_ARCHITECTURE
+          Write-Host "PROCESSOR_ARCHITECTURE = $got, expected ${{ matrix.raw_arch }}"
+          if ($got -ne '${{ matrix.raw_arch }}') { throw 'architecture mismatch' }
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      # JDK 21 runtime (Temurin has no Windows aarch64 build of 17); every module compiles to bytecode 17.
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: evidence file
+        shell: bash
+        run: |
+          mkdir -p desktop/app-ui/build
+          : > desktop/app-ui/build/evidence.jsonl
+
+      - name: install xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      # ---- E1: the native build (before Gradle) ----
+      - name: build native library (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          # ubuntu-24.04-arm's default gcc 13 rejects the '+sme' feature of llama.cpp's armv9.2 DL variant (engine-native CI 2026-12-09).
+          if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q gcc-14 g++-14
+            export CC=gcc-14 CXX=g++-14
+          fi
+          bash engine/tools/build_native.sh
+      - name: build native library (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./engine/tools/build_native.ps1
+      - name: native stage must exist for this platform, evidence E1
+        shell: bash
+        run: |
+          stage="engine/build/native/${{ matrix.os }}-${{ matrix.arch }}"
+          ls -l "$stage"
+          test -f "$stage/native-manifest.json"
+          printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E1","sha":"%s","workflow":"desktop-engine","job":"engine","runner":"%s","arch":"%s","artifact":"%s"}\n' \
+            "${{ matrix.os }}" "${{ github.sha }}" "${{ matrix.runner }}" "${{ matrix.arch }}" "$NAME" >> desktop/app-ui/build/evidence.jsonl
+
+      # ---- E0: node-core and app-ui tests (the app bundles the library just built) ----
+      - name: ':node-core:test :app-ui:test (Linux, under xvfb)'
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ./gradlew -p desktop :app-ui:test :node-core:test --console=plain
+      - name: ':node-core:test :app-ui:test'
+        if: runner.os != 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :app-ui:test :node-core:test --console=plain
+      - name: evidence E0
+        shell: bash
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E0","sha":"%s","workflow":"desktop-engine","job":"engine","runner":"%s","arch":"%s","artifact":"%s"}\n' \
+            "${{ matrix.os }}" "${{ github.sha }}" "${{ matrix.runner }}" "${{ matrix.arch }}" "$NAME" >> desktop/app-ui/build/evidence.jsonl
+
+      # ---- E4 + E2: the one-click end-to-end with a REAL download (VIRTUALIZED - NOT DEVICE EVIDENCE) ----
+      # Its first test uses the real network path and prints the ledger rows; the cache-hit test afterwards is offline.
+      - name: one-click E2E, real Hugging Face download and real inference (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a ./gradlew -p desktop :app-ui:oneClickE2E --console=plain 2>&1 | tee desktop/app-ui/build/oneClickE2E.log
+      - name: one-click E2E, real Hugging Face download and real inference
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew -p desktop :app-ui:oneClickE2E --console=plain 2>&1 | tee desktop/app-ui/build/oneClickE2E.log
+      - name: the E2E evidence lines (ledger rows, durable-before-body, backend, tok/s, tamper, ledger failure)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### desktop-engine ${{ matrix.label }}: E4, VIRTUALIZED - NOT DEVICE EVIDENCE"
+            echo '```'
+            grep -hE "E2E " desktop/app-ui/build/oneClickE2E.log 2>/dev/null | cut -c1-400 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: the native engine must really have loaded and the real path must have been used
+        shell: bash
+        run: |
+          grep -E "E2E engine: llama.cpp " desktop/app-ui/build/oneClickE2E.log
+          grep -E "E2E durable-before-body: .* 0 violations" desktop/app-ui/build/oneClickE2E.log
+          grep -E "E2E Load&verify: ok=true" desktop/app-ui/build/oneClickE2E.log
+          grep -E "E2E cache-hit: imported from cache, 0 network calls" desktop/app-ui/build/oneClickE2E.log
+          printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E4","sha":"%s","workflow":"desktop-engine","job":"engine","runner":"%s","arch":"%s","artifact":"%s"}\n' \
+            "${{ matrix.os }}" "${{ github.sha }}" "${{ matrix.runner }}" "${{ matrix.arch }}" "$NAME" >> desktop/app-ui/build/evidence.jsonl
+
+      - name: ':app-ui:installDist'
+        shell: bash
+        run: ./gradlew -p desktop :app-ui:installDist --console=plain
+      - name: engine status and S2 screenshots from the installed app (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        working-directory: desktop/app-ui
+        run: |
+          xvfb-run -a build/install/asom-ui/bin/asom-ui --engine-status | tee build/engine-status.txt
+          xvfb-run -a build/install/asom-ui/bin/asom-ui --render-screens build/screens-s2 --s2
+      - name: engine status and S2 screenshots from the installed app (macOS)
+        if: runner.os == 'macOS'
+        working-directory: desktop/app-ui
+        run: |
+          build/install/asom-ui/bin/asom-ui --engine-status | tee build/engine-status.txt
+          build/install/asom-ui/bin/asom-ui --render-screens build/screens-s2 --s2
+      - name: engine status and S2 screenshots from the installed app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop/app-ui
+        run: |
+          & build\install\asom-ui\bin\asom-ui.bat --engine-status | Tee-Object -FilePath build\engine-status.txt
+          if ($LASTEXITCODE -ne 0) { throw "asom-ui --engine-status exited $LASTEXITCODE" }
+          & build\install\asom-ui\bin\asom-ui.bat --render-screens build\screens-s2 --s2
+          if ($LASTEXITCODE -ne 0) { throw "asom-ui --render-screens exited $LASTEXITCODE" }
+      - name: the installed app has the engine and five screenshots exist (E2)
+        shell: bash
+        run: |
+          grep -E "^engine: llama.cpp " desktop/app-ui/build/engine-status.txt
+          for d in desktop/app-ui/build/screens-s2 desktop/app-ui/build/e2e/screens; do
+            n="$(ls "$d"/*.png | wc -l)"
+            echo "$d: $n PNGs"
+            [ "$n" -eq 5 ]
+          done
+          printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E2","sha":"%s","workflow":"desktop-engine","job":"engine","runner":"%s","arch":"%s","artifact":"%s"}\n' \
+            "${{ matrix.os }}" "${{ github.sha }}" "${{ matrix.runner }}" "${{ matrix.arch }}" "$NAME" >> desktop/app-ui/build/evidence.jsonl
+          cat desktop/app-ui/build/evidence.jsonl
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            desktop/app-ui/build/screens-s2
+            desktop/app-ui/build/e2e/screens
+            desktop/app-ui/build/e2e/data-a/ledger
+            desktop/app-ui/build/oneClickE2E.log
+            desktop/app-ui/build/engine-status.txt
+            desktop/app-ui/build/reports/tests
+            desktop/app-ui/build/test-results
+            desktop/node-core/build/test-results
+            engine/build/native/${{ matrix.os }}-${{ matrix.arch }}/native-manifest.json
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: evidence-${{ env.NAME }}
+          path: desktop/app-ui/build/evidence.jsonl
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ubuntu-24.04 also proves two things the matrix does not: node-core stays shared with the Ubuntu Touch build (its utTest stays
+  # green with the engine now wired), and a build WITHOUT the native library is a NoopEngine build that says so.
+  ut-and-noop:
+    name: utTest and NoopEngine build (ubuntu-24.04, x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: install xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: ubuntu-touch utTest (node-core is shared; the UT build maps :engine:jni)
+        run: ./gradlew -p ubuntu-touch/jvm utTest --console=plain
+
+      # No build_native step in this job: engine/build/native does not exist, and -Pasom.engine.bundle=false says so explicitly.
+      - name: NoopEngine build, tests and the no-engine assertions
+        run: |
+          test ! -d engine/build/native
+          xvfb-run -a ./gradlew -p desktop :node-core:test :app-ui:test :app-ui:installDist -Pasom.engine.bundle=false --console=plain
+          # the jars carry no native resources
+          for j in desktop/app-ui/build/install/asom-ui/lib/*.jar; do
+            if unzip -l "$j" | grep -q "xyz/mdhv/asom/engine/native/"; then echo "native resources found in $j (a NoopEngine build must have none)"; exit 1; fi
+          done
+          cd desktop/app-ui
+          out="$(build/install/asom-ui/bin/asom-ui --engine-status)"
+          echo "$out"
+          echo "$out" | grep -F "No local engine in this build"
+      - name: NoopEngine build, the headless E2E still passes with a real download and no inference
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a ./gradlew -p desktop :app-ui:oneClickE2E -Pasom.engine.bundle=false --console=plain 2>&1 | tee desktop/app-ui/build/oneClickE2E-noop.log
+      - name: the NoopEngine E2E said so
+        run: 'grep -F "E2E engine: none (No local engine in this build)" desktop/app-ui/build/oneClickE2E-noop.log'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: desktop-engine-noop-linux-x86_64-UNSIGNED-not-for-release
+          path: |
+            desktop/app-ui/build/oneClickE2E-noop.log
+            desktop/app-ui/build/reports/tests
+          retention-days: 7
+          if-no-files-found: warn

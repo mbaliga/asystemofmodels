@@ -1,0 +1,847 @@
+{
+ "family": "W09",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "docs/design/program/S3_PLAN.md 4.6"
+ ],
+ "vectors": [
+  {
+   "id": "W09-001",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fingerprint WIFI gw 192.168.1.1 mac aa:bb:cc:dd:ee:01 (hashlib oracle; MAC is lowercased)",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "WIFI",
+    "gateway": "192.168.1.1",
+    "mac": "aa:bb:cc:dd:ee:01"
+   },
+   "expect": {
+    "ok": "fp1:acc09f945949b112383adb43fc8d1a8f5525be2653f00e6e92a82173e694cc99:6734275e01b3a42cea25abd3cdc0123b8430da5a952152dae268d28357fd3d30:1"
+   }
+  },
+  {
+   "id": "W09-002",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fingerprint WIFI gw 192.168.1.1 mac None (hashlib oracle; MAC is lowercased)",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "WIFI",
+    "gateway": "192.168.1.1",
+    "mac": null
+   },
+   "expect": {
+    "ok": "fp1:29a88d238e1bfbf6357a5d6223033e8bae476c0e5d86e24c273ebcefb2f2770b:6734275e01b3a42cea25abd3cdc0123b8430da5a952152dae268d28357fd3d30:0"
+   }
+  },
+  {
+   "id": "W09-003",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fingerprint ETHERNET gw 192.168.1.1 mac AA:BB:CC:DD:EE:01 (hashlib oracle; MAC is lowercased)",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "ETHERNET",
+    "gateway": "192.168.1.1",
+    "mac": "AA:BB:CC:DD:EE:01"
+   },
+   "expect": {
+    "ok": "fp1:6f41c5ba0b0efc3d4ad15540ef0cf1ab0aad4d4454b313504d08949ed7381e5e:ac67262b3336b8052fb221b28dfecb4e9fecc6c31e2b4f0617df4a1efbc94bde:1"
+   }
+  },
+  {
+   "id": "W09-004",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fingerprint ETHERNET gw 10.0.0.254 mac None (hashlib oracle; MAC is lowercased)",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "ETHERNET",
+    "gateway": "10.0.0.254",
+    "mac": null
+   },
+   "expect": {
+    "ok": "fp1:21037ec503a5bd178b38fccc7335e18aa6e996248bb85aea2218c30112d698f2:0ab36d1945b1b493925d213eca5bd61670af78fcd8c08613667ce52486c9ace4:0"
+   }
+  },
+  {
+   "id": "W09-005",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fingerprint OVERLAY gw 100.64.0.1 mac None (hashlib oracle; MAC is lowercased)",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "OVERLAY",
+    "gateway": "100.64.0.1",
+    "mac": null
+   },
+   "expect": {
+    "ok": "fp1:bf750dc520f3569ca6b7779b51fb9ee09dbcfa986a540943f6facb1a0a32e120:f43571c228612fe45b16a715300091e3f4824db72cc8fe81bcdb2d56167e77fb:0"
+   }
+  },
+  {
+   "id": "W09-006",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no default route: SHA-256(kind || subnet || 'no-gw') WIFI 10.0.0.0/24",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "WIFI",
+    "subnet": "10.0.0.0/24"
+   },
+   "expect": {
+    "ok": "fp1:d14ad1fce1516e53467a7d5353b78f8b04eac1677a59b47ef6fd6feb286391d5:d14ad1fce1516e53467a7d5353b78f8b04eac1677a59b47ef6fd6feb286391d5:n"
+   }
+  },
+  {
+   "id": "W09-007",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no default route: SHA-256(kind || subnet || 'no-gw') ETHERNET 10.0.0.0/24",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "ETHERNET",
+    "subnet": "10.0.0.0/24"
+   },
+   "expect": {
+    "ok": "fp1:3e471ea860e86b991375ad131eded8ed05e33ebe0711eb025b832fe30960840c:3e471ea860e86b991375ad131eded8ed05e33ebe0711eb025b832fe30960840c:n"
+   }
+  },
+  {
+   "id": "W09-008",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no default route: SHA-256(kind || subnet || 'no-gw') ETHERNET 172.30.0.0/24",
+   "input": {
+    "kind": "fingerprint",
+    "ifaceKind": "ETHERNET",
+    "subnet": "172.30.0.0/24"
+   },
+   "expect": {
+    "ok": "fp1:77501a6f3aa2b2f57a647aef4340ec22a0b6922216dab39da17960f1700b1fd2:77501a6f3aa2b2f57a647aef4340ec22a0b6922216dab39da17960f1700b1fd2:n"
+   }
+  },
+  {
+   "id": "W09-009",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "identical network matches",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    }
+   },
+   "expect": {
+    "ok": "MATCH"
+   }
+  },
+  {
+   "id": "W09-010",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ARP appearing for the same gateway IP is a refinement, not a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    }
+   },
+   "expect": {
+    "ok": "MATCH"
+   }
+  },
+  {
+   "id": "W09-011",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ARP entry expiring for the same gateway IP does not close the listener",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "ok": "MATCH"
+   }
+  },
+  {
+   "id": "W09-012",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a different gateway MAC is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:02"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-013",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a different gateway IP is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.254",
+     "mac": "aa:bb:cc:dd:ee:01"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-014",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a different kind on the same interface id is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-015",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "gateway to no-gateway is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "subnet": "192.168.1.0/24"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-016",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no-gateway to gateway is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "subnet": "192.168.1.0/24"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [],
+     "gateway": "192.168.1.1",
+     "mac": "aa:bb:cc:dd:ee:01"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-017",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no-gateway same subnet matches",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [],
+     "subnet": "172.30.0.0/24"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [
+      "172.30.0.7"
+     ],
+     "subnet": "172.30.0.0/24"
+    }
+   },
+   "expect": {
+    "ok": "MATCH"
+   }
+  },
+  {
+   "id": "W09-018",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "no-gateway different subnet is a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [],
+     "subnet": "172.30.0.0/24"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [],
+     "subnet": "172.31.0.0/24"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-019",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a MAC change with an address change is still a change",
+   "input": {
+    "kind": "match",
+    "confirmed": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [
+      "10.0.0.5"
+     ],
+     "gateway": "10.0.0.1",
+     "mac": "00:11:22:33:44:55"
+    },
+    "current": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [
+      "10.0.0.9"
+     ],
+     "gateway": "10.0.0.1",
+     "mac": "00:11:22:33:44:66"
+    }
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  },
+  {
+   "id": "W09-020",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "an address change within the same network rebinds without reconfirming",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.20"
+      ],
+      "gateway": "192.168.1.1",
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.77",
+       "fe80::1"
+      ],
+      "gateway": "192.168.1.1",
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [
+      "192.168.1.77",
+      "fe80::1"
+     ],
+     "mustClose": false
+    }
+   }
+  },
+  {
+   "id": "W09-021",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a fingerprint change closes the listener until reconfirmed",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.20"
+      ],
+      "gateway": "192.168.1.1",
+      "mac": "aa:bb:cc:dd:ee:01"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.9.20"
+      ],
+      "gateway": "192.168.9.1",
+      "mac": "aa:bb:cc:dd:ee:09"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [],
+     "mustClose": true
+    }
+   }
+  },
+  {
+   "id": "W09-022",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a vanished interface closes the listener",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.20"
+      ],
+      "gateway": "192.168.1.1"
+     }
+    ],
+    "now": []
+   },
+   "expect": {
+    "ok": {
+     "addresses": [],
+     "mustClose": true
+    }
+   }
+  },
+  {
+   "id": "W09-023",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a public address on a confirmed interface is never bound",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "ETHERNET",
+      "addresses": [
+       "192.168.1.2"
+      ],
+      "gateway": "192.168.1.1"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "ETHERNET",
+      "addresses": [
+       "192.168.1.2",
+       "203.0.113.9"
+      ],
+      "gateway": "192.168.1.1"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "mustClose": false
+    }
+   }
+  },
+  {
+   "id": "W09-024",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "100.64.0.0/10 binds only on an OVERLAY interface",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:5",
+      "ifaceKind": "OVERLAY",
+      "addresses": [
+       "100.64.1.1"
+      ],
+      "gateway": "100.64.0.1"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:5",
+      "ifaceKind": "OVERLAY",
+      "addresses": [
+       "100.64.1.1"
+      ],
+      "gateway": "100.64.0.1"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [
+      "100.64.1.1"
+     ],
+     "mustClose": false
+    }
+   }
+  },
+  {
+   "id": "W09-025",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "100.64.0.0/10 on a WIFI interface is not bound",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "10.0.0.4"
+      ],
+      "gateway": "10.0.0.1"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "10.0.0.4",
+       "100.64.9.9"
+      ],
+      "gateway": "10.0.0.1"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [
+      "10.0.0.4"
+     ],
+     "mustClose": false
+    }
+   }
+  },
+  {
+   "id": "W09-026",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "two confirmed interfaces, one changed: the matching one keeps its addresses and the listener must close",
+   "input": {
+    "kind": "eligible",
+    "confirm": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.2"
+      ],
+      "gateway": "192.168.1.1"
+     },
+     {
+      "id": "ifindex:3",
+      "ifaceKind": "ETHERNET",
+      "addresses": [
+       "10.0.0.2"
+      ],
+      "gateway": "10.0.0.1"
+     }
+    ],
+    "now": [
+     {
+      "id": "ifindex:2",
+      "ifaceKind": "WIFI",
+      "addresses": [
+       "192.168.1.2"
+      ],
+      "gateway": "192.168.1.1"
+     },
+     {
+      "id": "ifindex:3",
+      "ifaceKind": "ETHERNET",
+      "addresses": [
+       "10.0.0.2"
+      ],
+      "gateway": "10.9.9.1"
+     }
+    ]
+   },
+   "expect": {
+    "ok": {
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "mustClose": true
+    }
+   }
+  },
+  {
+   "id": "W09-027",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "WIFI can be confirmed",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "WIFI",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "ok": "CONFIRMED"
+   }
+  },
+  {
+   "id": "W09-028",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ETHERNET can be confirmed",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "ETHERNET",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "ok": "CONFIRMED"
+   }
+  },
+  {
+   "id": "W09-029",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "OVERLAY can be confirmed (user-selected tunnel)",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "OVERLAY",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "ok": "CONFIRMED"
+   }
+  },
+  {
+   "id": "W09-030",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "CELLULAR can never be confirmed",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "CELLULAR",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "reject": "KIND_NOT_CONFIRMABLE"
+   }
+  },
+  {
+   "id": "W09-031",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "LOOPBACK can never be confirmed",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "LOOPBACK",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "reject": "KIND_NOT_CONFIRMABLE"
+   }
+  },
+  {
+   "id": "W09-032",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "OTHER can never be confirmed",
+   "input": {
+    "kind": "confirm",
+    "iface": {
+     "id": "ifindex:2",
+     "ifaceKind": "OTHER",
+     "addresses": [
+      "192.168.1.2"
+     ],
+     "gateway": "192.168.1.1"
+    }
+   },
+   "expect": {
+    "reject": "KIND_NOT_CONFIRMABLE"
+   }
+  },
+  {
+   "id": "W09-033",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a malformed fingerprint never matches",
+   "input": {
+    "kind": "matchRaw",
+    "confirmed": "garbage",
+    "current": "garbage"
+   },
+   "expect": {
+    "ok": "CHANGED"
+   }
+  }
+ ]
+}

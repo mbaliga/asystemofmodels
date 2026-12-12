@@ -1,0 +1,7 @@
+*.xcodeproj
+DerivedData/
+build/
+Generated/
+*.xcresult
+*.xcuserstate
+xcuserdata/

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Standalone watch app. No Wearable Data Layer and no Play services (invariant 8). -->
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <!-- OD-S2-5: the watch fetches a model ONLY when the owner taps Download on the consent screen. Every hop is
+         ledgered before any byte is read (fail-closed). No other network use exists. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:name=".WearApplication"
+        android:allowBackup="false"
+        android:label="asom"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+
+</manifest>

@@ -1,0 +1,204 @@
+# XcodeGen spec for the asom Apple app (step 1). No .xcodeproj is committed; CI runs
+#   xcodegen generate --spec apple/App/project.yml
+# Nothing in this file has been run by its author: the authoring container has no Xcode.
+# Every build and test of it happens in hosted CI (.github/workflows/apple-app.yml).
+name: AsomApp
+
+options:
+  bundleIdPrefix: xyz.mdhv.asom
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+
+# S2: the two local packages. AsomEngine declares its binary targets only when Artifacts/*.xcframework exist, so with no
+# artifacts (the unedited S1 apple-app.yml, which never builds them) it resolves as a STUB: 'No local engine in this build'.
+packages:
+  AsomModels:
+    path: ../AsomModels
+  AsomEngine:
+    path: ../AsomEngine
+  # S3 (s3-apple-app): the requester lane of asom-mesh/1. Requester only: it never listens, never lends, never browses. Its Package.swift pins its own dependencies
+  # exactly (swift-certificates, swift-asn1) and swift-crypto by range; CI copies apple/AsomMesh/Package.resolved next to the generated project so they resolve the same.
+  AsomMesh:
+    path: ../AsomMesh
+
+targets:
+  AsomMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Shared
+      - path: iOS
+      - path: Vendor/Hyle/HyleTokens.swift
+      - path: Vendor/Hyle/Fonts
+        buildPhase: resources
+      - path: Resources/catalogue.starter.v1.json
+        buildPhase: resources
+    dependencies:
+      - package: AsomModels
+      - package: AsomEngine
+      - package: AsomMesh
+        product: AsomMeshCore
+      - package: AsomMesh
+        product: AsomMeshClient
+      - package: AsomMesh
+        product: AsomMeshTransport
+    info:
+      path: Generated/AsomMobile-Info.plist
+      properties:
+        CFBundleDisplayName: asom
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        # S3: asked only when the person taps Scan (the camera) or the first connection to a device on their own network is made (Local Network).
+        # No service-browse key is declared: this app never browses (OD-S3-3).
+        NSCameraUsageDescription: "The camera reads the pairing QR code shown on your other device. It is used only while the Scan screen is open, and nothing is recorded or sent."
+        NSLocalNetworkUsageDescription: "asom connects to your own devices on your local network when you pair them or send them a prompt. It does not search the network."
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIAppFonts:
+          - HyleGroteskClassic-Regular.ttf
+          - HyleGroteskClassic-Medium.ttf
+          - HyleGroteskClassic-Bold.ttf
+          - HyleGroteskClassic-Light.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  AsomWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Shared
+      - path: Watch
+      - path: Vendor/Hyle/HyleTokens.swift
+      - path: Vendor/Hyle/Fonts
+        buildPhase: resources
+      - path: Resources/catalogue.starter.v1.json
+        buildPhase: resources
+    dependencies:
+      - package: AsomModels
+      - package: AsomEngine
+    info:
+      path: Generated/AsomWatch-Info.plist
+      properties:
+        CFBundleDisplayName: asom
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        # S1: a watch-only app (no companion bundle id). The simulator refuses an independent app without either
+        # WKWatchOnly or WKCompanionAppBundleIdentifier (MIInstallerErrorDomain InvalidCompanionAppBundleIdentifier, CI
+        # run 2026-12-08). The iPhone companion relation (OD-12) is deferred (OD-S3-12): the watch stays watch-only.
+        WKWatchOnly: true
+        # not WKRunsIndependentlyOfCompanionApp: the installer refuses an app that defines both keys (CI run 2026-12-08)
+        UIAppFonts:
+          - HyleGroteskClassic-Regular.ttf
+          - HyleGroteskClassic-Medium.ttf
+          - HyleGroteskClassic-Bold.ttf
+          - HyleGroteskClassic-Light.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  # Test targets build in Swift 5 language mode: XCTest and XCUIApplication isolation rules
+  # under Swift 6 could not be checked in this container. App targets stay on Swift 6.
+  AsomMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Tests/Common
+      - path: Tests/iOSOnly
+    dependencies:
+      - target: AsomMobile
+      - package: AsomModels
+      - package: AsomMesh
+        product: AsomMeshCore
+      - package: AsomMesh
+        product: AsomMeshClient
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AsomMobile.app/AsomMobile"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  AsomMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: AsomMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: AsomMobile
+
+  AsomWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Tests/Common
+    dependencies:
+      - target: AsomWatch
+      - package: AsomModels
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.watch.tests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AsomWatch.app/AsomWatch"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  AsomMobile:
+    build:
+      targets:
+        AsomMobile: all
+    test:
+      targets:
+        - AsomMobileTests
+        - AsomMobileUITests
+      gatherCoverageData: false
+  AsomWatch:
+    build:
+      targets:
+        AsomWatch: all
+    test:
+      targets:
+        - AsomWatchTests
+      gatherCoverageData: false

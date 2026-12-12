@@ -1,0 +1,507 @@
+# S2 package s2-apple-app: apple/AsomModels (catalogue, fit, ledgered foreground downloader, JSONL ledger) and the
+# one-click screens of apple/App (iPhone, iPad, Apple Watch), wired to apple/AsomEngine.
+#
+# EVIDENCE LABELS. Every result is UNSIGNED, hosted-CI evidence and none of it is device evidence:
+#   E0  Linux logic tests and guards (no Apple toolchain)
+#   E1  unsigned generic device builds (compile only, not a run)
+#   E3  SIMULATOR (iPhone, iPad, Apple Watch simulators, CPU inference, real Hugging Face download)
+# Every Apple device row stays NEEDS-DEVICE-VALIDATION (OD-2: no Apple Team ID; nothing is signed).
+#
+# This file was written in a container with no Xcode, no Swift and no GitHub Actions: it was only parsed as YAML.
+# Every job is UNVERIFIED until a hosted run has been seen. Do not read a green badge as more than the log lines.
+#
+# Egress in CI: Hugging Face (the app's real one-click download, the point of the test), the pinned llama.cpp fetch
+# (build_xcframework.sh), swift-crypto on Linux, and XcodeGen. Egress in the APP: only the model download the test taps.
+#
+# Action pins are copied from apple-app.yml / apple-engine.yml (checkout v4.3.1, upload-artifact v4.6.2, cache v4.2.4).
+# The Linux Swift toolchain is the swift:6.1-noble image pinned by digest, as in apple-ios.yml.
+
+name: apple-models
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/App/**"
+      - "apple/AsomModels/**"
+      - "apple/AsomEngine/**"
+      - "fixtures/**"
+      - ".github/workflows/apple-models.yml"
+  pull_request:
+    paths:
+      - "apple/App/**"
+      - "apple/AsomModels/**"
+      - "apple/AsomEngine/**"
+      - "fixtures/**"
+      - ".github/workflows/apple-models.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-models-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # E0. Parser, fit vectors shared with Kotlin, the fail-closed per-hop foreground downloader, resume, tamper and host refusal.
+  linux-swift:
+    name: linux-swift (swift test of AsomModels, E0)
+    runs-on: ubuntu-24.04
+    container: swift:6.1-noble@sha256:3991e5dd5c40b04580c1e56f1ad6042f3173829b1995ffa53b84957371c25876
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: swift --version
+      - name: swift test (swift-crypto on Linux, FoundationNetworking URLSession against 127.0.0.1)
+        run: |
+          swift test --package-path apple/AsomModels 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+          grep -E "Executed [1-9][0-9]* tests, with 0 failures" "$RUNNER_TEMP/swift-test.log"
+      - name: Evidence line
+        run: |
+          apt-get update -qq && apt-get install -y -qq python3 >/dev/null
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform linux-x86_64 --level E0 \
+            --job linux-swift --artifact evidence-apple-models-linux --runner ubuntu-24.04 --arch x86_64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-linux
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E0. R5 (networking only in AsomModels Download/ through the ledgered delegate, no background session), the fixture copy.
+  guard:
+    name: guard (R5 networking rules, fixture copy, helper self-tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Self-tests (negative controls)
+        run: |
+          python3 -I apple/App/ci/check_apple_hyle.py --selftest
+          python3 -I apple/App/ci/pick_sim.py --selftest
+          python3 -I apple/App/ci/evidence.py --selftest
+          python3 -I apple/App/ci/evidence_models.py --selftest
+          python3 -I apple/App/ci/e2e_result.py --selftest
+      - name: Guard on the real tree
+        run: python3 -I apple/App/ci/check_apple_hyle.py
+      - name: The bundled catalogue is a byte-for-byte copy of the fixture
+        run: |
+          sha256sum fixtures/catalogue.starter.v1.json apple/App/Resources/catalogue.starter.v1.json
+          cmp fixtures/catalogue.starter.v1.json apple/App/Resources/catalogue.starter.v1.json
+      - name: No background session, no WatchConnectivity, no telemetry SDK in the Apple S2 sources
+        run: |
+          # `! grep` would not trip errexit, so each ban is an explicit if.
+          if grep -rnE "URLSessionConfiguration\s*\.\s*background|backgroundSessionConfiguration" apple/AsomModels apple/App --include=*.swift; then echo "background session found"; exit 1; fi
+          if grep -rnE "WatchConnectivity|WCSession" apple/AsomModels apple/App --include=*.swift; then echo "WatchConnectivity found"; exit 1; fi
+          if grep -rniE "firebase|crashlytics|sentry|amplitude|mixpanel|appcenter" apple/AsomModels apple/App --include=*.swift --include=Package.swift; then echo "telemetry SDK name found"; exit 1; fi
+          echo "no background session, no WatchConnectivity, no telemetry SDK"
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform apple --level E0 \
+            --job guard --artifact evidence-apple-models-guard --runner ubuntu-24.04
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-guard
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E0 on macOS: the same package tests with the system CryptoKit and the Darwin URLSession (the Wi-Fi flags exist here).
+  swift-macos:
+    name: swift-macos (swift test of AsomModels with CryptoKit, E0)
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = "arm64"
+          swift --version
+      - name: swift test
+        run: |
+          swift test --package-path apple/AsomModels 2>&1 | tee "$RUNNER_TEMP/swift-test-macos.log"
+          grep -E "Executed [1-9][0-9]* tests, with 0 failures" "$RUNNER_TEMP/swift-test-macos.log"
+      - name: Evidence line
+        run: |
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform macos-arm64 --level E0 \
+            --job swift-macos --artifact evidence-apple-models-macos
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-macos
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR. The S1 steps of apple-app.yml with NO AsomEngine Artifacts: the engine resolves as a STUB and the app
+  # shows 'No local engine in this build'. This proves the unedited S1 workflow stays green with the S2 sources.
+  s1-compat:
+    name: s1-compat (no engine Artifacts, stub engine, SIMULATOR)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          sw_vers
+          xcodebuild -version
+      - name: AsomEngine resolves as a stub (no binary target, no Artifacts)
+        run: |
+          test ! -e apple/AsomEngine/Artifacts
+          swift package --package-path apple/AsomEngine dump-package > "$RUNNER_TEMP/engine-pkg.json"
+          python3 -I - "$RUNNER_TEMP/engine-pkg.json" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          binary = [t["name"] for t in doc["targets"] if t["type"] == "binary"]
+          assert binary == [], "stub resolution must declare no binary target, got %s" % binary
+          print("engine targets:", [t["name"] for t in doc["targets"]])
+          PY
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: Pick simulators
+        run: |
+          xcrun simctl list devices available
+          echo "IPHONE=$(python3 -I apple/App/ci/pick_sim.py iphone)" >> "$GITHUB_ENV"
+      - name: Test on the iPhone simulator (the tour with the S2 markers; the E2E tests are skipped without ASOM_E2E)
+        run: |
+          mkdir -p out
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -retry-tests-on-failure -test-iterations 2 \
+            -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
+          grep -F '** TEST SUCCEEDED **' out/iphone.log
+      - name: Watch unit tests on the Apple Watch simulator
+        run: |
+          WATCH="$(python3 -I apple/App/ci/pick_sim.py watch)" || { echo "BLOCKED(watchOS simulator runtime missing) for the S1 watch lane; not an S2-W1 failure"; exit 0; }
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination "id=$WATCH" -derivedDataPath build/dd-watch-test \
+            -resultBundlePath out/watch-tests.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-tests.log
+          grep -F '** TEST SUCCEEDED **' out/watch-tests.log
+      - name: Evidence line (only reached when the S1 steps passed with a stub engine)
+        run: |
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform ios --level E3 \
+            --job s1-compat --artifact apple-models-s1-compat-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-models-s1-compat-UNSIGNED-not-for-release
+          path: |
+            out/*.log
+            out/iphone.xcresult
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-s1-compat
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR. Real llama.cpp CPU inference on the newest iPhone and iPad simulators, after a REAL Hugging Face
+  # download through the foreground data task, with the per-hop ledger rows asserted in the UI.
+  ios-e2e:
+    name: ios-e2e (XCUITest one-click on iPhone and iPad simulators, SIMULATOR)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner and toolchain
+        run: |
+          test "$(uname -m)" = "arm64"
+          sw_vers
+          xcodebuild -version
+          cmake --version
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        id: xcf-cache
+        with:
+          path: apple/AsomEngine/Artifacts
+          key: asom-llama-xcframework-${{ runner.os }}-${{ hashFiles('engine/llama.lock', 'apple/AsomEngine/scripts/**', 'apple/AsomEngine/cmake/**', 'tools/engine/**') }}
+      - name: Build llama.xcframework (skipped on a cache hit)
+        if: steps.xcf-cache.outputs.cache-hit != 'true'
+        run: apple/AsomEngine/scripts/build_xcframework.sh 2>&1 | tee "$RUNNER_TEMP/build-xcframework.log"
+      - name: The engine resolves with the real xcframework
+        run: |
+          test -d apple/AsomEngine/Artifacts/llama.xcframework
+          swift package --package-path apple/AsomEngine dump-package > "$RUNNER_TEMP/engine-pkg.json"
+          python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); b=sorted(t["name"] for t in d["targets"] if t["type"]=="binary"); assert "llama" in b, b; print("binary targets:", b)' "$RUNNER_TEMP/engine-pkg.json"
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: Pick simulators
+        run: |
+          xcrun simctl list devices available
+          echo "IPHONE=$(python3 -I apple/App/ci/pick_sim.py iphone)" >> "$GITHUB_ENV"
+          echo "IPAD=$(python3 -I apple/App/ci/pick_sim.py ipad)" >> "$GITHUB_ENV"
+      - name: OneClickE2E on the iPhone simulator (real download, per-hop rows, verify, Load and verify, Try)
+        run: |
+          mkdir -p out
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b
+          TEST_RUNNER_ASOM_E2E=1 \
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
+            -only-testing:AsomMobileUITests/OneClickE2EUITests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1500 \
+            -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
+          grep -F '** TEST SUCCEEDED **' out/iphone.log
+          grep -E "OneClickE2EUITests testOneClickDownloadVerifyLoadTry\]' passed" out/iphone.log
+          grep -E "OneClickE2EUITests testTamperedCatalogueChecksumIsRefused\]' passed" out/iphone.log
+      - name: OneClickE2E on the iPad simulator
+        run: |
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b
+          TEST_RUNNER_ASOM_E2E=1 \
+          xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
+            -only-testing:AsomMobileUITests/OneClickE2EUITests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1500 \
+            -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
+          grep -F '** TEST SUCCEEDED **' out/ipad.log
+          grep -E "OneClickE2EUITests testOneClickDownloadVerifyLoadTry\]' passed" out/ipad.log
+          grep -E "OneClickE2EUITests testTamperedCatalogueChecksumIsRefused\]' passed" out/ipad.log
+      - name: Export screenshots from the result bundles
+        if: always()
+        run: |
+          for d in iphone ipad; do
+            if [ -d "out/$d.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "out/$d.xcresult" --output-path "out/screenshots-$d" \
+                || echo "WARNING: screenshot export failed for $d (the .xcresult bundle is still uploaded)"
+            fi
+          done
+      - name: Evidence lines (only reached when both runs passed; SIMULATOR, not device evidence)
+        run: |
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform ios --level E3 \
+            --job ios-e2e --artifact apple-models-ios-iphone-UNSIGNED-not-for-release
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform ipados --level E3 \
+            --job ios-e2e --artifact apple-models-ios-ipad-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-models-ios-iphone-UNSIGNED-not-for-release
+          path: |
+            out/iphone.xcresult
+            out/iphone.log
+            out/screenshots-iphone
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-models-ios-ipad-UNSIGNED-not-for-release
+          path: |
+            out/ipad.xcresult
+            out/ipad.log
+            out/screenshots-ipad
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-ios
+          path: evidence.jsonl
+          retention-days: 7
+
+  # E3 SIMULATOR on the newest Apple Watch simulator, or BLOCKED(...). The two blocks are distinct and never conflated:
+  #   BLOCKED(watchOS simulator runtime missing): the hosted image has no watchOS runtime, even after -downloadPlatform.
+  #   BLOCKED(S2-W1 ...): the spike did not yield a watchOS engine; the download and the honest 'not available' screen are
+  #                       still proven, but the S2 gate for watchOS is NOT met.
+  watch-e2e:
+    name: "watch-e2e (Apple Watch simulator, one-click or BLOCKED, SIMULATOR)"
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          cmake --version
+          mkdir -p out
+      - name: Check for a watchOS simulator runtime (download it if absent)
+        id: runtime
+        run: |
+          has_runtime() {
+            xcrun simctl list runtimes -j | python3 -I -c '
+          import json, sys
+          doc = json.load(sys.stdin)
+          ok = [r for r in doc.get("runtimes", []) if r.get("platform") == "watchOS" and r.get("isAvailable", True)]
+          print("watchOS runtimes:", [r.get("name") for r in ok], file=sys.stderr)
+          sys.exit(0 if ok else 1)'
+          }
+          if has_runtime; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no watchOS simulator runtime; trying: xcodebuild -downloadPlatform watchOS"
+            xcodebuild -downloadPlatform watchOS || echo "downloadPlatform failed"
+            if has_runtime; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+          fi
+      - name: Build the watchOS engine slices (spike S2-W1)
+        id: slices
+        continue-on-error: true
+        run: apple/AsomEngine/scripts/build_watch.sh 2>&1 | tee "$RUNNER_TEMP/build-watch.log"
+      - name: S2-W1 status
+        if: always()
+        run: |
+          echo "slices outcome: ${{ steps.slices.outcome }}"
+          if [ -f apple/AsomEngine/Artifacts/watch-status.json ]; then cat apple/AsomEngine/Artifacts/watch-status.json; fi
+      - name: Install pinned XcodeGen
+        if: steps.runtime.outputs.present == 'true'
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project, pick the watch simulator, build the app for it
+        id: setup
+        if: steps.runtime.outputs.present == 'true'
+        run: |
+          xcodegen generate --spec apple/App/project.yml
+          xcrun simctl list devices available
+          WATCH="$(python3 -I apple/App/ci/pick_sim.py watch)"
+          echo "WATCH=$WATCH" >> "$GITHUB_ENV"
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination "id=$WATCH" -derivedDataPath build/dd-watch CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-build.log
+          grep -F '** BUILD SUCCEEDED **' out/watch-build.log
+      - name: Install, launch with the DEBUG auto-run, wait for the result line, judge it
+        id: e2e
+        if: steps.setup.outcome == 'success'
+        continue-on-error: true
+        run: |
+          app="$(find build/dd-watch/Build/Products -maxdepth 2 -name 'AsomWatch.app' -type d | head -1)"
+          test -n "$app"
+          xcrun simctl boot "$WATCH" || true
+          xcrun simctl bootstatus "$WATCH" -b
+          xcrun simctl install "$WATCH" "$app"
+          xcrun simctl launch --console "$WATCH" xyz.mdhv.asom.watch -asomAllowCiOnly YES -asomAutoRun stories15m > out/watch-autorun.log 2>&1 &
+          launcher=$!
+          for i in $(seq 1 180); do
+            if grep -q '^ASOM_E2E_DONE' out/watch-autorun.log 2>/dev/null; then break; fi
+            sleep 10
+          done
+          kill "$launcher" 2>/dev/null || true
+          xcrun simctl io "$WATCH" screenshot out/watch-after-run.png || true
+          cat out/watch-autorun.log
+          if [ "${{ steps.slices.outcome }}" = "success" ]; then expect=present; else expect=absent; fi
+          echo "judging the run as: engine $expect"
+          python3 -I apple/App/ci/e2e_result.py out/watch-autorun.log --engine "$expect"
+      - name: Evidence (E3 only when the inference run passed; every other outcome is a distinct BLOCKED line)
+        if: always()
+        run: |
+          ev() { python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform watchos "$@"; }
+          if [ "${{ steps.runtime.outputs.present }}" != "true" ]; then
+            ev --level BLOCKED --job watch-e2e --artifact evidence-apple-models-watch \
+              --reason "BLOCKED(watchOS simulator runtime missing), not an S2-W1 failure; the S2 gate is not met for watchOS"
+          elif [ "${{ steps.slices.outcome }}" != "success" ]; then
+            if [ "${{ steps.e2e.outcome }}" = "success" ]; then
+              ev --level BLOCKED --job watch-e2e --artifact evidence-apple-models-watch \
+                --reason "BLOCKED(S2-W1): no watchOS engine; the download (302 huggingface.co, 200 hf.co) and the unavailable screen were proven on the simulator; the S2 gate is not met for watchOS"
+            else
+              ev --level BLOCKED --job watch-e2e --artifact evidence-apple-models-watch \
+                --reason "BLOCKED(S2-W1) and the watch download run did not pass (outcome ${{ steps.e2e.outcome }}); see out/watch-autorun.log"
+            fi
+          elif [ "${{ steps.e2e.outcome }}" = "success" ]; then
+            ev --level E3 --job watch-e2e --artifact apple-models-watch-sim-UNSIGNED-not-for-release \
+              --reason "E3 SIMULATOR: stories15m download, verify and inference via the DEBUG auto-run hook; stories15m is not watch-class, the hook skips the fit gate (fitOk recorded in ASOM_E2E_RESULT); the one-click UI path is not proven"
+          else
+            ev --level BLOCKED --job watch-e2e --artifact evidence-apple-models-watch \
+              --reason "BLOCKED(S2-W1 watch simulator run: outcome ${{ steps.e2e.outcome }}); slices built but one-click inference did not pass; see out/watch-autorun.log"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-models-watch-sim-UNSIGNED-not-for-release
+          path: |
+            out/*.log
+            out/*.png
+            apple/AsomEngine/Artifacts/watch-status.json
+            ${{ runner.temp }}/build-watch.log
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-apple-models-watch
+          path: evidence.jsonl
+          retention-days: 7
+      # A red job means the run itself failed. BLOCKED outcomes above are recorded, not hidden, and are not a red job:
+      # the S2 gate reads the BLOCKED evidence line.
+      - name: Fail the job when the watch run failed although a runtime existed
+        if: always() && steps.runtime.outputs.present == 'true' && steps.e2e.outcome == 'failure'
+        run: |
+          echo "the watch auto-run did not prove what its engine state can prove (see the log above)"
+          exit 1
+
+  # E1: compile only, unsigned. Not a run.
+  device-builds:
+    name: device-builds (generic iOS and watchOS, unsigned, E1)
+    needs: guard
+    runs-on: macos-26
+    env:
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          mkdir -p out
+      - name: Install pinned XcodeGen
+        run: bash apple/App/ci/install_xcodegen.sh
+      - name: Generate the project
+        run: xcodegen generate --spec apple/App/project.yml
+      - name: "Build for generic iOS, unsigned (stub engine, no Artifacts here)"
+        run: |
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomMobile \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd-ios-device \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ios-device-build.log
+          grep -F '** BUILD SUCCEEDED **' out/ios-device-build.log
+          bin="$(find build/dd-ios-device/Build/Products -maxdepth 3 -path '*AsomMobile.app/AsomMobile' -type f | head -1)"
+          test -n "$bin"
+          lipo -info "$bin" | tee out/ios-device-archs.txt
+      - name: Build for generic watchOS, unsigned
+        run: |
+          xcodebuild build -project apple/App/AsomApp.xcodeproj -scheme AsomWatch \
+            -destination 'generic/platform=watchOS' -derivedDataPath build/dd-watch-device \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/watch-device-build.log
+          grep -F '** BUILD SUCCEEDED **' out/watch-device-build.log
+          bin="$(find build/dd-watch-device/Build/Products -maxdepth 3 -path '*AsomWatch.app/AsomWatch' -type f | head -1)"
+          test -n "$bin"
+          lipo -info "$bin" | tee out/watch-device-archs.txt
+      - name: Evidence lines
+        run: |
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform ios --level E1 \
+            --job device-builds --artifact apple-models-device-builds-UNSIGNED-not-for-release
+          python3 -I apple/App/ci/evidence_models.py --out evidence.jsonl --platform watchos --level E1 \
+            --job device-builds --artifact apple-models-device-builds-UNSIGNED-not-for-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-models-device-builds-UNSIGNED-not-for-release
+          path: |
+            out/*.log
+            out/*-archs.txt
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-apple-models-device-builds
+          path: evidence.jsonl
+          retention-days: 7

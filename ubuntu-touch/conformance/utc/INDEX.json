@@ -1,0 +1,38 @@
+[
+ {
+  "path": "UTC01-framing.json",
+  "sha256": "a9ca878f70d68db2ef0028af6f77b4aec0aa37d9a6468c7adb2a5b06ebf0063f",
+  "family": "UTC01",
+  "status": "normative"
+ },
+ {
+  "path": "UTC02-lifecycle.json",
+  "sha256": "723f562a367d9da49e406a6dcfafb02a43c1ba4874fbcff58c65ba9f1d91e4fd",
+  "family": "UTC02",
+  "status": "normative"
+ },
+ {
+  "path": "UTC03-projection.json",
+  "sha256": "c964be6316ea6e4a2990a0c903cbf36573d7277ee94fe713c9b49ebbd0ab69fa",
+  "family": "UTC03",
+  "status": "normative"
+ },
+ {
+  "path": "UTC04-errors.json",
+  "sha256": "9edc732561aaa292c29431089074015bd604fe17a1434f2d80de407340212810",
+  "family": "UTC04",
+  "status": "normative"
+ },
+ {
+  "path": "UTC05-hygiene.json",
+  "sha256": "d96c9197db4863c9cd82525c12289235643409be790adeb07452ab72cb77a293",
+  "family": "UTC05",
+  "status": "normative"
+ },
+ {
+  "path": "UTC06-models.json",
+  "sha256": "2b05c1b0df84d0fb0555f50c20f708d8d472a58df892fce038f0ec5837600786",
+  "family": "UTC06",
+  "status": "normative"
+ }
+]

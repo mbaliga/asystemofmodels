@@ -1,0 +1,2 @@
+# Vectors on which the JVM lane and the Swift mesh lane print different verdicts: NONE at the time of writing.
+# A new disagreement fails apple/ci/lane_diff.py until it is explained here with its reason.

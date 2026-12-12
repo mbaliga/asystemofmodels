@@ -1,0 +1,712 @@
+{
+ "family": "W10",
+ "confVersion": "0.2.0",
+ "specRefs": [
+  "docs/design/program/S3_PLAN.md 4.6",
+  "trust.md 6.6, R41-T-06"
+ ],
+ "vectors": [
+  {
+   "id": "W10-001",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "10.1.2.3:11436 from qr",
+   "input": {
+    "kind": "dest",
+    "addr": "10.1.2.3",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-002",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "172.16.0.1:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "172.16.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-003",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "172.31.255.254:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "172.31.255.254",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-004",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "172.15.255.255:11436 from lastKnown",
+   "input": {
+    "kind": "dest",
+    "addr": "172.15.255.255",
+    "port": 11436,
+    "source": "lastKnown",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-005",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "172.32.0.1:11436 from qr",
+   "input": {
+    "kind": "dest",
+    "addr": "172.32.0.1",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-006",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "192.168.1.20:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "192.168.1.20",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-007",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "192.169.0.1:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "192.169.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-008",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "169.254.10.10:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "169.254.10.10",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-009",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "hostile HELLO endpoint in the overlay range without a user-selected overlay interface",
+   "input": {
+    "kind": "dest",
+    "addr": "100.64.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "OVERLAY_NOT_SELECTED"
+   }
+  },
+  {
+   "id": "W10-010",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "100.127.255.254:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "100.127.255.254",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": true,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-011",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "100.63.255.255:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "100.63.255.255",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": true,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-012",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "100.128.0.1:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "100.128.0.1",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": true,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-013",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "hostile HELLO endpoint: a public address",
+   "input": {
+    "kind": "dest",
+    "addr": "203.0.113.7",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-014",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a stale last-known address that became public is still refused",
+   "input": {
+    "kind": "dest",
+    "addr": "8.8.8.8",
+    "port": 11436,
+    "source": "lastKnown",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-015",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "0.0.0.0:11436 from qr",
+   "input": {
+    "kind": "dest",
+    "addr": "0.0.0.0",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "WILDCARD"
+   }
+  },
+  {
+   "id": "W10-016",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "255.255.255.255:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "255.255.255.255",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "BROADCAST"
+   }
+  },
+  {
+   "id": "W10-017",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "hostile HELLO endpoint: the mDNS group",
+   "input": {
+    "kind": "dest",
+    "addr": "224.0.0.251",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "MULTICAST"
+   }
+  },
+  {
+   "id": "W10-018",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "239.255.255.250:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "239.255.255.250",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "MULTICAST"
+   }
+  },
+  {
+   "id": "W10-019",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "loopback is refused outside the test-only policy",
+   "input": {
+    "kind": "dest",
+    "addr": "127.0.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-020",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "loopback under the test-only policy",
+   "input": {
+    "kind": "dest",
+    "addr": "127.0.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH_PLUS_LOOPBACK_FOR_TESTS"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-021",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "::1:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "::1",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-022",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "::1:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "::1",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH_PLUS_LOOPBACK_FOR_TESTS"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-023",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fd7a:115c:a1e0::1:11436 from qr",
+   "input": {
+    "kind": "dest",
+    "addr": "fd7a:115c:a1e0::1",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-024",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "uppercase IPv6 is judged by its class",
+   "input": {
+    "kind": "dest",
+    "addr": "FD7A:115C::A",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-025",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fe80::1:11436 from lastKnown",
+   "input": {
+    "kind": "dest",
+    "addr": "fe80::1",
+    "port": 11436,
+    "source": "lastKnown",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-026",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fc00::5:11436 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "fc00::5",
+    "port": 11436,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-027",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "2001:db8::1:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "2001:db8::1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-028",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "2606:4700::1111:11436 from lastKnown",
+   "input": {
+    "kind": "dest",
+    "addr": "2606:4700::1111",
+    "port": 11436,
+    "source": "lastKnown",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_PRIVATE"
+   }
+  },
+  {
+   "id": "W10-029",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": ":::11436 from qr",
+   "input": {
+    "kind": "dest",
+    "addr": "::",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "WILDCARD"
+   }
+  },
+  {
+   "id": "W10-030",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "ff02::fb:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "ff02::fb",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "MULTICAST"
+   }
+  },
+  {
+   "id": "W10-031",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "hostile HELLO endpoint: IPv4-mapped form of a private address",
+   "input": {
+    "kind": "dest",
+    "addr": "::ffff:a00:1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "IPV4_MAPPED"
+   }
+  },
+  {
+   "id": "W10-032",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "dotted-tail IPv6 is not a strict literal",
+   "input": {
+    "kind": "dest",
+    "addr": "::ffff:10.0.0.1",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_AN_IP_LITERAL"
+   }
+  },
+  {
+   "id": "W10-033",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "fe80::1%eth0:11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "fe80::1%eth0",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "ZONE_ID"
+   }
+  },
+  {
+   "id": "W10-034",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "a DNS name is never dialled",
+   "input": {
+    "kind": "dest",
+    "addr": "printer.local",
+    "port": 11436,
+    "source": "qr",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_AN_IP_LITERAL"
+   }
+  },
+  {
+   "id": "W10-035",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "10.0.0.1:0 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "10.0.0.1",
+    "port": 0,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "BAD_PORT"
+   }
+  },
+  {
+   "id": "W10-036",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "10.0.0.1:65536 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "10.0.0.1",
+    "port": 65536,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "BAD_PORT"
+   }
+  },
+  {
+   "id": "W10-037",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "10.0.0.1:65535 from user",
+   "input": {
+    "kind": "dest",
+    "addr": "10.0.0.1",
+    "port": 65535,
+    "source": "user",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "ok": "Eligible"
+   }
+  },
+  {
+   "id": "W10-038",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": "leading zeros are not accepted",
+   "input": {
+    "kind": "dest",
+    "addr": "08.8.8.8",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_AN_IP_LITERAL"
+   }
+  },
+  {
+   "id": "W10-039",
+   "origin": "hand",
+   "status": "normative",
+   "oracle": "self",
+   "description": ":11436 from hello",
+   "input": {
+    "kind": "dest",
+    "addr": "",
+    "port": 11436,
+    "source": "hello",
+    "overlaySelected": false,
+    "policy": "MESH"
+   },
+   "expect": {
+    "reject": "NOT_AN_IP_LITERAL"
+   }
+  }
+ ]
+}

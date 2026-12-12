@@ -1,0 +1,277 @@
+package xyz.mdhv.asom.mesh.identity
+
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.PrivateKey
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.PKCS8EncodedKeySpec
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import xyz.mdhv.asom.manifest.Es256
+import xyz.mdhv.asom.manifest.SigCodec
+import xyz.mdhv.asom.manifest.Spki
+import xyz.mdhv.asom.mesh.tls.MeshIdentity
+import xyz.mdhv.asom.mesh.trust.CertTemplates
+
+/** The node identity key port. It is defined in `:core:manifest` (the composer signs through it) and re-exported here. */
+typealias NikSigner = xyz.mdhv.asom.manifest.NikSigner
+
+/** A freshly issued leaf and the instant it expires. */
+class IssuedLeaf(val identity: MeshIdentity, val notAfterEpochSec: Long)
+
+/**
+ * Where the TLS leaf key lives between starts. The DEFAULT is [MemoryLeafStore]: nothing is ever written, so a restart regenerates the leaf
+ * (S3_PLAN 4.8). Android supplies a Keystore-backed store and Apple a Keychain-backed one (T9); those hold the key in hardware and hand back
+ * a ready [IssuedLeaf].
+ */
+interface LeafStore {
+    fun load(): IssuedLeaf?
+    fun save(leaf: IssuedLeaf)
+}
+
+/** Memory only. [save] keeps the value for this process; [load] is empty at every start. Nothing touches a file. */
+class MemoryLeafStore : LeafStore {
+    @Volatile private var leaf: IssuedLeaf? = null
+
+    override fun load(): IssuedLeaf? = leaf
+
+    override fun save(leaf: IssuedLeaf) {
+        this.leaf = leaf
+    }
+}
+
+/**
+ * Issues the node certificate and a P-256 session leaf signed by the NIK. The leaf validity is at most 14 days
+ * ([CertTemplates.LEAF_LIFETIME_SEC]). The leaf key is generated in process and is never written by this class.
+ */
+class LeafIssuer(private val nik: NikSigner, private val store: LeafStore = MemoryLeafStore(), private val clockSec: () -> Long = { System.currentTimeMillis() / 1000 }) {
+    private val rnd = SecureRandom()
+
+    /** The stored leaf while it has more than a day left, otherwise a fresh one (saved to the store). */
+    @Synchronized fun current(): IssuedLeaf {
+        val now = clockSec()
+        store.load()?.let { if (it.notAfterEpochSec - now > 86_400L) return it }
+        val fresh = issue(now)
+        store.save(fresh)
+        return fresh
+    }
+
+    fun issue(nowSec: Long = clockSec()): IssuedLeaf {
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val leafSpki = kp.public.encoded
+        val nodeCert = signedCert(CertTemplates.nodeTbs(nik.spkiDer, serial(), nowSec))
+        val leafCert = signedCert(CertTemplates.leafTbs(nik.spkiDer, leafSpki, serial(), nowSec))
+        return IssuedLeaf(MeshIdentity(nodeCert, leafCert, kp.private), nowSec + CertTemplates.LEAF_LIFETIME_SEC)
+    }
+
+    private fun serial(): ByteArray = ByteArray(16).also { rnd.nextBytes(it); it[0] = (it[0].toInt() and 0x7F).toByte() }
+
+    private fun signedCert(tbs: ByteArray): ByteArray {
+        val raw = when (val r = SigCodec.derToRaw(nik.signEs256Der(tbs))) {
+            is SigCodec.Result.Ok -> Es256.normaliseLowS(r.bytes)
+            is SigCodec.Result.Reject -> throw IOException("the NIK returned a malformed DER signature: ${r.why}")
+        }
+        return CertTemplates.assemble(tbs, raw)
+    }
+}
+
+/** The ACL or permission situation of a stored secret. */
+enum class FileProtection { POSIX_0600, ACL_OWNER_ONLY_UNVERIFIED, NONE_UNVERIFIED }
+
+class NikStoreException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/**
+ * T0 file tier of the NIK (S3_PLAN 4.8, trust T0/T17(f)): a PKCS#8 P-256 key in a file written atomically with mode 0600. It refuses to read
+ * or replace a symlink or a non-regular file, and it refuses a path inside the ledger directory (the ledger is exportable; the key must never
+ * travel with it). On a file system without POSIX permissions an owner-only ACL is attempted and the result is labelled UNVERIFIED.
+ *
+ * An optional passphrase wraps the key: `PBKDF2WithHmacSHA256` with at least 600 000 iterations and AES-256-GCM. The passphrase arrives as a
+ * `CharArray` from the platform and is wiped after use. The key is generated by [openOrCreate] only, which the host calls at first mesh enable.
+ */
+class FileNikStore(private val file: Path, private val ledgerDir: Path? = null, private val iterations: Int = DEFAULT_ITERATIONS) {
+    init {
+        require(iterations >= MIN_ITERATIONS) { "PBKDF2 needs at least $MIN_ITERATIONS iterations" }
+    }
+
+    fun exists(): Boolean = Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+
+    fun protection(): FileProtection =
+        if (Files.getFileAttributeView(file.parent ?: file, java.nio.file.attribute.PosixFileAttributeView::class.java) != null) FileProtection.POSIX_0600
+        else if (Files.getFileAttributeView(file.parent ?: file, AclFileAttributeView::class.java) != null) FileProtection.ACL_OWNER_ONLY_UNVERIFIED
+        else FileProtection.NONE_UNVERIFIED
+
+    /** Loads the key, creating it when absent. [passphrase] is required to read a wrapped key; a new key is wrapped when one is given. */
+    fun openOrCreate(passphrase: CharArray? = null, keyStorage: String = "file"): FileNik {
+        checkLocation()
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return load(passphrase, keyStorage)
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        write(kp, passphrase)
+        return FileNik(kp.private, kp.public.encoded, keyStorage)
+    }
+
+    fun load(passphrase: CharArray?, keyStorage: String = "file"): FileNik {
+        checkLocation()
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw NikStoreException("the NIK path is not a regular file (symlinks and special files are refused)")
+        val bytes = Files.readAllBytes(file)
+        val pkcs8 = if (bytes.size > MAGIC.size && bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) unwrap(bytes, passphrase) else bytes
+        val key = try {
+            KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
+        } catch (e: Exception) {
+            throw NikStoreException("the NIK file is not a P-256 PKCS#8 key", e)
+        }
+        val spki = derivePublic(key)
+        return FileNik(key, spki, keyStorage)
+    }
+
+    private fun checkLocation() {
+        val abs = file.toAbsolutePath().normalize()
+        if (ledgerDir != null && abs.startsWith(ledgerDir.toAbsolutePath().normalize())) throw NikStoreException("the NIK must live outside the ledger directory")
+        val parent = abs.parent ?: throw NikStoreException("the NIK path has no parent directory")
+        Files.createDirectories(parent)
+        if (Files.isSymbolicLink(file)) throw NikStoreException("the NIK path is a symlink")
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw NikStoreException("the NIK path is not a regular file")
+    }
+
+    private fun write(kp: KeyPair, passphrase: CharArray?) {
+        val pkcs8 = kp.private.encoded
+        val payload = if (passphrase != null) wrap(pkcs8, passphrase) else pkcs8
+        val tmp = Files.createTempFile(file.toAbsolutePath().parent, ".nik", ".tmp")
+        try {
+            restrict(tmp)
+            Files.write(tmp, payload, StandardOpenOption.TRUNCATE_EXISTING)
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+        restrict(file)
+    }
+
+    private fun restrict(p: Path) {
+        try {
+            Files.setPosixFilePermissions(p, PosixFilePermissions.fromString("rw-------"))
+        } catch (_: UnsupportedOperationException) {
+            val acl = Files.getFileAttributeView(p, AclFileAttributeView::class.java) ?: return
+            val owner = Files.getOwner(p)
+            acl.acl = listOf(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner).setPermissions(*AclEntryPermission.values()).build())
+        }
+    }
+
+    private fun wrap(pkcs8: ByteArray, pass: CharArray): ByteArray {
+        val rnd = SecureRandom()
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val key = derive(pass, salt, iterations)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        c.updateAAD(MAGIC)
+        val ct = c.doFinal(pkcs8)
+        val out = ByteBuffer.allocate(MAGIC.size + 4 + salt.size + iv.size + ct.size)
+        out.put(MAGIC).putInt(iterations).put(salt).put(iv).put(ct)
+        return out.array()
+    }
+
+    private fun unwrap(bytes: ByteArray, pass: CharArray?): ByteArray {
+        if (pass == null) throw NikStoreException("the NIK is passphrase-wrapped and no passphrase was supplied")
+        val b = ByteBuffer.wrap(bytes)
+        b.position(MAGIC.size)
+        val iter = b.int
+        if (iter < MIN_ITERATIONS) throw NikStoreException("the wrapped NIK declares too few PBKDF2 iterations")
+        val salt = ByteArray(16).also { b.get(it) }
+        val iv = ByteArray(12).also { b.get(it) }
+        val ct = ByteArray(b.remaining()).also { b.get(it) }
+        return try {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, derive(pass, salt, iter), GCMParameterSpec(128, iv))
+            c.updateAAD(MAGIC)
+            c.doFinal(ct)
+        } catch (e: Exception) {
+            throw NikStoreException("wrong passphrase or a corrupt NIK file", e)
+        }
+    }
+
+    private fun derive(pass: CharArray, salt: ByteArray, iter: Int): SecretKeySpec {
+        val spec = PBEKeySpec(pass, salt, iter, 256)
+        try {
+            return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun derivePublic(priv: PrivateKey): ByteArray {
+        // The JDK has no direct "public from private" call for EC; recompute Q = d*G with the key's own parameters.
+        val ec = priv as? java.security.interfaces.ECPrivateKey ?: throw NikStoreException("not an EC key")
+        val params = ec.params
+        val q = scalarMult(params, ec.s)
+        val spec = java.security.spec.ECPublicKeySpec(q, params)
+        return KeyFactory.getInstance("EC").generatePublic(spec).encoded
+    }
+
+    private fun scalarMult(params: java.security.spec.ECParameterSpec, k: java.math.BigInteger): java.security.spec.ECPoint {
+        val p = (params.curve.field as java.security.spec.ECFieldFp).p
+        val a = params.curve.a
+        fun add(x: java.security.spec.ECPoint, y: java.security.spec.ECPoint): java.security.spec.ECPoint {
+            if (x == java.security.spec.ECPoint.POINT_INFINITY) return y
+            if (y == java.security.spec.ECPoint.POINT_INFINITY) return x
+            val lambda = if (x.affineX == y.affineX) {
+                if (x.affineY.add(y.affineY).mod(p).signum() == 0) return java.security.spec.ECPoint.POINT_INFINITY
+                x.affineX.pow(2).multiply(java.math.BigInteger.valueOf(3)).add(a).multiply(x.affineY.shiftLeft(1).modInverse(p)).mod(p)
+            } else {
+                y.affineY.subtract(x.affineY).multiply(y.affineX.subtract(x.affineX).modInverse(p)).mod(p)
+            }
+            val rx = lambda.pow(2).subtract(x.affineX).subtract(y.affineX).mod(p)
+            val ry = lambda.multiply(x.affineX.subtract(rx)).subtract(x.affineY).mod(p)
+            return java.security.spec.ECPoint(rx, ry)
+        }
+        var result = java.security.spec.ECPoint.POINT_INFINITY
+        var addend = params.generator
+        var n = k
+        while (n.signum() > 0) {
+            if (n.testBit(0)) result = add(result, addend)
+            addend = add(addend, addend)
+            n = n.shiftRight(1)
+        }
+        return result
+    }
+
+    companion object {
+        const val MIN_ITERATIONS = 600_000
+        const val DEFAULT_ITERATIONS = 600_000
+        private val MAGIC = "ASOMNIK1".toByteArray(Charsets.US_ASCII)
+    }
+}
+
+/** A NIK held in process memory after the file was read. The private key is never exposed; it only signs. */
+class FileNik internal constructor(private val key: PrivateKey, override val spkiDer: ByteArray, override val keyStorage: String) : NikSigner {
+    override val pin: String get() = Spki.nodeId(spkiDer)
+
+    override fun signEs256Der(message: ByteArray): ByteArray {
+        val s = Signature.getInstance("SHA256withECDSA")
+        s.initSign(key)
+        s.update(message)
+        return s.sign()
+    }
+}

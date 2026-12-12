@@ -1,0 +1,393 @@
+name: mesh-e2e
+
+# S3 s3-fleet (AD-16). Hosted runs are VIRTUALIZED - NOT DEVICE EVIDENCE (E5). Every owner device row stays NEEDS-DEVICE-VALIDATION (docs/DEVICE_CHECKLIST_S3.md).
+# Every artifact is UNSIGNED, not for release, kept 7 days. Real keys are never used here: the key typed into node A is a generated dummy. A hosted runner that is cancelled or never
+# starts (capacity) is BLOCKED(runner capacity), never a pass: `evidence` fails the run on a missing leg.
+#
+#   build             ubuntu-24.04: the desktop .deb and tarball (build-app-image.sh, build-packages.sh, then check-package.sh), the node fleet kit, the asom-loadgen package, the llama.cpp
+#                     build (cached) staged beside them. Also: the loadgen unit tests, both checkers' selftests, the desktop law and workflow law.
+#   linux-fleet       ubuntu-24.04 (x86_64 asserted): FIVE REAL NODES in Docker on `docker network create --internal --ipv6=false --subnet 172.30.0.0/24 asomfleet` (no outside egress, no default
+#                     route, so the core `no-gw` fingerprint applies for the whole run):
+#                       A  debian:13           `apt-get install -y` of the .deb                       (the requester that also holds the dummy key and the advisor)
+#                       B  archlinux:base      the tarball
+#                       C  ubuntu:24.04        the tarball
+#                       D  ubuntu:24.04        the tarball, one CPU so the engine has one thread (slow)
+#                       E  ubuntu:24.04        the tarball + the TESTKIT slow lender (scripted engine, 2 tok/s): labelled test-only
+#                     Each node is started by run-node.sh from its INSTALLED jars with the node fleet kit appended to the class path (the package launchers have no such hook), ASOM_TESTKIT=1 and
+#                     the sentinel: TEST ONLY, it enables the FrameTap (decrypted peer frames, JSONL) on every node. Then, through the real CLI under a pty (the tty handoff): mesh enable, lan confirm
+#                     eth0, full-mesh pairing A-D plus A-E with a typed SAS (one wrong code refused first), grants, manifest share, lending on B-E, a dummy key on A, the advisor on A (SmolLM2-360M,
+#                     sha-verified, a second engine instance), MeshTrace on A and B. Load: asom-loadgen on A and B at once, builtin:sustained for 10 min (>= 600 requests). Chaos on a clock:
+#                     docker kill C at 3 min, docker start C at 5 min, B's address changed inside the subnet at 6 min (disconnect, connect --ip), A revokes D at 8 min. Then a 3 min idle window.
+#                     tcpdump on the bridge for the whole run with BPF `ip and (tcp or udp)` (ARP, IPv6 ND/MLD and IGMP are outside that filter by construction; IPv6 is off on the network).
+#                     tools/mesh/fleet_assert.py prints one PASS, FAIL, BLOCKED or NOTE line per check; the Kotlin asom-loadgen report and the independent join_ledgers.py must agree.
+#                     BLOCKED today, said on its line and in docs/s3/FLEET.md: cloud service by A and the key-leak positive control from a mock provider log (the desktop node wires no cloud members and
+#                     MeshHooks has no provider seam: BLOCKED(node-defect)).
+#                     Base images, pinned by digest (resolved from the Docker Hub registry API on 2026-12-10; the same values are in tools/mesh/fleet_run.py BASES):
+#                       debian:13        @sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+#                       archlinux:base   @sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
+#                       ubuntu:24.04     @sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+#                       debian:12 (probe) @sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+#                     archlinux:base and ubuntu:24.04 are rolling tags: the digest freezes the userland of that day.
+#   debian12-probe    informational: `apt-get install -y` of the .deb on debian:12 with network (the apt result), then, separately, ldd and an engine-load attempt on the native library
+#                     (the glibc question, OD-S3-11). Neither failure fails the workflow.
+#   windows-3node     windows-2025: three real node processes (WinTestLauncher: loopback test network, file key tier injected, the gate answered Open) on ports 11436, 11437 and 11438, driven through their
+#                     own consoles (the Windows node serves no control socket in S3, so asom-loadgen cannot send requests there: BLOCKED(node-defect)); 200 chat requests, one node killed and restarted;
+#                     the printed firewall rule added per port as admin (a labelled rehearsal: the test launcher does not consult the gate), ledgers joined and checked.
+#   macos-3node       macos-26 (arm64); macos-15-intel as the labelled fallback: the same, without firewall rules.
+#   evidence          one evidence.jsonl (E5) from every leg.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/mesh/**"
+      - "desktop/loadgen/**"
+      - "desktop/node-core/**"
+      - "desktop/node/**"
+      - "core/mesh/**"
+      - "core/mesh-router/**"
+      - ".github/workflows/mesh-e2e.yml"
+  pull_request:
+    paths:
+      - "tools/mesh/**"
+      - "desktop/loadgen/**"
+      - "desktop/node-core/**"
+      - "desktop/node/**"
+      - "core/mesh/**"
+      - "core/mesh-router/**"
+      - ".github/workflows/mesh-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesh-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build the fleet inputs (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner architecture
+        run: test "$(uname -m)" = "x86_64" && echo "runner $(uname -m) (VIRTUALIZED - NOT DEVICE EVIDENCE)"
+      - name: static checks, both checkers' selftests, desktop law
+        run: |
+          python3 -I tools/mesh/join_ledgers.py --selftest
+          python3 -I tools/mesh/fleet_assert.py --selftest
+          python3 -I desktop/tools/check_law.py
+          python3 -I desktop/tools/check_law.py --selftest
+          python3 -I desktop/tools/check_workflows.py .github/workflows/mesh-e2e.yml .github/workflows/desktop-linux.yml
+      - name: loadgen unit tests (determinism, report math, both checkers agree, negative controls)
+        run: ./gradlew -p desktop :loadgen:test --console=plain
+      - name: the node, the node fleet kit (TEST ONLY) and the loadgen package
+        run: |
+          ./gradlew -p desktop :node:installDist :loadgen:fleetkitInstall --console=plain
+          bash tools/mesh/package_loadgen.sh --os linux --arch x86_64 --out "$RUNNER_TEMP/lg"
+      - name: app image, tarball and deb (the packages the fleet installs), then the package check
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq squashfs-tools rpm cpio
+          bash desktop/packaging/linux/build-app-image.sh --arch x86_64 --no-gradle --out "$RUNNER_TEMP/img"
+          bash desktop/packaging/linux/build-packages.sh --image "$(ls -d "$RUNNER_TEMP"/img/asom-desktop-*-linux-x86_64)" --out "$RUNNER_TEMP/dist"
+          bash desktop/packaging/check-package.sh "$RUNNER_TEMP"/dist/*.tar.gz "$RUNNER_TEMP"/dist/*.deb
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: native
+        with:
+          path: engine/build/native/linux-x86_64
+          key: fleet-native-linux-x86_64-${{ hashFiles('engine/llama.lock', 'engine/tools/build_native.sh', 'engine/native/**') }}
+      - name: build the native engine (llama.cpp by engine/llama.lock; CPU backends)
+        if: steps.native.outputs.cache-hit != 'true'
+        run: bash engine/tools/build_native.sh --jobs 4
+      - name: stage the inputs
+        run: |
+          mkdir -p "$RUNNER_TEMP/in/pkgs" "$RUNNER_TEMP/in/kit"
+          cp "$RUNNER_TEMP"/dist/asom-desktop_*.deb "$RUNNER_TEMP"/dist/asom-desktop-*-linux-x86_64.tar.gz "$RUNNER_TEMP/in/pkgs/"
+          cp -r desktop/loadgen/build/fleetkit/lib "$RUNNER_TEMP/in/kit/lib"
+          cp -r engine/build/native/linux-x86_64 "$RUNNER_TEMP/in/engine"
+          cp "$RUNNER_TEMP"/lg/asom-loadgen-linux-x86_64-UNSIGNED-not-for-release.zip "$RUNNER_TEMP/in/loadgen.zip"
+          ls -la "$RUNNER_TEMP"/in "$RUNNER_TEMP"/in/pkgs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fleet-inputs-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/in
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-loadgen-linux-x86_64-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/lg/asom-loadgen-linux-x86_64-UNSIGNED-not-for-release.zip*
+          retention-days: 7
+
+  linux-fleet:
+    name: linux fleet, five real nodes in Docker (ubuntu-24.04, x86_64)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner architecture (the engine and the images are x86_64)
+        run: test "$(uname -m)" = "x86_64" && echo "runner $(uname -m) (VIRTUALIZED - NOT DEVICE EVIDENCE)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fleet-inputs-UNSIGNED-not-for-release
+          path: inputs
+      - name: tools (tcpdump, jq, iproute2)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tcpdump jq iproute2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: models
+          key: fleet-models-${{ hashFiles('fixtures/catalogue.starter.v1.json') }}
+      - name: stories15m (served by every real node) and SmolLM2-360M-Instruct (the advisor on A); size and sha256 verified against the catalogue pin
+        run: |
+          python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir models
+          python3 -I engine/tools/fetch_ci_model.py --id smollm2-360m-instruct-q8 --cache-dir models
+      - name: unpack the loadgen (the host side of the report)
+        run: |
+          mkdir -p lg && unzip -q inputs/loadgen.zip -d lg
+          chmod +x lg/asom-loadgen/bin/asom-loadgen lg/asom-loadgen/runtime/bin/*
+      - name: the images (digest-pinned bases; A installs the .deb with apt-get install -y; B to E extract the tarball)
+        run: |
+          python3 -I tools/mesh/fleet_run.py images --work "$RUNNER_TEMP/fleet-work" --pkgs inputs/pkgs --kit inputs/kit --loadgen lg/asom-loadgen --engine inputs/engine --models models
+          cat "$RUNNER_TEMP/fleet-work/images.json"
+      - name: the fleet, the chaos and the idle window (about 25 minutes)
+        run: python3 -I tools/mesh/fleet_run.py run --out "$RUNNER_TEMP/fleet" --load-seconds 600 --idle-seconds 180 --key-file "$RUNNER_TEMP/fleet.key"
+      - name: the Kotlin report (asom-loadgen) over the exported files
+        if: always()
+        run: |
+          read -r WF WT IF IT < <(jq -r '[(.t0Ms + (.loadSeconds * 50)), (.chaos.killCMs // (.t0Ms + (.loadSeconds * 300))), .idle.fromMs, .idle.toMs] | @tsv' "$RUNNER_TEMP/fleet/meta.json")
+          lg/asom-loadgen/bin/asom-loadgen report --run "$RUNNER_TEMP/fleet" --window-from "$WF" --window-to "$WT" --idle-from "$IF" --idle-to "$IT" --out "$RUNNER_TEMP/fleet/report.json" || true
+          test -s "$RUNNER_TEMP/fleet/report.json"
+      - name: THE ASSERTIONS, one printed line each (PASS, FAIL, BLOCKED, NOTE, SKIP); exit 1 on a FAIL, 3 on a BLOCKED (not a pass)
+        shell: bash
+        run: set -o pipefail; python3 -I tools/mesh/fleet_assert.py --run "$RUNNER_TEMP/fleet" --report "$RUNNER_TEMP/fleet/report.json" --key-file "$RUNNER_TEMP/fleet.key" --evidence "$RUNNER_TEMP/evidence-fleet.jsonl" | tee "$RUNNER_TEMP/fleet/assertions.txt"
+      - name: the independent checker on its own (join_ledgers.py, compared with the Kotlin report)
+        run: python3 -I tools/mesh/join_ledgers.py "$RUNNER_TEMP/fleet" --compare "$RUNNER_TEMP/fleet/report.json" | tee "$RUNNER_TEMP/fleet/join_ledgers.txt"
+      - name: always tear the fleet down, and make the upload set (reports, ledger exports, traces, tap and capture SUMMARIES; no frame bodies, no home directories)
+        if: always()
+        run: |
+          python3 -I tools/mesh/fleet_run.py down || true
+          python3 -I tools/mesh/fleet_assert.py --summaries "$RUNNER_TEMP/fleet" --out "$RUNNER_TEMP/fleet-upload" || true
+          cp "$RUNNER_TEMP"/fleet/{meta.json,report.json,assertions.txt,join_ledgers.txt} "$RUNNER_TEMP/fleet-upload/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/fleet-work/images.json" "$RUNNER_TEMP/fleet-upload/" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fleet-run-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/fleet-upload
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-fleet-linux
+          path: ${{ runner.temp }}/evidence-fleet.jsonl
+          retention-days: 7
+
+  debian12-probe:
+    name: debian:12 probe (informational)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fleet-inputs-UNSIGNED-not-for-release
+          path: inputs
+      - name: the apt result, and separately ldd and an engine-load attempt on the native library (neither failure fails the workflow)
+        run: |
+          mkdir -p "$RUNNER_TEMP/probe"
+          docker pull -q debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+          docker run --rm -v "$PWD/inputs:/in:ro" debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 bash -c '
+            apt-get update -qq; apt-get install -y /in/pkgs/asom-desktop_*.deb > /tmp/apt.log 2>&1; echo "APT_EXIT=$?"; tail -n 5 /tmp/apt.log
+            echo "--- glibc"; ldd --version | head -1
+            echo "--- ldd on the engine library"; ldd -r /in/engine/libasom_engine.so > /tmp/ldd.txt 2>&1; echo "LDD_EXIT=$?"; head -n 20 /tmp/ldd.txt
+            echo "--- engine-load attempt (the packaged node, -Dasom.engine.lib.dir)"
+            /opt/asom/current/lib/runtime/bin/java -Dasom.engine.lib.dir=/in/engine -cp "/opt/asom/current/lib/app/*" xyz.mdhv.asom.desktop.MainKt --self-test > /tmp/load.txt 2>&1; echo "LOAD_EXIT=$?"; grep -i -E "engine|FAIL|OK" /tmp/load.txt | head -n 10
+          ' 2>&1 | tee "$RUNNER_TEMP/probe/debian12.txt" || true
+          python3 - <<'PY'
+          import json, os, re
+          t = open(os.path.join(os.environ["RUNNER_TEMP"], "probe", "debian12.txt"), encoding="utf-8", errors="replace").read()
+          def g(p):
+              m = re.search(p, t)
+              return m.group(1) if m else "?"
+          rows = [("debian12-apt-install", "APT_EXIT=" + g(r"APT_EXIT=(\d+)")), ("debian12-ldd", "LDD_EXIT=" + g(r"LDD_EXIT=(\d+)") + "; glibc " + g(r"ldd \(.*\) ([\d.]+)")), ("debian12-engine-load", "LOAD_EXIT=" + g(r"LOAD_EXIT=(\d+)"))]
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "evidence-probe.jsonl"), "w") as f:
+              for step, d in rows:
+                  f.write(json.dumps({"step": step, "ok": True, "detail": d + " (informational: neither outcome fails the workflow)", "label": "VIRTUALIZED - NOT DEVICE EVIDENCE"}) + "\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-probe-debian12
+          path: |
+            ${{ runner.temp }}/probe/debian12.txt
+            ${{ runner.temp }}/evidence-probe.jsonl
+          retention-days: 7
+
+  windows-3node:
+    name: windows three nodes (windows-2025)
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+          architecture: x64
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: the test-only node for Windows (never a package) and the loadgen package for Windows
+        shell: bash
+        run: |
+          ./gradlew -p desktop :packaging:windows:winplatform:testkitInstall --console=plain
+          bash tools/mesh/package_loadgen.sh --os windows --arch x64 --out "$RUNNER_TEMP/lg"
+      - name: "the printed firewall rule for each mesh port, added as administrator (LABELLED rehearsal: WinTestLauncher answers the gate Open on the loopback test network, so the gate is not what this proves)"
+        shell: pwsh
+        run: |
+          $lib = "desktop/packaging/windows/winplatform/build/testkit/lib/*"
+          foreach ($port in 11436, 11437, 11438) {
+            $printed = & java -cp $lib xyz.mdhv.asom.desktop.cli.AsomCliMainKt mesh firewall --type lan --port $port
+            $printed | Write-Host
+            $rule = $printed | Where-Object { $_ -match '^\s*netsh advfirewall firewall add rule' } | Select-Object -First 1
+            if (-not $rule) { throw "no netsh line was printed for port $port" }
+            cmd /c $rule.Trim()
+            netsh advfirewall firewall show rule name="asom mesh $port" | Write-Host
+          }
+      - name: three real node processes on this machine, 200 chat requests through one borrower, one lender killed and restarted, ledgers joined
+        shell: bash
+        run: |
+          python tools/mesh/console_e2e.py --lib desktop/packaging/windows/winplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.WinTestLauncher --java java \
+            --work "$RUNNER_TEMP/w3" --out "$RUNNER_TEMP/e2e" --requests 200 --ports 11436,11437,11438 --evidence "$RUNNER_TEMP/evidence-windows-3node.jsonl"
+      - name: the Kotlin report over the exported ledgers, and the independent checker
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/lgx" && python -c "import zipfile,sys,os; zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'lg','asom-loadgen-windows-x64-UNSIGNED-not-for-release.zip')).extractall(os.path.join(os.environ['RUNNER_TEMP'],'lgx'))"
+          "$RUNNER_TEMP/lgx/asom-loadgen/runtime/bin/java.exe" -cp "$RUNNER_TEMP/lgx/asom-loadgen/lib/*" xyz.mdhv.asom.loadgen.MainKt report --run "$RUNNER_TEMP/e2e" --out "$RUNNER_TEMP/e2e/report.json" || true
+          python -I tools/mesh/join_ledgers.py "$RUNNER_TEMP/e2e" --compare "$RUNNER_TEMP/e2e/report.json" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: windows-3node-UNSIGNED-not-for-release
+          path: |
+            ${{ runner.temp }}/e2e/**/ledger.jsonl
+            ${{ runner.temp }}/e2e/**/trace.jsonl
+            ${{ runner.temp }}/e2e/**/identity.json
+            ${{ runner.temp }}/e2e/*.json
+            ${{ runner.temp }}/lg/*.zip
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-windows-3node
+          path: ${{ runner.temp }}/evidence-windows-3node.jsonl
+          retention-days: 7
+
+  macos-3node:
+    name: macos three nodes (${{ matrix.runner }}, ${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.fallback }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, arch: arm64, fallback: false }
+          - { runner: macos-15-intel, arch: x86_64, fallback: true }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner architecture (the leg is labelled with it; the intel runner is the labelled FALLBACK)
+        run: test "$(uname -m)" = "${{ matrix.arch }}" && echo "runner $(uname -m) (VIRTUALIZED - NOT DEVICE EVIDENCE)"
+      - name: the Swift helper, the test-only node for macOS (never a package) and the loadgen package
+        run: |
+          swift build -c release --package-path desktop/packaging/macos/helper
+          ./gradlew -p desktop :packaging:macos:macplatform:testkitInstall --console=plain
+          bash tools/mesh/package_loadgen.sh --os macos --arch "${{ matrix.arch }}" --out "$RUNNER_TEMP/lg"
+      - name: three real node processes (MacTestLauncher), 200 chat requests through one borrower, one lender killed and restarted, ledgers joined (no firewall rules on macOS)
+        run: |
+          python3 tools/mesh/console_e2e.py --lib desktop/packaging/macos/macplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher --java java \
+            --jvm-opt="-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
+            --work "$RUNNER_TEMP/m3" --out "$RUNNER_TEMP/e2e" --requests 200 --ports 11436,11437,11438 --evidence "$RUNNER_TEMP/evidence-macos-3node.jsonl"
+      - name: the Kotlin report over the exported ledgers, and the independent checker
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/lgx" && unzip -q "$RUNNER_TEMP/lg/asom-loadgen-macos-${{ matrix.arch }}-UNSIGNED-not-for-release.zip" -d "$RUNNER_TEMP/lgx"
+          chmod +x "$RUNNER_TEMP"/lgx/asom-loadgen/bin/asom-loadgen "$RUNNER_TEMP"/lgx/asom-loadgen/runtime/bin/*
+          "$RUNNER_TEMP/lgx/asom-loadgen/bin/asom-loadgen" report --run "$RUNNER_TEMP/e2e" --out "$RUNNER_TEMP/e2e/report.json" || true
+          python3 -I tools/mesh/join_ledgers.py "$RUNNER_TEMP/e2e" --compare "$RUNNER_TEMP/e2e/report.json" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: macos-3node-${{ matrix.runner }}-UNSIGNED-not-for-release
+          path: |
+            ${{ runner.temp }}/e2e/**/ledger.jsonl
+            ${{ runner.temp }}/e2e/**/trace.jsonl
+            ${{ runner.temp }}/e2e/**/identity.json
+            ${{ runner.temp }}/e2e/*.json
+            ${{ runner.temp }}/lg/*.zip
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-macos-3node-${{ matrix.runner }}
+          path: ${{ runner.temp }}/evidence-macos-3node.jsonl
+          retention-days: 7
+
+  evidence:
+    name: evidence.jsonl (E5)
+    needs: [build, linux-fleet, debian12-probe, windows-3node, macos-3node]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: evidence-*
+          path: ev
+      - name: merge; a failed step or a missing leg (a capacity cancel is BLOCKED(runner capacity)) fails the run
+        run: python3 desktop/packaging/ci/merge_evidence.py ev --out evidence.jsonl --expect evidence-fleet-linux evidence-windows-3node evidence-macos-3node-macos-26
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-jsonl-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7

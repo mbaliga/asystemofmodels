@@ -1,0 +1,267 @@
+# S3 package s3-apple-mesh: apple/AsomMesh, the Swift REQUESTER lane of asom-mesh/1 for iPhone, iPad and Mac (requester only: never listens, never lends, no discovery).
+#
+# EVIDENCE LABELS. linux-swift is E0 (CI hosted VM, unit). macos runs the same unit tests (E0) and then the integration job against the JVM testkit lender on the same
+# runner: 'E5 (two stacks, one runner) CI hosted VM'. NOTHING here is device evidence and nothing is signed: every artefact is UNSIGNED, not for release.
+#
+# This file was written in a container with a Linux Swift toolchain and no macOS, no Xcode and no GitHub Actions. The linux-swift steps (build, test, lines, guards,
+# release build, lane diff against the JVM lines) were run there by hand with the same commands; every macos step is UNVERIFIED until a hosted run has been seen.
+# CI status: CI not yet run. If the macos-26 runner is cancelled for capacity the result is BLOCKED(runner capacity), not a failure and not a pass (job macos-blocked).
+#
+# Action pins are copied from s3-mesh-core.yml and apple-ios.yml (checkout v4.3.1, setup-java v4.9.1, setup-gradle v4.4.3, upload-artifact v4.6.2, download-artifact v4.3.0).
+
+name: apple-mesh
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/AsomMesh/**"
+      - "apple/ci/lane_diff.py"
+      - "core/mesh/**"
+      - "lab/conformance/**"
+      - ".github/workflows/apple-mesh.yml"
+  pull_request:
+    paths:
+      - "apple/AsomMesh/**"
+      - "apple/ci/lane_diff.py"
+      - "core/mesh/**"
+      - "lab/conformance/**"
+      - ".github/workflows/apple-mesh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PKG: apple/AsomMesh
+
+jobs:
+  # E0. The source guards need no Swift toolchain: no SecTrust evaluation, no NWListener, no NWBrowser, no locSeed/locKey, no telemetry import, the loopback
+  # initializer mentioned only by its own definition, Network.framework only in the Transport target, and exactly three packages.
+  guards:
+    name: guards (no SecTrust verifier, no listener, no browser, no loopback path)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Source guards
+        run: ./apple/AsomMesh/ci/guards.sh
+      - name: The negative controls of the lane diff
+        run: python3 -I apple/ci/test_lane_diff.py
+
+  linux-swift:
+    name: linux-swift (ubuntu-24.04, swift:6.1-noble, swift-crypto) E0
+    needs: guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # The image is pinned by digest, the same one as apple-ios.yml and apple-models.yml.
+    container: swift:6.1-noble@sha256:3991e5dd5c40b04580c1e56f1ad6042f3173829b1995ffa53b84957371c25876
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain and architecture
+        run: |
+          swift --version
+          test "$(uname -m)" = "x86_64"
+      - name: Build and test (unit, the lab families read in place, the requester session over an in-memory lender)
+        run: swift test --package-path "$PKG" 2>&1 | tee test.log
+      - name: Test count
+        run: grep -E "Executed [0-9]+ tests" test.log | tail -1
+      - name: Families with counts (W04 S role, W05, W06, W07 requester subset, W10, L02 requester rows; the lender-side kinds are NOT RUN, listed in ci/not-implemented.txt)
+        run: |
+          mkdir -p out
+          swift build --package-path "$PKG" --product asom-mesh-lines
+          "$PKG/.build/debug/asom-mesh-lines" check W04,W05,W06,W07,W10,L02 | tee out/families.txt
+          "$PKG/.build/debug/asom-mesh-lines" lines W04,W05,W06,W07,L02 > out/swift-linux.lines 2> out/swift-linux.notimpl
+          wc -l out/swift-linux.lines
+      - name: Release build, and the loopback initializer is unreachable from it
+        run: |
+          swift build -c release -v --package-path "$PKG" > release.log 2>&1 || { tail -50 release.log; exit 1; }
+          if grep -q -e '-enable-testing' release.log; then echo "the release build was compiled with -enable-testing"; exit 1; fi
+          bin="$(swift build -c release --package-path "$PKG" --show-bin-path)"
+          printf '@testable import AsomMeshCore\nlet p = AddressPolicy.meshPlusLoopbackForTests()\n' > probe.swift
+          if swiftc -typecheck -I "$bin/Modules" probe.swift 2> probe.err; then echo "a @testable import of the RELEASE module succeeded"; exit 1; fi
+          grep -F "was not compiled for testing" probe.err
+      - name: Evidence line (printf, since the Swift image is not assumed to carry python3)
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"apple-lane-linux","step":"S3","level":"E0","sha":"%s","workflow":"apple-mesh","job":"linux-swift","runner":"ubuntu-24.04","arch":"x86_64","artifact":"apple-mesh-linux-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > out/evidence.jsonl
+          cat out/evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apple-mesh-linux-UNSIGNED-not-for-release
+          path: out/
+          retention-days: 7
+
+  # The JVM lane's verdicts on the same families, from the lab's conformance runner in lines mode.
+  jvm-lines:
+    name: jvm-lines (JDK 21, lab conformance runner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANDROID_HOME: ""
+      ANDROID_SDK_ROOT: ""
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Lines mode
+        run: |
+          mkdir -p out
+          # Warm the wrapper distribution with retries: a failed download retried by the next gradlew writes its progress to stdout, into jvm.lines (CI 2026-12-10).
+          for i in 1 2 3 4 5; do ./gradlew --version > /dev/null 2>&1 && break; sleep 20; done
+          ./gradlew -p lab :conformance-runner:run --args='lines W04,W05,W06,W07,L02' --quiet > out/jvm.lines
+          wc -l out/jvm.lines
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apple-mesh-jvm-lines
+          path: out/
+          retention-days: 7
+
+  # Per vector (apple/ci/lane_diff.py): it fails on an unexplained disagreement, on a stale list entry, on a vector one lane printed and the other did not and that is
+  # not listed in ci/not-implemented.txt, and on a vector only the Swift lane printed. known-disagreements.txt is empty: the lanes agree on every vector both print.
+  # Cross-lane agreement is NOT independence: the Swift lane was written from the Kotlin lane's behaviour and the same vectors (oracle: self).
+  lane-diff:
+    name: lane-diff (JVM against Swift on Linux)
+    needs: [jvm-lines, linux-swift]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-mesh-jvm-lines
+          path: jvm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-mesh-linux-UNSIGNED-not-for-release
+          path: swift
+      - name: lane_diff.py
+        run: |
+          python3 -I apple/ci/lane_diff.py jvm/jvm.lines swift/swift-linux.lines \
+            --known apple/AsomMesh/ci/known-disagreements.txt --not-implemented apple/AsomMesh/ci/not-implemented.txt | tee lane-diff.txt
+          ! grep -q '^PROBLEM' lane-diff.txt
+          grep -q 'disagree=0 ' lane-diff.txt
+
+  # E0 unit on macOS (CryptoKit), then E5 integration against the JVM testkit lender on the same runner.
+  macos:
+    name: "macos (macos-26, arm64) - unit E0, integration E5 (two stacks, one runner) CI hosted VM"
+    needs: [guards, jvm-lines]
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASOM_IT_REPORT: ${{ github.workspace }}/out/integration.txt
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Runner, architecture (arm64 asserted) and toolchain
+        run: |
+          mkdir -p out
+          uname -a
+          test "$(uname -m)" = "arm64"
+          sw_vers
+          swift --version
+          xcodebuild -version
+      - name: A throwaway keychain (the leaf identity is created through the Keychain; the runner's own keychain is not touched)
+        run: |
+          security create-keychain -p asom-ci "$RUNNER_TEMP/asom-ci.keychain-db"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/asom-ci.keychain-db"
+          security unlock-keychain -p asom-ci "$RUNNER_TEMP/asom-ci.keychain-db"
+          security list-keychains -d user -s "$RUNNER_TEMP/asom-ci.keychain-db"
+          security default-keychain -s "$RUNNER_TEMP/asom-ci.keychain-db"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Unit tests, E0 (the same families as Linux, with CryptoKit)
+        run: swift test --package-path "$PKG" --skip TestkitIntegrationTests 2>&1 | tee out/unit.log
+      - name: Families with counts on macOS
+        run: |
+          swift build --package-path "$PKG" --product asom-mesh-lines
+          "$PKG/.build/debug/asom-mesh-lines" check W04,W05,W06,W07,W10,L02 | tee out/families-macos.txt
+          "$PKG/.build/debug/asom-mesh-lines" lines W04,W05,W06,W07,L02 > out/swift-macos.lines 2> out/swift-macos.notimpl
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apple-mesh-jvm-lines
+          path: jvm
+      - name: lane_diff.py on macOS (CryptoKit against the JVM lane)
+        run: |
+          python3 -I apple/ci/lane_diff.py jvm/jvm.lines out/swift-macos.lines \
+            --known "$PKG/ci/known-disagreements.txt" --not-implemented "$PKG/ci/not-implemented.txt" | tee out/lane-diff-macos.txt
+          ! grep -q '^PROBLEM' out/lane-diff-macos.txt
+          grep -q 'disagree=0 ' out/lane-diff-macos.txt
+      - name: Build the JVM testkit lender (:core:mesh:testkitDist)
+        run: |
+          ./gradlew :core:mesh:testkitDist --stacktrace
+          mkdir -p "$RUNNER_TEMP/testkit"
+          unzip -q core/mesh/build/testkit-dist/mesh-testkit-UNSIGNED-not-for-release.zip -d "$RUNNER_TEMP/testkit"
+          ls "$RUNNER_TEMP/testkit/bin"
+      - name: Integration, E5 (two stacks, one runner). Pairs as S (a wrong typed code is refused), 5 borrows streamed and not, kill and failover, revoke, hostile servers, joins on attemptId
+        env:
+          ASOM_TESTKIT_DIR: ${{ runner.temp }}/testkit
+        run: |
+          swift test --package-path "$PKG" --filter TestkitIntegrationTests 2>&1 | tee out/integration.log
+          grep -E "Executed [0-9]+ tests" out/integration.log | tail -1
+          ! grep -q "with [1-9][0-9]* failure" out/integration.log
+          # the integration is evidence only if it ran: a skipped test (a lender that did not start, a missing testkit) is a failure here, never a pass
+          if grep -Ei "skipped" out/integration.log; then echo "the integration log reports a skipped test"; exit 1; fi
+          test "$(grep -c "Test Case .* passed" out/integration.log)" -ge 4
+      - name: Release build, no -enable-testing, and no loopback path
+        run: |
+          swift build -c release -v --package-path "$PKG" > release.log 2>&1 || { tail -50 release.log; exit 1; }
+          if grep -q -e '-enable-testing' release.log; then echo "the release build was compiled with -enable-testing"; exit 1; fi
+          bin="$(swift build -c release --package-path "$PKG" --show-bin-path)"
+          printf '@testable import AsomMeshCore\nlet p = AddressPolicy.meshPlusLoopbackForTests()\n' > probe.swift
+          if swiftc -typecheck -I "$bin/Modules" probe.swift 2> probe.err; then echo "a @testable import of the RELEASE module succeeded"; exit 1; fi
+          grep -F "was not compiled for testing" probe.err
+      - name: Evidence lines (unit E0, integration E5)
+        if: always()
+        run: |
+          python3 - <<'PY' > out/evidence.jsonl
+          import json, os
+          base = {"schema": "asom.evidence/1", "platform": "apple-lane-macos", "step": "S3", "sha": os.environ.get("GITHUB_SHA", ""), "workflow": "apple-mesh",
+                  "runner": "macos-26", "arch": "arm64", "artifact": "apple-mesh-macos-UNSIGNED-not-for-release"}
+          print(json.dumps({**base, "level": "E0", "job": "macos-unit"}, separators=(",", ":")))
+          print(json.dumps({**base, "level": "E5", "job": "macos-integration", "label": "two stacks, one runner, CI hosted VM"}, separators=(",", ":")))
+          PY
+          cat out/evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: apple-mesh-macos-UNSIGNED-not-for-release
+          path: out/
+          retention-days: 7
+
+  # A capacity cancel of the macOS runner is BLOCKED(runner capacity). It is recorded, never turned into a pass, and no fallback runner is substituted for the Swift lane.
+  macos-blocked:
+    name: "macos-blocked (BLOCKED(runner capacity) if the macOS job was cancelled)"
+    needs: macos
+    if: ${{ always() && needs.macos.result == 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "BLOCKED(runner capacity): the macos-26 job was cancelled. Nothing was verified on macOS. This is not a failure of the code and not a pass." | tee -a "$GITHUB_STEP_SUMMARY"

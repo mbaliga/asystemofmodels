@@ -1,0 +1,425 @@
+name: engine-native
+
+# S2 engine (s2-engine-jvm): the llama.cpp native engine for every JVM host, built from the pinned tree (engine/llama.lock,
+# fetched by tools/engine/fetch_llama.py, never committed) with the mandatory no-network options and a symbol check.
+#
+# EVIDENCE LEVELS: E1 = native build (unsigned), E0 = JVM unit tests, E4 = real tiny-model inference on the runner CPU.
+# Every E4 line is "VIRTUALIZED - NOT DEVICE EVIDENCE". Android ABIs are E1 ONLY: ARM DL variants are never executed in CI,
+# so every device row stays NEEDS-DEVICE-VALIDATION. Every artifact is UNSIGNED and not for release.
+#
+# STATUS: CI not yet run. This file was written in a Linux container (no Windows, no macOS, no GitHub Actions); every step
+# that is not linux-x86_64 is UNVERIFIED until a hosted run has been seen. Network use here (checkout, Gradle, git fetch of
+# llama.cpp, Hugging Face model download for tests) is CI egress, not app egress: the engine itself makes no network call.
+#
+# Pins (commit SHA, tag in the comment): checkout v4.3.1, setup-java v4.9.1, setup-gradle v4.4.3, upload-artifact v4.6.2 (as
+# in s2-foundation.yml and apple-app.yml); actions/cache v4.3.0 and actions/setup-python v5.6.0 resolved with `git ls-remote`
+# on 2026-12-09.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - "tools/engine/**"
+      - "fixtures/catalogue.starter.v1.json"
+      - "core/**"
+      - "server/**"
+      - ".github/workflows/engine-native.yml"
+  pull_request:
+    paths:
+      - "engine/**"
+      - "tools/engine/**"
+      - "fixtures/catalogue.starter.v1.json"
+      - "core/**"
+      - "server/**"
+      - ".github/workflows/engine-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: desktop ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    # macos-26-intel is informational: its failure never fails the workflow.
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64 (ubuntu-24.04)
+            runner: ubuntu-24.04
+            os: linux
+            arch: x86_64
+            raw_arch: x86_64
+            artifact: engine-native-linux-x86_64-UNSIGNED-not-for-release
+            c6: true
+            avx2: false
+            glibc_max: ""
+            informational: false
+          - label: linux-aarch64 (ubuntu-24.04-arm)
+            runner: ubuntu-24.04-arm
+            os: linux
+            arch: aarch64
+            raw_arch: aarch64
+            artifact: engine-native-linux-aarch64-UNSIGNED-not-for-release
+            c6: false
+            avx2: false
+            glibc_max: "2.39"
+            informational: false
+          - label: windows-x86_64 (windows-2025, MSVC)
+            runner: windows-2025
+            os: windows
+            arch: x86_64
+            raw_arch: AMD64
+            artifact: engine-native-windows-x86_64-UNSIGNED-not-for-release
+            c6: false
+            avx2: false
+            glibc_max: ""
+            informational: false
+          - label: windows-aarch64 (windows-11-arm, clang-cl, no DL)
+            runner: windows-11-arm
+            os: windows
+            arch: aarch64
+            raw_arch: ARM64
+            artifact: engine-native-windows-aarch64-UNSIGNED-not-for-release
+            c6: false
+            avx2: false
+            glibc_max: ""
+            informational: false
+          - label: macos-aarch64 (macos-26, Metal built, n_gpu_layers=0)
+            runner: macos-26
+            os: macos
+            arch: aarch64
+            raw_arch: arm64
+            artifact: engine-native-macos-aarch64-UNSIGNED-not-for-release
+            c6: true
+            avx2: false
+            glibc_max: ""
+            informational: false
+          - label: macos-x86_64 (macos-15-intel, AVX2 asserted)
+            runner: macos-15-intel
+            os: macos
+            arch: x86_64
+            raw_arch: x86_64
+            artifact: engine-native-macos-x86_64-UNSIGNED-not-for-release
+            c6: false
+            avx2: true
+            glibc_max: ""
+            informational: false
+          - label: macos-x86_64 (macos-26-intel, INFORMATIONAL)
+            runner: macos-26-intel
+            os: macos
+            arch: x86_64
+            raw_arch: x86_64
+            artifact: engine-native-macos-x86_64-macos26intel-INFORMATIONAL-UNSIGNED-not-for-release
+            c6: false
+            avx2: true
+            glibc_max: ""
+            informational: true
+    env:
+      # The desktop engine build is pure JVM + CMake: never see an Android SDK (brief section 3).
+      ANDROID_HOME: ""
+      ANDROID_SDK_ROOT: ""
+      STAGE: ${{ github.workspace }}/engine/build/native/${{ matrix.os }}-${{ matrix.arch }}
+      MODELS: ${{ github.workspace }}/engine/build/ci-models
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Assert architecture (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          echo "uname -m = $(uname -m)"
+          test "$(uname -m)" = "${{ matrix.raw_arch }}"
+
+      - name: Assert architecture (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Host "PROCESSOR_ARCHITECTURE = $env:PROCESSOR_ARCHITECTURE"
+          if ($env:PROCESSOR_ARCHITECTURE -ne "${{ matrix.raw_arch }}") { throw "expected ${{ matrix.raw_arch }}" }
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      # JDK 21: Temurin has no Windows aarch64 build of 17; every module still compiles to bytecode 17.
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Evidence file
+        shell: bash
+        run: |
+          mkdir -p engine/build
+          : > engine/build/evidence.jsonl
+
+      - name: Tool guards, selftests and the inert engine/build.gradle.kts check
+        shell: bash
+        run: |
+          python -I engine/tools/check_inert_build_script.py
+          python -I engine/tools/check_inert_build_script.py --selftest
+          python -I engine/tools/check_native_layout.py --selftest
+          python -I engine/tools/make_manifest.py --selftest
+          python -I engine/tools/fetch_ci_model.py --selftest
+          python -I engine/tools/evidence.py --selftest
+          python -I tools/engine/check_no_network_symbols.py --selftest
+          python -I tools/engine/fetch_llama.py --selftest
+
+      - name: Probe clang-cl (windows-11-arm)
+        if: matrix.runner == 'windows-11-arm'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $out = @()
+          $out += "## clang-cl probe on windows-11-arm"
+          $c = Get-Command clang-cl -ErrorAction SilentlyContinue
+          $out += "Get-Command clang-cl: " + ($(if ($c) { $c.Source } else { "NOT ON PATH" }))
+          if ($c) { $out += (& clang-cl --version | Out-String) }
+          foreach ($p in @("C:\Program Files\LLVM\bin\clang-cl.exe", "C:\Program Files (x86)\LLVM\bin\clang-cl.exe")) { $out += "$p exists: $(Test-Path $p)" }
+          $vsw = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vsw) {
+            $out += "vswhere installs:"
+            $out += (& $vsw -all -products * -format text | Out-String)
+            $out += "components with clang: "
+            $out += (& $vsw -all -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath | Out-String)
+          }
+          $out | Tee-Object -FilePath engine/build/clang-cl-probe.txt
+          $out | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: Build native library (E1) with the no-network options, symbol check and library-resolution checks (unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          # ubuntu-24.04-arm's default gcc 13 rejects the '+sme' feature that llama.cpp's armv9.2 DL variant asks for
+          # (CI 2026-12-09); gcc 14 accepts it.
+          if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q gcc-14 g++-14
+            export CC=gcc-14 CXX=g++-14
+          fi
+          bash engine/tools/build_native.sh
+
+      - name: Build native library (E1) with the no-network options, symbol check and library-resolution checks (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./engine/tools/build_native.ps1
+
+      - name: Evidence E1 (native build)
+        shell: bash
+        run: |
+          python -I engine/tools/evidence.py --out engine/build/evidence.jsonl --platform ${{ matrix.os }} --level E1 \
+            --job desktop-${{ matrix.arch }} --artifact ${{ matrix.artifact }} --runner ${{ matrix.runner }} --arch ${{ matrix.arch }}
+
+      - name: Library resolution evidence (RUNPATH / LC_RPATH and install names / dumpbin dependents)
+        shell: bash
+        run: |
+          cd "$STAGE"
+          case "${{ matrix.os }}" in
+            linux)
+              for f in libasom_engine.so libllama.so libggml.so libggml-base.so; do echo "== $f"; readelf -d "$f" | grep -E "RUNPATH|RPATH|SONAME|NEEDED"; done
+              ;;
+            macos)
+              for f in libasom_engine.dylib libllama.dylib libggml.dylib libggml-base.dylib; do echo "== $f"; otool -D "$f"; otool -l "$f" | grep -A2 LC_RPATH; otool -L "$f"; done
+              ;;
+            windows)
+              for f in ggml-base.dll ggml.dll llama.dll asom_engine.dll; do echo "== $f"; dumpbin //nologo //dependents "$f" || true; done
+              ;;
+          esac
+          python -I -c "import json;m=json.load(open('native-manifest.json'));print('profile',m['profile'],'backendDl',m['backendDl']);print('loadOrder',m['loadOrder']);print('compiler',m['compiler']);print('files',len(m['files']))"
+
+      - name: Record the windows-aarch64 build mode (clang-cl, DL OFF)
+        if: matrix.runner == 'windows-11-arm'
+        shell: bash
+        run: |
+          python -I - <<'PY'
+          import json
+          m = json.load(open("engine/build/native/windows-aarch64/native-manifest.json"))
+          print("compiler:", m["compiler"])
+          print("backendDl:", m["backendDl"], "profile:", m["profile"])
+          print("cmakeOptions:", m["cmakeOptions"])
+          assert m["backendDl"] is False and m["profile"] == "windows-arm64", "windows-aarch64 must be the clang-cl no-DL profile"
+          assert "clang" in m["compiler"].lower(), "windows-aarch64 must be built with clang-cl"
+          PY
+
+      - name: glibc of this runner must be at most 2.39 (the Ubuntu Touch 24.04 glibc)
+        if: matrix.glibc_max != ''
+        shell: bash
+        run: |
+          v="$(ldd --version | head -1 | grep -oE '[0-9]+\.[0-9]+$')"
+          echo "glibc $v (limit ${{ matrix.glibc_max }})"
+          python -I -c "import sys;a=tuple(map(int,'$v'.split('.')));b=tuple(map(int,'${{ matrix.glibc_max }}'.split('.')));sys.exit(0 if a<=b else 1)"
+
+      - name: JVM unit tests (E0), no native library
+        shell: bash
+        run: ./gradlew -p engine :engine:jni:test --console=plain
+
+      - name: Evidence E0 (JVM unit)
+        shell: bash
+        run: |
+          python -I engine/tools/evidence.py --out engine/build/evidence.jsonl --platform ${{ matrix.os }} --level E0 \
+            --job desktop-${{ matrix.arch }} --artifact ${{ matrix.artifact }} --runner ${{ matrix.runner }} --arch ${{ matrix.arch }}
+
+      - name: CI model cache key (the pinned sha256 of each model)
+        id: modelkeys
+        shell: bash
+        run: |
+          a="$(python -I engine/tools/fetch_ci_model.py --sha256-of --id stories260k)"
+          b="$(python -I engine/tools/fetch_ci_model.py --sha256-of --id stories15m)"
+          key="$a-$b"
+          if [ "${{ matrix.c6 }}" = "true" ]; then
+            c="$(python -I engine/tools/fetch_ci_model.py --sha256-of --id smollm2-360m-instruct-q8)"
+            key="$key-$c"
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: engine/build/ci-models
+          key: ci-models-${{ steps.modelkeys.outputs.key }}
+
+      - name: Fetch CI models (CI plumbing, sha256 verified against the catalogue pin)
+        shell: bash
+        run: |
+          python -I engine/tools/fetch_ci_model.py --id stories260k --cache-dir "$MODELS"
+          python -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$MODELS"
+          if [ "${{ matrix.c6 }}" = "true" ]; then
+            python -I engine/tools/fetch_ci_model.py --id smollm2-360m-instruct-q8 --cache-dir "$MODELS"
+          fi
+
+      - name: Real inference (E4 VIRTUALIZED - NOT DEVICE EVIDENCE) - EngineConformance, prefill cancel, NLL, AsomServer E2E on 127.0.0.1 port 0
+        shell: bash
+        run: |
+          extra=""
+          if [ "${{ matrix.c6 }}" = "true" ]; then extra="$extra -Pasom.ci.instruct=true"; fi
+          if [ "${{ matrix.avx2 }}" = "true" ]; then extra="$extra -Pasom.expect.avx2=true"; fi
+          ./gradlew -p engine engineTest -Pasom.engine.lib.dir="$STAGE" -Pasom.ci.models.dir="$MODELS" $extra --console=plain 2>&1 | tee engine/build/engineTest.log
+
+      - name: Opt-in explicit 127.0.0.1:11435 proof (the real port, once per runner)
+        shell: bash
+        run: |
+          ./gradlew -p engine engineTest -Pasom.engine.lib.dir="$STAGE" -Pasom.ci.models.dir="$MODELS" -Pasom.e2e.port=11435 --console=plain 2>&1 | tee engine/build/engineTest-11435.log
+
+      - name: Summary of the inference evidence (tok/s, backend info, C4b, ledger row, headers)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### engine-native ${{ matrix.label }}: E4, VIRTUALIZED - NOT DEVICE EVIDENCE"
+            echo '```'
+            grep -hE "tokPerSec|backend|C4b|aborted|NLL |ledger row|echo headers|server bound|/v1/models|no Authorization|manifest:" engine/build/engineTest.log engine/build/engineTest-11435.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Evidence E4 (real inference on the runner CPU)
+        shell: bash
+        run: |
+          python -I engine/tools/evidence.py --out engine/build/evidence.jsonl --platform ${{ matrix.os }} --level E4 \
+            --job desktop-${{ matrix.arch }} --artifact ${{ matrix.artifact }} --runner ${{ matrix.runner }} --arch ${{ matrix.arch }}
+
+      - name: Collect reports
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p engine/build/reports-collected
+          cp -r engine/jni/build/test-results engine/build/reports-collected/jni-test-results 2>/dev/null || true
+          cp -r engine/conformance/build/test-results engine/build/reports-collected/conformance-test-results 2>/dev/null || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ${{ matrix.artifact }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            engine/build/native/${{ matrix.os }}-${{ matrix.arch }}
+            engine/build/engineTest.log
+            engine/build/engineTest-11435.log
+            engine/build/clang-cl-probe.txt
+            engine/build/reports-collected
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-${{ matrix.os }}-desktop-${{ matrix.arch }}${{ matrix.informational && '-informational' || '' }}
+          retention-days: 7
+          path: engine/build/evidence.jsonl
+
+  android-abis:
+    name: android-abis (AAR arm64-v8a armeabi-v7a x86_64, 16 KB alignment, E1 only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NDK_VERSION: "27.3.13750724" # r27d: the newest ndk;27.* that `sdkmanager --list` showed on 2026-12-09
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install the pinned NDK and CMake
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+          echo "ANDROID_NDK_BIN=$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+      - name: Tool selftests
+        run: |
+          python -I engine/tools/check_android_aar.py --selftest
+          python -I tools/engine/check_no_network_symbols.py --selftest
+      - name: Build the AAR (E1) for release and debug
+        run: ./gradlew -p engine :engine:android:assembleRelease :engine:android:assembleDebug --console=plain
+      - name: Check ABIs, 16 KB LOAD alignment, no network symbols, no permission
+        run: |
+          ls -l engine/android/build/outputs/aar/
+          python -I engine/tools/check_android_aar.py engine/android/build/outputs/aar/android-release.aar --abis arm64-v8a,armeabi-v7a --ndk-bin "$ANDROID_NDK_BIN"
+          python -I engine/tools/check_android_aar.py engine/android/build/outputs/aar/android-debug.aar --abis arm64-v8a,armeabi-v7a,x86_64 --ndk-bin "$ANDROID_NDK_BIN"
+      - name: No play-services or firebase on the classpath
+        run: |
+          for c in releaseRuntimeClasspath debugRuntimeClasspath; do
+            ./gradlew -p engine :engine:android:dependencies --configuration "$c" --console=plain > "deps-$c.txt"
+            grep -q "engine:jni" "deps-$c.txt"
+            if grep -Eiq "play-services|firebase|com\.google\.android\.gms" "deps-$c.txt"; then echo "FAIL: GMS or Firebase on $c"; cat "deps-$c.txt"; exit 1; fi
+            echo "OK $c: engine:jni present (positive control), no play-services, no firebase"
+          done
+      - name: Evidence E1 (android)
+        run: |
+          mkdir -p engine/build
+          python -I engine/tools/evidence.py --out engine/build/evidence.jsonl --platform android --level E1 \
+            --job android-abis --artifact engine-android-aar-UNSIGNED-not-for-release --runner ubuntu-24.04 --arch x86_64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: engine-android-aar-UNSIGNED-not-for-release
+          retention-days: 7
+          path: engine/android/build/outputs/aar/*.aar
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-android-android-abis
+          retention-days: 7
+          path: engine/build/evidence.jsonl

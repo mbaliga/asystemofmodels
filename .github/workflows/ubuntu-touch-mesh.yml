@@ -1,0 +1,380 @@
+name: ubuntu-touch-mesh
+
+# S3 package s3-ubuntu-touch: Ubuntu Touch as a BORROW-ONLY member of the owner's mesh (pairs as D with a listener only during the 120 s window,
+# dials only while focused, callerPkg self-ui:ut, keyless, file NIK, memory-only leaf, contract ledger rows). A NEW workflow: ubuntu-touch.yml,
+# ubuntu-touch-app.yml and ubuntu-touch-engine.yml run on overlapping paths and are untouched. It SHIPS NOTHING: every artifact is UNSIGNED and named so.
+#
+# Evidence levels (docs/design/program/ARCHITECTURE.md, evidence.jsonl, schema asom.evidence/1, step S3):
+#   jvm            E0  ./gradlew -p ubuntu-touch/jvm utTest: the host tests incl. the mesh host against a real second MeshNode (window lifetime, WIFI and ETHERNET
+#                      accepted, CELLULAR and OTHER refused, wrong typed code refused, five borrows, focus gating, contract ledger rows, S2 rows still readable),
+#                      the UTC01-UTC06 vectors and the static law checks.
+#   qml            E2  qmltestrunner of tst_Devices.qml (DevicesPage, "Use my devices", the ledger's peer words) against the REAL Lomiri.Components and the scripted fake
+#                      node, with screenshots (ut-page-Devices-*.png). The fake node pairs nobody: SYNTHETIC data.
+#   mesh-aarch64   E5  VIRTUALIZED. On an arm64 runner, two REAL processes on the runner's private IPv4 address (an Ethernet interface): the desktop node (installDist,
+#                      llama.cpp built here by engine/tools/build_native.sh) and the UT host jar on the jlinked aarch64 runtime. The UT host is D and opens the window; the
+#                      desktop is S and joins with the real `asom` CLI under a pty; a WRONG typed code is refused; five borrows of stories15m are served by the peer
+#                      and each joins a desktop INFER_SERVED row by attemptId; with the UI unfocused nothing dials and no row is written.
+#   click          E1  the arm64 click builds (clickable build runs click-review; tools/check_click_tree.py; the AppArmor group set is unchanged).
+# NOT Lomiri, NOT click confinement, NOT a phone, NOT the system image: those rows are NEEDS-DEVICE-VALIDATION in ubuntu-touch/docs/DEVICE_CHECKLIST_UT.md (DV-UT-S3-*).
+# Ubuntu Touch is outside the owner's fleet (AD-11..AD-16): there is no owner device to confirm on, so the device rows stay open until one is available.
+#
+# STATUS: CI not yet run. The jvm job's commands, the Devices QML test (with a stand-in toolkit) and the two-process scenario (x86_64, no llama.cpp, a 4-module
+# JDK, setpriv uid 65534) were run in a container; every arm64 step, the real Lomiri toolkit and the llama.cpp borrow are UNVERIFIED until a hosted run has been seen.
+#
+# runs-on names an explicit label, never ubuntu-latest. Third-party actions are pinned by full commit SHA (the tag is in the comment).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ubuntu-touch/**"
+      - "core/**"
+      - "server/**"
+      - "desktop/node-core/**"
+      - "desktop/node/**"
+      - "engine/**"
+      - "fixtures/**"
+      - ".github/workflows/ubuntu-touch-mesh.yml"
+  pull_request:
+    paths:
+      - "ubuntu-touch/**"
+      - "core/**"
+      - "server/**"
+      - "desktop/node-core/**"
+      - "desktop/node/**"
+      - "engine/**"
+      - "fixtures/**"
+      - ".github/workflows/ubuntu-touch-mesh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubuntu-touch-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVIDENCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  # Pure-JVM jobs never see an Android SDK.
+  ANDROID_HOME: ""
+  ANDROID_SDK_ROOT: ""
+
+jobs:
+  jvm:
+    name: utTest incl. the mesh host (E0) on ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: assert architecture
+        run: |
+          [ "$(uname -m)" = "x86_64" ] || { echo "architecture mismatch: $(uname -m)"; exit 1; }
+          echo "runner: $(. /etc/os-release && echo "$PRETTY_NAME") on $(uname -m)"
+      - name: utTest (host tests, UTC01-UTC06, the mesh host, the contract ledger)
+        run: ./gradlew -p ubuntu-touch/jvm utTest --stacktrace --console=plain
+      - name: the new families ran and counted (a result file for each must exist and report no failure)
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          files = glob.glob("ubuntu-touch/jvm/ut-host/build/test-results/test/*.xml")
+          total = failed = 0
+          seen = set()
+          for p in files:
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(p).read(3000))
+              total += int(m[1]); failed += int(m[3]) + int(m[4])
+              for want in ("MeshHostTest", "ContractLedgerTest", "MeshFramesTest", "SourceHygieneTest"):
+                  if want in p:
+                      seen.add(want)
+                      print(want, m.group(0))
+          assert seen == {"MeshHostTest", "ContractLedgerTest", "MeshFramesTest", "SourceHygieneTest"}, "a mesh test class did not run: %s" % sorted(seen)
+          print("utTest: %d tests, %d failed" % (total, failed))
+          assert failed == 0
+          PY
+      - name: static law checks (the host holds no listener or dial API; the listener and dialler live in :core:mesh behind MeshNode)
+        run: |
+          python3 ubuntu-touch/tools/check_law.py --selftest
+          python3 ubuntu-touch/tools/check_law.py
+          python3 ubuntu-touch/tools/check_tokens.py
+          python3 ubuntu-touch/tools/check_texts.py
+          python3 ubuntu-touch/tools/check_qml_text.py --selftest
+          python3 ubuntu-touch/tools/check_qml_text.py
+          python3 ubuntu-touch/tools/regen_utc_index.py --check
+      - name: Evidence line
+        run: |
+          python3 - <<'PY' >> evidence.jsonl
+          import json, os
+          print(json.dumps({"schema": "asom.evidence/1", "platform": "ubuntu-touch", "step": "S3", "level": "E0",
+                            "sha": os.environ["EVIDENCE_SHA"], "workflow": "ubuntu-touch-mesh", "job": "jvm",
+                            "runner": "ubuntu-24.04", "arch": "x86_64", "artifact": "evidence-ut-mesh-jvm"}))
+          PY
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-ut-mesh-jvm
+          path: evidence.jsonl
+          if-no-files-found: error
+          retention-days: 7
+
+  qml:
+    name: Devices page against the real Lomiri.Components (E2, SYNTHETIC data)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # The same image as the ut-qml job of ubuntu-touch.yml: Qt 5.15, Lomiri.Components, qmltestrunner and xvfb.
+    container:
+      image: clickable/ci-ut24.04-1.x-amd64@sha256:d5f775ab898ee832d6c2dd9870172af3a6359eecf05e4f685d7a4664a0a88ace
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: clickable build (amd64; runs the static checks as the prebuild)
+        working-directory: ubuntu-touch
+        run: clickable build
+      - name: qmltestrunner of tst_Devices.qml under a virtual screen (screenshots into ut-mesh-pages)
+        working-directory: ubuntu-touch
+        shell: bash # the container default is sh
+        run: bash tests/run_devices_ci.sh "$GITHUB_WORKSPACE/ut-mesh-pages"
+      - name: The whole QML suite still passes (the S1 and S2 tests, the token and plain-text tests included)
+        working-directory: ubuntu-touch
+        run: clickable test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ut-mesh-pages-UNSIGNED-not-for-release
+          path: ut-mesh-pages/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Evidence line
+        run: |
+          python3 - <<'PY' >> evidence.jsonl
+          import json, os
+          print(json.dumps({"schema": "asom.evidence/1", "platform": "ubuntu-touch", "step": "S3", "level": "E2",
+                            "sha": os.environ["EVIDENCE_SHA"], "workflow": "ubuntu-touch-mesh", "job": "qml",
+                            "runner": "ubuntu-24.04", "arch": "amd64", "artifact": "ut-mesh-pages-UNSIGNED-not-for-release"}))
+          PY
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-ut-mesh-qml
+          path: evidence.jsonl
+          if-no-files-found: error
+          retention-days: 7
+
+  runtime-jar:
+    name: Stage the aarch64 runtime and the node jar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Tools (the cross objcopy and objdump, because the host ones cannot read aarch64 objects)
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends binutils-aarch64-linux-gnu file
+      - name: jlink.sh (pinned Temurin, size, ARM aarch64, glibc ceiling)
+        run: ubuntu-touch/runtime/jlink.sh
+      - name: Node jar (it now carries the mesh, the router and zxing)
+        run: ./gradlew -p ubuntu-touch/jvm utNodeJar --stacktrace --console=plain
+      - name: The mesh host needs no module beyond runtime/jlink-modules.txt (self-test, fake-ui and a --profile=ut session on this JDK with --limit-modules)
+        run: |
+          python3 ubuntu-touch/tools/check_jar.py java ubuntu-touch/jvm/ut-host/build/libs/asom-ut-node.jar \
+            --limit-modules "$(cat ubuntu-touch/runtime/jlink-modules.txt)"
+      - name: Stage runtime and jar together (a tar keeps the file modes)
+        run: |
+          ASOM_UT_STAGE="$PWD/ubuntu-touch/runtime/stage" ubuntu-touch/tools/stage_node.sh ubuntu-touch/jvm/ut-host/build/libs/asom-ut-node.jar
+          tar -C ubuntu-touch/runtime/stage -czf ut-stage.tgz rt rt.sha256 asom-ut-node.jar jar.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ut-mesh-stage-UNSIGNED-not-for-release
+          path: ut-stage.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  mesh-aarch64:
+    name: Two real processes on the Ethernet interface, pairing and borrow (E5) - VIRTUALIZED - NOT DEVICE EVIDENCE
+    needs: [runtime-jar]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: assert architecture and glibc (the click targets Ubuntu Touch 24.04, glibc 2.39)
+        shell: bash
+        run: |
+          got="$(uname -m)"
+          echo "uname -m = $got"
+          [ "$got" = "aarch64" ] || { echo "architecture mismatch"; exit 1; }
+          v="$(ldd --version | head -1 | grep -Eo '[0-9]+\.[0-9]+$')"
+          python3 -I -c "import sys;a=tuple(map(int,'$v'.split('.')));sys.exit(0 if a<=(2,39) else 1)"
+          { echo "### mesh-aarch64"; echo "runner: $(. /etc/os-release && echo "$PRETTY_NAME") on $got, glibc $v"; echo "plain Ubuntu, NOT Lomiri, NOT click confinement: VIRTUALIZED - NOT DEVICE EVIDENCE"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ut-mesh-stage-UNSIGNED-not-for-release
+          path: staged
+      - name: Stage the runtime and the jar
+        run: |
+          mkdir -p ubuntu-touch/runtime/stage
+          tar -xzf staged/ut-stage.tgz -C ubuntu-touch/runtime/stage
+          file ubuntu-touch/runtime/stage/rt/bin/java
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: "the desktop node, natively on this runner (installDist: asom-node and the asom CLI)"
+        run: ./gradlew -p desktop :node:installDist --console=plain
+      # ubuntu-24.04-arm's default gcc 13 rejects the '+sme' feature of llama.cpp's armv9.2 DL variant (engine-native CI 2026-12-09).
+      - name: build the native engine (engine/tools/build_native.sh, gcc-14; llama.cpp by engine/llama.lock)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-14 g++-14
+          export CC=gcc-14 CXX=g++-14
+          bash engine/tools/build_native.sh
+      - name: fetch stories15m (size and sha256 verified against the catalogue pin; CI egress, not app egress)
+        run: python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$RUNNER_TEMP/models"
+      - name: the runner's interfaces (the scenario needs a private IPv4 address on a non-loopback interface the host classifies as ethernet)
+        run: |
+          ip -br addr
+          ip -4 route
+      - name: pairing (a WRONG code refused, then the right one), grants, 5 borrows from llama.cpp, two-sided joins, no listener outside the window, no dial while unfocused
+        shell: bash
+        run: |
+          set -o pipefail
+          stage="$PWD/ubuntu-touch/runtime/stage"
+          python3 ubuntu-touch/tests/mesh/ut_mesh_two_process.py \
+            --ut-jar "$stage/asom-ut-node.jar" --java "$stage/rt/bin/java" --java-opts-file ubuntu-touch/runtime/jvm.options \
+            --desktop-install desktop/node/build/install/asom-node --pty-driver desktop/node/src/test/python/pty_driver.py \
+            --native-lib-dir "$PWD/engine/build/native/linux-aarch64" --models "$RUNNER_TEMP/models" \
+            --limit-modules "$(cat ubuntu-touch/runtime/jlink-modules.txt)" \
+            --work "$RUNNER_TEMP/ut-mesh" --evidence "$PWD/ut-mesh-scenario.jsonl" 2>&1 | tee ut-mesh-scenario.log
+      - name: the transcript must show every acceptance step (a skipped step is a failure)
+        shell: bash
+        run: |
+          for s in runner-address desktop-node-started ut-sees-lan-interface ut-refuses-other-kinds no-listener-before-window listener-only-in-window \
+                   wrong-code-refused no-listener-after-window paired-two-sided grants borrow-served-by-peer two-sided-join unfocused-borrow-refused focus-gating done; do
+            grep -E "^ok   $s" ut-mesh-scenario.log || { echo "missing step: $s"; exit 1; }
+          done
+          grep -E "borrow-served-by-peer: 5 streamed borrows from llama.cpp stories15m" ut-mesh-scenario.log
+          {
+            echo "### ubuntu-touch-mesh mesh-aarch64: E5, VIRTUALIZED - NOT DEVICE EVIDENCE (plain Ubuntu 24.04 aarch64, not Lomiri, not click confinement)"
+            echo '```'
+            cut -c1-300 ut-mesh-scenario.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Evidence line
+        if: always()
+        run: |
+          python3 - <<'PY' >> evidence.jsonl
+          import json, os
+          print(json.dumps({"schema": "asom.evidence/1", "platform": "ubuntu-touch", "step": "S3", "level": "E5",
+                            "sha": os.environ["EVIDENCE_SHA"], "workflow": "ubuntu-touch-mesh", "job": "mesh-aarch64",
+                            "runner": "ubuntu-24.04-arm", "arch": "aarch64", "label": "VIRTUALIZED - NOT DEVICE EVIDENCE",
+                            "artifact": "ut-mesh-scenario-UNSIGNED-not-for-release"}))
+          PY
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ut-mesh-scenario-UNSIGNED-not-for-release
+          path: |
+            ut-mesh-scenario.log
+            ut-mesh-scenario.jsonl
+            evidence.jsonl
+          if-no-files-found: error
+          retention-days: 7
+      - name: engine libraries for the click job
+        run: |
+          python3 ubuntu-touch/tools/check_engine_tree.py engine/build/native/linux-aarch64 --arch aarch64
+          ASOM_UT_STAGE="$PWD/ubuntu-touch/runtime/stage" ubuntu-touch/tools/stage_engine.sh
+          tar -C ubuntu-touch/runtime/stage -czf ut-engine.tgz engine
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ut-mesh-engine-libs-UNSIGNED-not-for-release
+          path: ut-engine.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  click:
+    name: arm64 click builds with the mesh host (E1)
+    needs: [runtime-jar, mesh-aarch64]
+    # The clickable/ci-*-arm64 image is an x86_64 cross-build image (its host tools are amd64): on an arm64 runner the container exits at once (CI 2026-12-09).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container:
+      image: clickable/ci-ut24.04-1.x-arm64@sha256:cd92a2bb1708dd3d339b448c5c82adecf4fbee78e2f035ec4dd57fc2f40e612e
+    env:
+      ASOM_UT_REQUIRE_ENGINE: "ON"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ut-mesh-stage-UNSIGNED-not-for-release
+          path: staged
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ut-mesh-engine-libs-UNSIGNED-not-for-release
+          path: staged-engine
+      - name: Stage the runtime, the jar and the engine under ubuntu-touch/runtime/stage
+        run: |
+          mkdir -p ubuntu-touch/runtime/stage
+          tar -xzf staged/ut-stage.tgz -C ubuntu-touch/runtime/stage
+          tar -xzf staged-engine/ut-engine.tgz -C ubuntu-touch/runtime/stage
+      - name: clickable build (runs click-review; a review error fails the build)
+        working-directory: ubuntu-touch
+        run: clickable build
+      - name: The click is arm64, its tree is complete, and the AppArmor group set is unchanged
+        working-directory: ubuntu-touch
+        shell: bash # the container default is sh, which has no pipefail
+        run: |
+          set -euo pipefail
+          click=$(ls build/aarch64-linux-gnu/app/xyz.mdhv.asom.ut_*_arm64.click)
+          echo "click: $click"
+          test "$(dpkg-deb -f "$click" Architecture)" = "arm64"
+          rm -rf unpacked && mkdir unpacked && dpkg-deb -x "$click" unpacked
+          dpkg-deb -e "$click" ctl
+          cp ctl/manifest unpacked/manifest.json
+          python3 tools/check_click_tree.py unpacked --arch arm64 --require-engine
+          for q in DevicesPage QrView; do test -f "unpacked/qml/$q.qml" || { echo "qml/$q.qml is missing from the click"; exit 1; }; done
+          # no new AppArmor group for the mesh: pairing and borrowing need only the networking group the app already has
+          python3 apparmor-ci/check-groups.py asom.apparmor.in --substitute
+          if grep -vE '^\s*#' asom.apparmor.in | grep -q unconfined; then echo "unconfined is never allowed"; exit 1; fi
+          echo "click size: $(du -k "$click" | cut -f1) KiB   (UNSIGNED, not for release; nothing signed is uploaded)"
+          cp "$click" "../ubuntu-touch-click-arm64-s3-UNSIGNED-not-for-release.click"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ubuntu-touch-click-arm64-s3-UNSIGNED-not-for-release
+          path: ubuntu-touch-click-arm64-s3-UNSIGNED-not-for-release.click
+          if-no-files-found: error
+          retention-days: 7
+      - name: Evidence line
+        run: |
+          python3 - <<'PY' >> evidence.jsonl
+          import json, os
+          print(json.dumps({"schema": "asom.evidence/1", "platform": "ubuntu-touch", "step": "S3", "level": "E1",
+                            "sha": os.environ["EVIDENCE_SHA"], "workflow": "ubuntu-touch-mesh", "job": "click",
+                            "runner": "ubuntu-24.04", "arch": "arm64", "artifact": "ubuntu-touch-click-arm64-s3-UNSIGNED-not-for-release"}))
+          PY
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-ut-mesh-click
+          path: evidence.jsonl
+          if-no-files-found: error
+          retention-days: 7

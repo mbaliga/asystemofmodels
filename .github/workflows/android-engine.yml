@@ -1,0 +1,380 @@
+name: android-engine
+
+# S2 for Android phone, Android tablet and Wear OS: the llama.cpp engine in :app and :wear.
+# Evidence levels: E0 JVM unit, E1 native build per ABI (arm64-v8a and armeabi-v7a are E1 ONLY: the ARM ggml
+# DL variants are never executed in CI), E2 Robolectric with a fake engine, E3 EMULATOR EVIDENCE on x86_64.
+# Nothing here is device validation: every DV-S2 row stays NEEDS-DEVICE-VALIDATION.
+# The native engine is OPT-IN (-Pasom.engine.native=true); only the `noop` and `jvm-bare` jobs build without it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "wear/**"
+      - "storage/**"
+      - "ledger/**"
+      - "engine/**"
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/android-engine.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "wear/**"
+      - "storage/**"
+      - "ledger/**"
+      - "engine/**"
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/android-engine.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: "27.3.13750724" # r27d, the version engine/android pins
+  NATIVE: "-Pasom.engine.native=true"
+
+jobs:
+  build-unit:
+    name: build-unit (native, E0/E1/E2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Install the pinned NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+
+      - name: Build APKs (native), run unit and Robolectric tests, lint
+        run: >
+          ./gradlew --no-daemon --console=plain $NATIVE
+          :app:assembleDebug :wear:assembleDebug :app:assembleRelease :wear:assembleRelease
+          :storage:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest
+          :app:lintDebug :wear:lintDebug
+
+      - name: APK policy self-test (a fabricated play-services listing must be rejected)
+        run: bash app/ci/apk_policy.sh --selftest
+
+      - name: APK policy (no GMS, Firebase or telemetry on the release classpath or in the merged manifests)
+        run: ASOM_GRADLE_ARGS="$NATIVE" bash app/ci/apk_policy.sh
+
+      - name: Native packaging checks (per-ABI libs, 16 KB alignment, extractNativeLibs)
+        run: |
+          set -eu
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          READELF="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          check_apk() { # apk, abis-that-must-exist, abis-that-must-not-exist
+            apk="$1"; want="$2"; unwanted="$3"
+            ls -l "$apk"
+            unzip -l "$apk" | grep -E 'lib/[a-z0-9_-]+/' | awk '{print $4}' | sort > libs.txt
+            for abi in $want; do
+              grep -q "lib/$abi/libasom_engine.so" libs.txt || { echo "MISSING libasom_engine.so for $abi in $apk"; exit 1; }
+              n="$(grep -c "lib/$abi/libggml-cpu" libs.txt || true)"
+              # arm64-v8a and x86_64 are DL builds (CPU variant libraries); armeabi-v7a is the static baseline (ERR-ENG-4).
+              if [ "$abi" != "armeabi-v7a" ] && [ "$n" -lt 1 ]; then echo "MISSING ggml CPU variant libraries for $abi in $apk"; exit 1; fi
+              echo "$apk $abi: libasom_engine.so + $n ggml-cpu variant libraries"
+            done
+            for abi in $unwanted; do
+              if grep -q "lib/$abi/libasom_engine.so" libs.txt; then echo "UNEXPECTED $abi engine library in $apk"; exit 1; fi
+            done
+            # 16 KB page-size alignment applies to the 64-bit ABIs (Android requires it for arm64-v8a and x86_64):
+            # every PT_LOAD of every library there must align to >= 0x4000. armeabi-v7a is 32-bit and is exempt.
+            rm -rf x && mkdir x && unzip -q "$apk" 'lib/*' -d x
+            find x/lib/arm64-v8a x/lib/x86_64 -name '*.so' 2>/dev/null | while read -r so; do
+              bad="$("$READELF" -lW "$so" | awk '$1=="LOAD" {print $NF}' | while read -r a; do [ $((a)) -ge 16384 ] || echo "$a"; done)"
+              [ -z "$bad" ] || { echo "ALIGNMENT < 16 KB in $so: $bad"; exit 1; }
+            done
+            echo "$apk: all PT_LOAD alignments >= 16 KB"
+            # extractNativeLibs must be true (D-S2-9), or the ggml CPU variants stay inside the APK.
+            "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -i extractNativeLibs
+            "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -i extractNativeLibs | grep -q 'true\|0xffffffff' \
+              || { echo "extractNativeLibs is not true in $apk"; exit 1; }
+          }
+          check_apk app/build/outputs/apk/debug/app-debug.apk "arm64-v8a armeabi-v7a x86_64" ""
+          check_apk wear/build/outputs/apk/debug/wear-debug.apk "arm64-v8a armeabi-v7a x86_64" ""
+          check_apk app/build/outputs/apk/release/app-release-unsigned.apk "arm64-v8a armeabi-v7a" "x86_64"
+          check_apk wear/build/outputs/apk/release/wear-release-unsigned.apk "arm64-v8a armeabi-v7a" "x86_64"
+          # No network symbol imports in any engine library of the APKs (same checker as engine-native.yml).
+          rm -rf x && mkdir x && unzip -q app/build/outputs/apk/debug/app-debug.apk 'lib/*' -d x
+          PATH="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH" \
+            python -I tools/engine/check_no_network_symbols.py $(find x -name '*.so')
+
+      - name: Record evidence
+        if: success()
+        run: |
+          : > evidence.jsonl
+          for platform in android-phone android-tablet wear-os; do
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E1","sha":"%s","workflow":"android-engine","job":"build-unit-%s","runner":"%s","arch":"%s","artifact":"android-engine-build-unit-UNSIGNED-not-for-release"}\n' \
+                "$platform" "$GITHUB_SHA" "$abi" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" >> evidence.jsonl
+            done
+          done
+          printf '{"schema":"asom.evidence/1","platform":"android-phone","step":"S2","level":"E0","sha":"%s","workflow":"android-engine","job":"build-unit-unit-tests","runner":"%s","arch":"%s","artifact":"android-engine-build-unit-UNSIGNED-not-for-release"}\n' \
+            "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" >> evidence.jsonl
+          cat evidence.jsonl
+
+      - name: Upload evidence
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-android-engine-build-unit
+          path: evidence.jsonl
+          retention-days: 7
+
+      - name: Upload APKs and reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-engine-build-unit-UNSIGNED-not-for-release
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            wear/build/outputs/apk/release/*.apk
+            app/build/reports/
+            wear/build/reports/
+            storage/build/reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+  noop:
+    name: "noop (S1 compatibility - no property, no NDK, NoopEngine)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Build without the property, run the NoopEngine tests
+        run: >
+          ./gradlew --no-daemon --console=plain
+          :app:assembleDebug :wear:assembleDebug
+          :app:testDebugUnitTest --tests 'xyz.mdhv.asom.models.OneClickAppTest'
+      - name: The APKs contain no libasom_engine.so
+        run: |
+          for apk in app/build/outputs/apk/debug/app-debug.apk wear/build/outputs/apk/debug/wear-debug.apk; do
+            ls -l "$apk"
+            if unzip -l "$apk" | grep -q 'libasom_engine\.so'; then echo "libasom_engine.so found in $apk (the opt-in leaked)"; exit 1; fi
+            echo "$apk: no libasom_engine.so"
+          done
+      - name: Record evidence
+        if: success()
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"android-phone","step":"S2","level":"E0","sha":"%s","workflow":"android-engine","job":"noop","runner":"%s","arch":"%s","artifact":"android-engine-noop-UNSIGNED-not-for-release"}\n' \
+            "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: evidence-android-engine-noop
+          path: evidence.jsonl
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: android-engine-noop-UNSIGNED-not-for-release
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+
+  jvm-bare:
+    name: jvm-bare (no Android SDK visible)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: jvmTest with ANDROID_HOME unset
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --no-daemon --console=plain jvmTest
+
+  emulator-phone:
+    name: emulator-phone (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: pixel_7
+            platform: android-phone
+          - profile: pixel_tablet
+            platform: android-tablet
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install the pinned NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The test downloads stories15m (about 18 MiB) from Hugging Face with the PRODUCT downloader. It needs no network
+      # setup beyond the emulator's own; offline behaviour is part of the test itself.
+      - name: EMULATOR EVIDENCE - OneClickE2ETest (API 34, AOSP default image, x86_64, ${{ matrix.profile }})
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon --console=plain -Pasom.engine.native=true :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.asom.ci.allowCiOnly=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.asom.ui.OneClickE2ETest
+
+      - name: Record evidence
+        if: success()
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"%s","step":"S2","level":"E3","sha":"%s","workflow":"android-engine","job":"emulator-phone-%s","runner":"%s","arch":"%s","artifact":"android-engine-emulator-phone-%s-UNSIGNED-not-for-release"}\n' \
+            "${{ matrix.platform }}" "$GITHUB_SHA" "${{ matrix.profile }}" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" "${{ matrix.profile }}" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: evidence-android-engine-emulator-phone-${{ matrix.profile }}
+          path: evidence.jsonl
+          retention-days: 7
+      - name: Upload screenshots and reports (EMULATOR EVIDENCE)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-engine-emulator-phone-${{ matrix.profile }}-UNSIGNED-not-for-release
+          path: |
+            app/build/outputs/connected_android_test_additional_output/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          if-no-files-found: warn
+          retention-days: 7
+
+  emulator-wear:
+    name: emulator-wear (wearos_large_round, E3 or BLOCKED)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install the pinned NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-35"
+      - name: Check the Wear OS system image exists (fails loudly if absent)
+        run: |
+          set -u
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null > sdk-list.txt || true
+          if ! grep -F 'system-images;android-34;android-wear;x86_64' sdk-list.txt; then
+            echo "BLOCKED(wear emulator): system-images;android-34;android-wear;x86_64 is not offered by sdkmanager"
+            grep -F 'android-wear' sdk-list.txt || echo "(none)"
+            exit 1
+          fi
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: EMULATOR EVIDENCE - OneClickWearE2ETest (API 34, Wear OS image, x86_64)
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon --console=plain -Pasom.engine.native=true :wear:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.asom.ci.allowCiOnly=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.asom.wear.OneClickWearE2ETest
+
+      - name: Record evidence
+        if: success()
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"wear-os","step":"S2","level":"E3","sha":"%s","workflow":"android-engine","job":"emulator-wear","runner":"%s","arch":"%s","artifact":"android-engine-emulator-wear-UNSIGNED-not-for-release"}\n' \
+            "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success()
+        with:
+          name: evidence-android-engine-emulator-wear
+          path: evidence.jsonl
+          retention-days: 7
+      - name: Upload screenshots and reports (EMULATOR EVIDENCE)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-engine-emulator-wear-UNSIGNED-not-for-release
+          path: |
+            wear/build/outputs/connected_android_test_additional_output/
+            wear/build/outputs/androidTest-results/
+            wear/build/reports/androidTests/
+            sdk-list.txt
+          if-no-files-found: warn
+          retention-days: 7

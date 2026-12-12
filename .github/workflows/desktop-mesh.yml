@@ -1,0 +1,461 @@
+name: desktop-mesh
+
+# S3 s3-desktop. Hosted runs are VIRTUALIZED - NOT DEVICE EVIDENCE. Owner device rows stay NEEDS-DEVICE-VALIDATION.
+#
+# WHAT THIS FILE RUNS TODAY (E0): the node-core tests on every runner (control command set, trust gate, tty rule, vault, weak-host and
+# firewall rule helpers, MeshService with two real mesh nodes in one JVM, the control handler and the key/passphrase leak grep, exports
+# O_EXCL/NOFOLLOW, CLI goldens), and on the Linux runners the node tests: the tty handoff against REAL processes (raw client, non-tty
+# descriptor, no-tty CLI, pty-driven CLI, cross-uid SO_PEERCRED via the test-only socket directory, production directory 0700) and
+# `MeshProcessIT` (two real asom-node processes on loopback: pairing by link and typed code with a wrong code refused, three streamed
+# borrowed requests, kill and failover, restart, revoke, key and passphrase leak grep with the vault as positive control). The Linux
+# runners also build the UNSIGNED test-only testkit zip (never a package).
+# STAGE C (delivery), added below the e0 job: per-OS packaging of the UNSIGNED artifacts, install, start the packaged node, and the real two-process scenario on every leg:
+#   linux-package        ubuntu-24.04 and ubuntu-24.04-arm: app image, tar.gz, deb, rpm, AppImage, the Arch PKGBUILD rendered; the package check on every artifact; the units checked;
+#                        the deb installed; packaged-node-smoke.py (no TCP listener while the mesh is off, tty handoff in the jlink image); mesh_two_process.py on the PACKAGED runtime;
+#                        c18-netns.py with the 180 s quiescence capture (tcpdump) and the C18 weak-host netns test; uninstall.
+#   linux-containers     a debian:12 and an archlinux container (digest-pinned): install the artifact the way that distro does (apt, makepkg + pacman), smoke, two-process, uninstall.
+#   linux-native         ubuntu-24.04: llama.cpp built from engine/llama.lock, stories15m fetched; the advisor's second engine on two real native handles (E5) and the two-process scenario with a
+#                        llama.cpp LENDER (the borrower is served from the peer's real engine).
+#   windows-package      windows-2025 and windows-11-arm: app image, per-user MSI (WiX 3), install, start, `--interactive` refusal, uninstall, and the two-process scenario
+#                        (WinTestLauncher: file key tier injected, gate answered Open because the test network is loopback) on the packaged runtime.
+#   macos-package        macos-26, macos-15-intel (+ macos-26-intel informational): the Swift helper, the ad-hoc-signed app bundle, dmg, pkg installed with `installer`, smoke-app.sh, and
+#                        the two-process scenario (MacTestLauncher: file key tier injected) on the packaged runtime.
+#   evidence             one evidence.jsonl from every leg; a failed step or a missing leg fails the run. A capacity cancel of a hosted runner is BLOCKED(runner capacity), not a pass.
+# NOT IN THIS FILE (docs/s3/DESKTOP.md "Not built"): W08 against the packaged node, the Windows firewall-gate driver (refuse without the rule, refuse without profile=private, then
+# start), llama.cpp on Windows and macOS (engine-native.yml owns those builds), a Linux dedicated-user run end to end. Hosted runs are VIRTUALIZED; every artifact is UNSIGNED, not for
+# release, kept 7 days.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "server/**"
+      - "engine/**"
+      - "gradle/**"
+      - ".github/workflows/desktop-mesh.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "server/**"
+      - "engine/**"
+      - "gradle/**"
+      - ".github/workflows/desktop-mesh.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-mesh-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_HOME: ""
+  ANDROID_SDK_ROOT: ""
+
+jobs:
+  e0:
+    name: e0 (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64, os: Linux, informational: false }
+          - { runner: ubuntu-24.04-arm, arch: aarch64, os: Linux, informational: false }
+          - { runner: windows-2025, arch: AMD64, os: Windows, informational: false }
+          - { runner: windows-11-arm, arch: ARM64, os: Windows, informational: false, jv: "21", jarch: aarch64 }
+          - { runner: macos-26, arch: arm64, os: macOS, informational: false }
+          - { runner: macos-15-intel, arch: x86_64, os: macOS, informational: false }
+          - { runner: macos-26-intel, arch: x86_64, os: macOS, informational: true }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          # Temurin 17 has no Windows arm64 build (setup-java: "Could not find satisfied version for SemVer '17'", CI 2026-12-10): that leg runs 21, as desktop-engine.yml does
+          java-version: ${{ matrix.jv || '17' }}
+          architecture: ${{ matrix.jarch || '' }}
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner arch and OS
+        shell: bash
+        run: |
+          python3 -c "
+          import platform, sys
+          want_os, want_arch = '${{ matrix.os }}', '${{ matrix.arch }}'
+          got_os = {'Linux': 'Linux', 'Windows': 'Windows', 'Darwin': 'macOS'}[platform.system()]
+          got_arch = platform.machine()
+          print('runner', got_os, got_arch, '(VIRTUALIZED - NOT DEVICE EVIDENCE)')
+          sys.exit(0 if (got_os == want_os and got_arch == want_arch) else 1)
+          "
+      - name: node-core tests
+        shell: bash
+        run: ./gradlew -p desktop :node-core:test --console=plain
+      - name: "windows host tests (stage B: CNG signer, DPAPI vault, interface reader, listener gate; the *IT classes run here)"
+        if: matrix.os == 'Windows'
+        shell: bash
+        run: ./gradlew -p desktop :packaging:windows:winplatform:test --console=plain
+      - name: the Swift helper (the macOS *IT classes need it built; a missing helper fails them on purpose)
+        if: matrix.os == 'macOS'
+        shell: bash
+        run: swift build -c release --package-path desktop/packaging/macos/helper
+      - name: "macos host tests (stage B: NIK signer, interface reader; the *IT classes run here)"
+        if: matrix.os == 'macOS'
+        shell: bash
+        run: ./gradlew -p desktop :packaging:macos:macplatform:test --console=plain
+      - name: app-ui tests (Devices and Keys screens over a fake port) and the S3 screenshots (SYNTHETIC data, E2)
+        if: matrix.os != 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :app-ui:test --console=plain
+      - name: app-ui tests and the S3 screenshots on Linux (xvfb)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb >/dev/null
+          xvfb-run -a ./gradlew -p desktop :app-ui:test --console=plain
+      - name: upload S3 screenshots (SYNTHETIC data, VIRTUALIZED runner)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-s3-screens-${{ matrix.runner }}-UNSIGNED-not-for-release
+          path: desktop/app-ui/build/screens-s3/*.png
+          retention-days: 7
+      - name: package check (no testkit or FrameTap, no classpath hook) on the installed node
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: |
+          python3 desktop/packaging/check-no-testkit.py --selftest
+          ./gradlew -p desktop :node:installDist --console=plain
+          python3 desktop/packaging/check-no-testkit.py desktop/node/build/install
+      - name: desktop law (module table, no wildcard bind, no listener but the control socket)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: python3 desktop/tools/check_law.py
+      - name: node (Linux host) tests incl. the real-process tests
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :node:test --console=plain
+      - name: test-only testkit zip (UNSIGNED, not for release, never a package)
+        if: matrix.os == 'Linux'
+        shell: bash
+        run: ./gradlew -p desktop :node:testkitDist --console=plain
+      - name: upload testkit
+        if: matrix.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-node-testkit-${{ matrix.arch }}-UNSIGNED-not-for-release
+          path: desktop/node/build/testkit-dist/*.zip
+          retention-days: 7
+
+  linux-package:
+    name: linux package and integration (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner architecture
+        run: test "$(uname -m)" = "${{ matrix.arch }}" && echo "runner $(uname -m) (VIRTUALIZED - NOT DEVICE EVIDENCE)"
+      - name: tools (squashfs for the AppImage, rpm and cpio to unpack the rpm, tcpdump, iproute2, nftables)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squashfs-tools desktop-file-utils rpm cpio tcpdump iproute2 nftables
+      - name: build the node and the test-only node
+        run: ./gradlew -p desktop :node:installDist :node:testkitInstall --console=plain
+      - name: package check selftest, units, jlink module list
+        run: |
+          python3 desktop/packaging/check-no-testkit.py --selftest
+          python3 desktop/packaging/linux/test/check-units.py
+          python3 desktop/packaging/check-review-fixes.py
+          bash desktop/packaging/linux/check-jlink-modules.sh
+      - name: app image, tar.gz, deb, rpm
+        run: |
+          bash desktop/packaging/linux/build-app-image.sh --arch "${{ matrix.arch }}" --no-gradle --out "$RUNNER_TEMP/img"
+          bash desktop/packaging/linux/build-packages.sh --image "$(ls -d "$RUNNER_TEMP"/img/asom-desktop-*-linux-${{ matrix.arch }})" --out "$RUNNER_TEMP/dist"
+      - name: AppImage and the Arch PKGBUILD (rendered; makepkg runs in the archlinux container leg)
+        run: |
+          bash desktop/packaging/linux/build-appimage.sh --image "$(ls -d "$RUNNER_TEMP"/img/asom-desktop-*-linux-${{ matrix.arch }})" --out "$RUNNER_TEMP/dist"
+          bash desktop/packaging/linux/build-arch-pkg.sh --tarball "$(ls "$RUNNER_TEMP"/dist/asom-desktop-*-linux-${{ matrix.arch }}.tar.gz)" --out "$RUNNER_TEMP/dist" --render-only
+      - name: package check on every artifact (no testkit or FrameTap class, no launcher hook)
+        run: bash desktop/packaging/check-package.sh "$RUNNER_TEMP"/dist/*.tar.gz "$RUNNER_TEMP"/dist/*.deb "$RUNNER_TEMP"/dist/*.rpm "$RUNNER_TEMP"/dist/*.AppImage
+      - name: checksums over everything (not a signature)
+        run: cd "$RUNNER_TEMP/dist" && sha256sum asom-* PKGBUILD.rendered > SHA256SUMS.all && cat SHA256SUMS.all
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-linux-${{ matrix.arch }}-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/dist/*
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-testkit-${{ matrix.arch }}-UNSIGNED-not-for-release
+          path: desktop/node/build/testkit
+          retention-days: 7
+      - name: install the deb
+        run: |
+          sudo dpkg -i "$RUNNER_TEMP"/dist/asom-desktop_*.deb
+          test -x /opt/asom/current/bin/asom-node
+      - name: packaged node smoke (version, selftest, start, no TCP listener while off, tty handoff in the jlink image)
+        run: python3 desktop/packaging/linux/test/packaged-node-smoke.py --prefix /opt/asom/current --work "$RUNNER_TEMP/smoke" --evidence "$RUNNER_TEMP/evidence-smoke.jsonl"
+      - name: two real processes on the PACKAGED runtime (pairing with a wrong code refused, borrow, kill and failover, restart, revoke, leak grep)
+        run: python3 desktop/packaging/ci/mesh_two_process.py --lib desktop/node/build/testkit/lib --java /opt/asom/current/lib/runtime/bin/java --work "$RUNNER_TEMP/mesh" --evidence "$RUNNER_TEMP/evidence-mesh.jsonl"
+      - name: quiescence (180 s idle capture) and the C18 weak-host netns test (root for netns and nft; the node and CLI run as uid 65534)
+        run: sudo -n python3 desktop/packaging/linux/test/c18-netns.py --prefix /opt/asom/current --quiesce-seconds 180 --evidence "$RUNNER_TEMP/evidence-c18.jsonl"
+      - name: uninstall
+        run: |
+          sudo dpkg -r asom-desktop
+          test ! -e /opt/asom/current && test ! -e /usr/bin/asom && echo "uninstall: gone"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence-*.jsonl
+          retention-days: 7
+
+  linux-containers:
+    name: linux container (${{ matrix.name }})
+    needs: linux-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # pinned by the multi-arch index digest read on 2026-12-10 (debian:12 from the Docker Hub registry API; archlinux:latest is the digest desktop-linux.yml already pins).
+        # archlinux:latest is a rolling tag: the digest freezes the userland of that day.
+        include:
+          - { name: "debian-12", kind: debian, image: "debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75" }
+          - { name: "archlinux", kind: arch, image: "archlinux:latest@sha256:4e77cf2ea5f410e6f8be5abf93ccf17ce2436e87a138c167208356711a405dbd" }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asom-linux-x86_64-UNSIGNED-not-for-release
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asom-testkit-x86_64-UNSIGNED-not-for-release
+          path: testkit
+      - name: install, start, pair two processes, uninstall (inside the container)
+        env:
+          KIND: ${{ matrix.kind }}
+          IMAGE: ${{ matrix.image }}
+        run: bash desktop/packaging/linux/test/container-leg.sh --kind "$KIND" --image "$IMAGE" --dist dist --testkit testkit --evidence "$RUNNER_TEMP/evidence-container.jsonl"
+      - name: collect the container's evidence
+        if: always()
+        run: cat out-*/*.jsonl > "$RUNNER_TEMP/evidence-container-${{ matrix.name }}.jsonl" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-container-${{ matrix.name }}
+          path: ${{ runner.temp }}/evidence-container-${{ matrix.name }}.jsonl
+          retention-days: 7
+
+  linux-native:
+    name: linux llama.cpp lender and the advisor's second engine (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: build the native engine (llama.cpp by engine/llama.lock; CPU backends)
+        run: bash engine/tools/build_native.sh --jobs 4
+      - name: fetch stories15m (size and sha256 verified against the catalogue pin)
+        run: python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$RUNNER_TEMP/models"
+      - name: E5, the advisor's second engine on two real native handles
+        env:
+          ASOM_ENGINE_LIB_DIR: ${{ github.workspace }}/engine/build/native/linux-x86_64
+          ASOM_ENGINE_MODELS: ${{ runner.temp }}/models
+        run: ./gradlew -p desktop :node-core:test --tests '*AdvisorTwoEngineNativeTest*' --console=plain
+      - name: the test-only node
+        run: ./gradlew -p desktop :node:testkitInstall --console=plain
+      - name: two real processes with a llama.cpp lender (pairing, borrow from stories15m, kill and failover, restart, revoke, leak grep)
+        run: |
+          python3 desktop/packaging/ci/mesh_two_process.py --lib desktop/node/build/testkit/lib --work "$RUNNER_TEMP/mesh" --evidence "$RUNNER_TEMP/evidence-native.jsonl" \
+            --native-lib-dir "$PWD/engine/build/native/linux-x86_64" --native-models "$RUNNER_TEMP/models"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-native-linux
+          path: ${{ runner.temp }}/evidence-native.jsonl
+          retention-days: 7
+
+  windows-package:
+    name: windows package and integration (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, arch: AMD64, jarch: x64 }
+          - { runner: windows-11-arm, arch: ARM64, jarch: aarch64 }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+          architecture: ${{ matrix.jarch }}
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: WiX 3 (jpackage drives candle and light)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) { choco install wixtoolset --no-progress -y }
+          $wix = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*\bin" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($wix) { Add-Content $env:GITHUB_PATH $wix.FullName }
+      - name: app image (jlink + jpackage) and the package check
+        shell: pwsh
+        run: ./desktop/packaging/windows/scripts/build-app-image.ps1 -Out "$env:RUNNER_TEMP\img"
+      - name: per-user MSI (UNSIGNED)
+        shell: pwsh
+        run: ./desktop/packaging/windows/scripts/build-msi.ps1 -Image "$env:RUNNER_TEMP\img\asom-node" -Out "$env:RUNNER_TEMP\dist"
+      - name: package check on the MSI (administrative image)
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem "$env:RUNNER_TEMP\dist\*.msi" | Select-Object -First 1).FullName
+          $t = Join-Path $env:RUNNER_TEMP "msi-admin"
+          Start-Process msiexec.exe -ArgumentList @("/a", "`"$msi`"", "/qn", "TARGETDIR=`"$t`"") -Wait
+          python desktop/packaging/check-no-testkit.py $t
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-windows-${{ matrix.arch }}-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/dist/*.msi
+          retention-days: 7
+      - name: install the MSI, start the packaged node, uninstall
+        shell: pwsh
+        run: ./desktop/packaging/windows/scripts/smoke-install.ps1 -Msi (Get-ChildItem "$env:RUNNER_TEMP\dist\*.msi" | Select-Object -First 1).FullName -Evidence "$env:RUNNER_TEMP\evidence-install.jsonl"
+      - name: build the test-only node for Windows (never a package)
+        shell: bash
+        run: ./gradlew -p desktop :packaging:windows:winplatform:testkitInstall --console=plain
+      - name: "two real processes on the PACKAGED runtime (WinTestLauncher: file key tier injected, gate answered Open for the loopback test network)"
+        shell: pwsh
+        run: python desktop/packaging/ci/mesh_two_process.py --lib desktop/packaging/windows/winplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.WinTestLauncher --java "$env:RUNNER_TEMP\img\asom-node\runtime\bin\java.exe" --work "$env:RUNNER_TEMP\mesh" --evidence "$env:RUNNER_TEMP\evidence-mesh.jsonl"
+      - name: the printed firewall rule for the confirmed adapter type (printed, never applied)
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\img\asom-node\asom.exe" mesh firewall --type lan --port 11436
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence-*.jsonl
+          retention-days: 7
+
+  macos-package:
+    name: macos package and integration (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, arch: arm64, informational: false }
+          - { runner: macos-15-intel, arch: x86_64, informational: false }
+          - { runner: macos-26-intel, arch: x86_64, informational: true }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: assert runner architecture
+        run: test "$(uname -m)" = "${{ matrix.arch }}" && echo "runner $(uname -m) (VIRTUALIZED - NOT DEVICE EVIDENCE)"
+      - name: the Swift helper
+        run: swift build -c release --package-path desktop/packaging/macos/helper
+      - name: app bundle (jlink + jpackage, Info.plist merged, ad-hoc signed) and the package check
+        run: bash desktop/packaging/macos/scripts/build-app-image.sh --out "$RUNNER_TEMP/img" --helper "$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper"
+      - name: dmg and pkg (UNSIGNED)
+        run: |
+          bash desktop/packaging/macos/scripts/build-dmg.sh --app "$RUNNER_TEMP/img/asom-node.app" --out "$RUNNER_TEMP/dist"
+          bash desktop/packaging/macos/scripts/build-pkg.sh --app "$RUNNER_TEMP/img/asom-node.app" --out "$RUNNER_TEMP/dist"
+          bash desktop/packaging/check-package.sh "$RUNNER_TEMP"/dist/*.dmg "$RUNNER_TEMP"/dist/*.pkg
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asom-macos-${{ matrix.arch }}-${{ matrix.runner }}-UNSIGNED-not-for-release
+          path: ${{ runner.temp }}/dist/*
+          retention-days: 7
+      - name: install the pkg and start the installed bundle
+        run: |
+          sudo installer -pkg "$(ls "$RUNNER_TEMP"/dist/*.pkg)" -target /
+          test -d /Applications/asom-node.app || { echo "the pkg did not write /Applications/asom-node.app"; exit 1; }
+          bash desktop/packaging/macos/scripts/smoke-app.sh /Applications/asom-node.app "$RUNNER_TEMP/evidence-install.jsonl"
+      - name: build the test-only node for macOS (never a package)
+        run: ./gradlew -p desktop :packaging:macos:macplatform:testkitInstall --console=plain
+      - name: "two real processes on the PACKAGED runtime (MacTestLauncher: file key tier injected)"
+        run: |
+          python3 desktop/packaging/ci/mesh_two_process.py --lib desktop/packaging/macos/macplatform/build/testkit/lib --main xyz.mdhv.asom.desktop.testkit.MacTestLauncher \
+            --java /Applications/asom-node.app/Contents/runtime/Contents/Home/bin/java --jvm-opt="-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
+            --work "$RUNNER_TEMP/mesh" --evidence "$RUNNER_TEMP/evidence-mesh.jsonl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: evidence-macos-${{ matrix.runner }}
+          path: ${{ runner.temp }}/evidence-*.jsonl
+          retention-days: 7
+
+  evidence:
+    name: evidence.jsonl
+    needs: [e0, linux-package, linux-containers, linux-native, windows-package, macos-package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: evidence-*
+          path: ev
+      - name: merge, and fail on a failed step or a missing leg
+        run: python3 desktop/packaging/ci/merge_evidence.py ev --out evidence.jsonl --expect evidence-linux-x86_64 evidence-linux-aarch64 evidence-container-debian-12 evidence-container-archlinux evidence-native-linux evidence-windows-AMD64 evidence-windows-ARM64 evidence-macos-macos-26 evidence-macos-macos-15-intel
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-jsonl-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
