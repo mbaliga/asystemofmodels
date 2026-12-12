@@ -195,9 +195,25 @@ wear_w1() {
   clear_ext
   adb shell am instrument -w -e asom.e3.case w1 -e class xyz.mdhv.asom.wear.WearMeshE3Test "$PKG.test/$RUNNER" > "$OUT/inst-w1.txt" 2>&1 &
   INSTPID=$!
-  for _ in $(seq 60); do adbsh "test -f $EXT/my-qr.txt" 2>/dev/null && break; sleep 1; done
+  # wait for the code, but stop as soon as the instrumentation has ended (it ends early on any failure before the window opens)
+  for _ in $(seq 120); do
+    adbsh "test -f $EXT/my-qr.txt" 2>/dev/null && break
+    kill -0 "$INSTPID" 2>/dev/null || break
+    sleep 1
+  done
   local qr; qr="$(adbsh "cat $EXT/my-qr.txt" 2>/dev/null | tr -d '\r')"
-  [ -n "$qr" ] || { result wear_w1 "FAIL the watch opened no pairing window"; return; }
+  if [ -z "$qr" ]; then
+    adb logcat -d -s ASOM_E3:I AndroidRuntime:E 2>/dev/null | tail -60 > "$OUT/logcat-w1.txt"
+    local why; why="$(adbsh "cat $EXT/fail.txt" 2>/dev/null | tr -d '\r' | head -3 | tr '\n' ' ')"
+    if adbsh "test -f $EXT/blocked.txt" 2>/dev/null; then
+      blocked_evidence; adbsh "cat $EXT/blocked.txt" >> "$OUT/blocked-networking.txt" 2>/dev/null
+      result wear_w1 "BLOCKED(emulator networking: the Wear image offers no Wi-Fi or Ethernet network to the app; see blocked-networking.txt)"
+    else
+      blocked_evidence
+      result wear_w1 "FAIL the watch opened no pairing window: ${why:-no fail.txt; instrumentation: $(tail -5 "$OUT/inst-w1.txt" | tr '\n' ' ')}"
+    fi
+    return
+  fi
   redir_add
   if ! reaches; then blocked_evidence; result wear_w1 "BLOCKED(emulator networking: see blocked-networking.txt)"; redir_del; return; fi
   local qr2; qr2="$(printf '%s' "$qr" | sed -E "s/a=[^&]*/a=127.0.0.1:$REDIRPORT/")"

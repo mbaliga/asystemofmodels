@@ -138,7 +138,7 @@ Cases (`MeshE3Test`, `PlatformIdentityAndTlsTest`, `WearMeshE3Test`; driver `mes
 | 5 | Quiescence | `c5`: 180 s idle with the mesh armed; the emulator's `-tcpdump` capture is read for `tcp port 11436` | |
 | 6 | A wrong SAS is refused, both directions | `c6a` (host D types `--sas 000000`), `c6b` (the emulator D types `000000`) | |
 | 7 | A Network change closes the listener | `c7`: the driver toggles the guest Wi-Fi (`svc wifi disable`, `enable`) | BLOCKED on an Ethernet-only image |
-| W | Wear emulator (API 34): the watch shows its code (D); the host requester joins via redir; one borrow from the host lender at 10.0.2.2 | `WearMeshE3Test.w1`, the same host identity serving as a lender in phase B | |
+| W | Wear emulator (API 34): the watch shows its code (D); the host requester joins via redir; one borrow from the host lender at 10.0.2.2 | `WearMeshE3Test.w1`, the same host identity serving as a lender in phase B | If no pairing window opens the driver now stops waiting when the instrumentation ends and reports the cause: `blocked.txt` (the image offers no Wi-Fi or Ethernet network) is BLOCKED(emulator networking); anything else is FAIL with `fail.txt` (exception, node state) and `logcat-w1.txt`. |
 
 ## Limits (stated plainly)
 

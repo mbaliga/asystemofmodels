@@ -36,17 +36,36 @@ class WearMeshE3Test {
 
     private fun file(name: String): String? = File(dir, name).takeIf { it.isFile }?.readText()?.trim()
 
+    /** The driver reads these when no pairing window opened, so it can tell a networking limit of the emulator (BLOCKED) from a real failure (FAIL, with the cause). */
+    private fun note(name: String, text: String) { runCatching { File(dir, name).writeText(text) } }
+
     @Test fun w1_watchShowsItsCodeThePeerJoinsAndOneBorrowCompletes() {
         assumeTrue(args.getString("asom.e3.case") == "w1")
+        try {
+            w1()
+        } catch (e: Throwable) {
+            note("fail.txt", "${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(1500)}")
+            throw e
+        }
+    }
+
+    private fun w1() {
         WearServiceLocator.init(ctx)
         val mesh = WearServiceLocator.mesh
-        assertEquals(null, mesh.enable(), "enable")
+        val enableError = mesh.enable()
+        assertEquals(null, enableError, "enable")
         val i = mesh.ui.value.ifaces.firstOrNull { it.kind == IfaceKind.WIFI } ?: mesh.ui.value.ifaces.firstOrNull { it.kind == IfaceKind.ETHERNET }
-            ?: throw AssertionError("no WIFI or ETHERNET interface: ${mesh.ui.value.ifaces}")
+        if (i == null) {
+            // the Wear image offers no Wi-Fi or Ethernet network to the app (cellular is never offered): an emulator networking limit, not a product failure
+            note("blocked.txt", "no WIFI or ETHERNET network is offered to the app on this emulator; offered: ${mesh.ui.value.ifaces}")
+            throw AssertionError("no WIFI or ETHERNET interface: ${mesh.ui.value.ifaces}")
+        }
         mesh.confirm(i.id)
         say("IFACE", "${i.id} ${i.kind}"); say("ADDR", i.addresses.joinToString(","))
         say("KEYSTORAGE", mesh.ui.value.nodeEnabled.let { mesh.node?.config?.keyTier?.wire })
-        val qr = mesh.showCode() ?: throw AssertionError("no pairing window: ${mesh.ui.value.message}")
+        val qr = mesh.showCode() ?: throw AssertionError(
+            "no pairing window: ${mesh.ui.value.message}; node.enabled=${mesh.node?.enabled} confirmed=${mesh.ui.value.confirmed} bound=${mesh.node?.boundAddresses}",
+        )
         File(dir, "my-qr.txt").writeText(qr)
         say("LISTEN", mesh.node!!.boundAddresses.joinToString(","))
         // D role: the host requester joined; the driver reads its SAS and pushes sas.txt
