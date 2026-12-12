@@ -263,6 +263,8 @@ class MeshHostTest {
             assertTrue(l.node.sessions.openSessions().isNotEmpty(), "the borrows left a session to the lender open")
             r.focused = false // losing focus alone must close the peer session, with no hand-made goAway
             waitFor(what = "the lender to see 0 open sessions after focus loss") { l.node.sessions.openSessions().isEmpty() }
+            // the lender sees the close first; the borrower's own bookkeeping follows a moment later (a race on hosted CI, 2026-12-12), so poll, then assert
+            waitFor(what = "the borrower to hold no session either") { r.host.node!!.sessions.openSessions().isEmpty() }
             assertTrue(r.host.node!!.sessions.openSessions().isEmpty(), "the borrower holds no session either")
             Thread.sleep(500) // the session-close rows are written by the driver threads
             val rowsBefore = LedgerFile.scan(r.layout.paths.ledgerDir.resolve("ledger.jsonl"), 0, 500).size
