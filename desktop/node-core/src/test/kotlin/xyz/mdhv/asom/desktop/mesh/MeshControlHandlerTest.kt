@@ -210,7 +210,17 @@ class MeshControlHandlerTest {
             var files = 0
             Files.walk(h.m.dir).use { s ->
                 s.filter { Files.isRegularFile(it) && it.fileName.toString() != "keys.vault" }.forEach { f ->
-                    val text = String(Files.readAllBytes(f), Charsets.ISO_8859_1); files++
+                    val bytes = try {
+                        Files.readAllBytes(f)
+                    } catch (e: java.io.IOException) {
+                        // Windows enforces file locks: a file the running node holds locked cannot be read by this scan (CI 2026-12-12).
+                        // Only that case is skipped, and only on Windows; the node's own frames are grepped above. Any other failure names the file.
+                        val locked = System.getProperty("os.name").startsWith("Windows") && (e.message.orEmpty().contains("another process") || e.message.orEmpty().contains("locked"))
+                        if (!locked) throw java.io.IOException("cannot read $f for the leak scan: ${e.message}", e)
+                        println("leak scan: skipped $f (locked by the running node on Windows)")
+                        return@forEach
+                    }
+                    val text = String(bytes, Charsets.ISO_8859_1); files++
                     assertFalse(text.contains(key), "the key is in $f"); assertFalse(text.contains(pass), "the passphrase is in $f")
                 }
             }
