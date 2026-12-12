@@ -104,6 +104,10 @@ jobs:
         if: matrix.os == 'Windows'
         shell: bash
         run: ./gradlew -p desktop :packaging:windows:winplatform:test --console=plain
+      - name: the Swift helper (the macOS *IT classes need it built; a missing helper fails them on purpose)
+        if: matrix.os == 'macOS'
+        shell: bash
+        run: swift build -c release --package-path desktop/packaging/macos/helper
       - name: "macos host tests (stage B: NIK signer, interface reader; the *IT classes run here)"
         if: matrix.os == 'macOS'
         shell: bash
