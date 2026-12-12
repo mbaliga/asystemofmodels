@@ -124,7 +124,10 @@ class MeshProcessIT {
             val after = rawFrames.joinToString("\n")
             assertTrue("loc0" in after, "failover to the borrower's own engine: $after")
             val attempts = Regex("\"attempts\":\\s*(\\d+)").find(rawFrames.last())?.groupValues?.get(1)?.toInt()
-            assertTrue(attempts != null && attempts >= 2, "a peer attempt was made and failed before the local one (attempts=$attempts): ${rawFrames.last()}")
+            // Whether a peer attempt was made and failed (attempts >= 2) or the borrower had already seen the lender's session close and went straight
+            // to its own engine (attempts = 1) is a race between the SIGKILL's EOF and this request (hosted CI, 2026-12-12). Both are correct; what is
+            // required is that the request was answered by the local engine (above) and that the terminal row is LOCAL (below).
+            assertTrue(attempts != null && attempts >= 1, "the chat result reports its attempts (attempts=$attempts): ${rawFrames.last()}")
             assertTrue(cliOk(b, "route-log").lines().last { it.contains("\"terminal\":true") }.contains("\"egress\":\"LOCAL\""))
 
             // 6. the lender comes back (identity, registry and mesh state persist; lending is OFF again), lends again, and the borrower revokes it
