@@ -278,6 +278,18 @@ final class TestkitIntegrationTests: XCTestCase {
         XCTAssertEqual(try JsonlSink.read(path: dir + "/mesh-ledger.jsonl").rows.count, before, "no row and no byte while the app is in the background")
     }
 
+    /// The dialer maps any failure to mint its TLS identity to the closed DIAL code "refused", which hid a Keychain status (-34018, errSecMissingEntitlement) behind four
+    /// "dialFailed(refused)" failures. This test calls the leaf directly, so a Keychain problem on the runner is reported as itself, with its OSStatus.
+    func testTheLeafIdentityCanBeMintedInTheRunnersKeychain() throws {
+        let leaf = AppleLeaf(nik: ITNik(), service: "xyz.mdhv.asom.mesh.it.\(UUID().uuidString)")
+        do {
+            let c = try leaf.current(nowEpochSec: Int64(Date().timeIntervalSince1970))
+            XCTAssertNotNil(c.identity)
+        } catch let IdentityError.keychain(status) {
+            XCTFail("the leaf identity could not be added to the keychain: OSStatus \(status) (\(SecCopyErrorMessageString(status, nil) as String? ?? "no message"))")
+        }
+    }
+
     // MARK: W08 client role: hostile servers. (W08ServerMain is a self-contained suite whose hostile servers only talk to its own node, so this test brings its own.)
 
     func testHostileServersAreRefusedByTheDialer() async throws {

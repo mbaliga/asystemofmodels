@@ -1,9 +1,10 @@
 import XCTest
-import AsomMeshClient
-import AsomMeshCore
 #if canImport(AsomMobile)
+// AsomMesh modules arrive re-exported by AsomMobile (iOS/MeshModel.swift); this test bundle links no AsomMesh product itself (see the note there).
 @testable import AsomMobile
 #else
+import AsomMeshClient
+import AsomMeshCore
 @testable import MeshModelUnderTest
 #endif
 

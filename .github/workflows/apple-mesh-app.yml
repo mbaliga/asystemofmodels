@@ -193,7 +193,13 @@ jobs:
           app="$(find build/dd-device/Build/Products -maxdepth 2 -name 'AsomMobile.app' -type d | head -1)"
           test -n "$app"
           echo "app bundle: $app"
-          if codesign -dv "$app" 2>&1 | grep -q "not signed at all"; then echo "unsigned: yes"; else echo "the device build is signed"; exit 1; fi
+          # CODE_SIGNING_ALLOWED=NO still leaves the arm64 linker's own ad-hoc signature on the executable ("flags=...(adhoc,linker-signed)"), so `codesign -dv` of
+          # the bundle does not always say "not signed at all". "Unsigned" here means no signing identity: no Authority, no TeamIdentifier, no sealed resources.
+          codesign -dvv "$app" > out/codesign.txt 2>&1 || true
+          cat out/codesign.txt
+          if grep -q "not signed at all" out/codesign.txt; then echo "unsigned: yes (no signature)"
+          elif ! grep -q "^Authority=" out/codesign.txt && grep -Eq "^TeamIdentifier=not set" out/codesign.txt && grep -Eq "^Signature=adhoc|flags=.*adhoc" out/codesign.txt && grep -Eq "^Sealed Resources=none" out/codesign.txt; then echo "unsigned: yes (ad-hoc linker signature only, no identity)"
+          else echo "the device build is signed with an identity"; exit 1; fi
           plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
           plutil -extract NSLocalNetworkUsageDescription raw "$app/Info.plist"
           if plutil -extract NSBonjourServices raw "$app/Info.plist" 2>/dev/null; then echo "NSBonjourServices present"; exit 1; fi
@@ -209,6 +215,7 @@ jobs:
           path: |
             out/asom-mobile-UNSIGNED-not-for-release.zip
             out/device-build.log
+            out/codesign.txt
             evidence.jsonl
           retention-days: 7
 

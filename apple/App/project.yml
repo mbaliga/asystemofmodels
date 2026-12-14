@@ -160,10 +160,8 @@ targets:
     dependencies:
       - target: AsomMobile
       - package: AsomModels
-      - package: AsomMesh
-        product: AsomMeshCore
-      - package: AsomMesh
-        product: AsomMeshClient
+      # No AsomMesh product here on purpose: a second consumer makes Xcode build the shared package products as dynamic PackageProduct frameworks, and that graph
+      # failed to link on the iOS simulator (X509 -> Crypto framework never produced, Xcode 26.6). AsomMeshClient/AsomMeshCore reach the tests re-exported by AsomMobile.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile.tests

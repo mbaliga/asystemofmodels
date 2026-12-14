@@ -3,8 +3,12 @@
 // no logic that is not here.
 //
 // REQUESTER ONLY. iOS never lends, never listens, never browses and holds no key for anyone else (OD-2, OD-S3-3, OD-S3-12).
-import AsomMeshClient
-import AsomMeshCore
+// Re-exported on purpose: AsomMobileTests links NO AsomMesh product of its own and gets these two modules through `@testable import AsomMobile`. Two Xcode targets that
+// both depend on the same Swift package product make Xcode build that product (and every third-party product beneath it) as a dynamic PackageProduct framework, and
+// on Xcode 26.6 that graph failed to link on the simulator (CI run 48992318468: X509's framework link input Crypto_..._PackageProduct.framework was never produced). With
+// the app as the only consumer the packages link statically, which the generic-device build of the same graph already does.
+@_exported import AsomMeshClient
+@_exported import AsomMeshCore
 import Foundation
 
 enum MeshCopy {

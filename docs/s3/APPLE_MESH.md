@@ -199,3 +199,15 @@ for that reason).
 Everything on macOS: `AsomMeshTransport`, `AsomMeshIdentity`, `AppleMesh.makeClient` (never type-checked; syntax only, parsed with `swiftc -parse` after removing the `#if` lines), the Secure Enclave
 and Keychain paths, Network.framework TLS, the pairing and borrowing integration against the JVM testkit (pair with a typed SAS, a wrong code refused, 5 borrows streamed and not, kill and
 failover, revoke, joins on attemptId), the hostile live servers, the macOS lane diff, and `swift test` with CryptoKit; hosted CI altogether; the `xcodebuild` iOS-simulator build; any device.
+
+## CI triage 2026-12-12 (run 48992318468 and apple-mesh macos job)
+
+- macOS keychain: a macOS process without a keychain-access-groups entitlement (swift test, the CI integration run) gets errSecMissingEntitlement (-34018) from `SecItemAdd`
+  when the item sets `kSecAttrAccessible` or `kSecAttrSynchronizable`. `NetworkPeerDialer` maps any identity failure to the closed DIAL code "refused", so four integration tests
+  failed as `dialFailed("refused")`. On macOS the session leaf is now added to the default file keychain (local to the Mac, never iCloud-synced) without those two attributes;
+  iOS is unchanged. `testTheLeafIdentityCanBeMintedInTheRunnersKeychain` reports the OSStatus itself. Not run here (no macOS): CI-only evidence.
+- iOS simulator unit step: AsomMobile and AsomMobileTests both linked the AsomMesh products, so Xcode 26.6 built them and swift-certificates/swift-crypto as dynamic PackageProduct
+  frameworks and the X509 framework link failed on a Crypto framework that was never produced. The test bundle now links no AsomMesh product (modules arrive re-exported by
+  AsomMobile). The root cause inside Xcode is not established from the log; this removes the two-consumer graph that the successful generic-device build does not have.
+- device-build: the arm64 linker adds an ad-hoc "linker-signed" signature even with CODE_SIGNING_ALLOWED=NO, so the check for "not signed at all" was wrong; it now accepts an
+  ad-hoc signature with no Authority, no TeamIdentifier and no sealed resources, and uploads the codesign output.

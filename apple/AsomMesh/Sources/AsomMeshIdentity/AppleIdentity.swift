@@ -157,12 +157,19 @@ public final class AppleLeaf: @unchecked Sendable {
         var err: Unmanaged<CFError>?
         guard let secKey = SecKeyCreateWithData(key.x963Representation as CFData, attrs as CFDictionary, &err) else { throw IdentityError.keyUnusable }
         for cls in [kSecClassKey, kSecClassCertificate] { SecItemDelete([kSecClass: cls, kSecAttrLabel: label] as CFDictionary) }
-        let addKey: [CFString: Any] = [kSecClass: kSecClassKey, kSecValueRef: secKey, kSecAttrLabel: label, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                       kSecAttrSynchronizable: kCFBooleanFalse as Any]
+        // iOS (and any macOS process that carries a keychain-access-groups entitlement) uses the data-protection keychain: `kSecAttrAccessible` and
+        // `kSecAttrSynchronizable` belong to it. A macOS process without that entitlement (swift test, the CI integration run, a developer tool) that sets either gets
+        // errSecMissingEntitlement (-34018) from SecItemAdd. There the item goes to the default FILE keychain, which is local to the Mac and never iCloud-synced, so the
+        // two attributes are left out. Everything else is identical.
+        #if os(macOS)
+        let tierAttrs: [CFString: Any] = [:]
+        #else
+        let tierAttrs: [CFString: Any] = [kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, kSecAttrSynchronizable: kCFBooleanFalse as Any]
+        #endif
+        let addKey: [CFString: Any] = [kSecClass: kSecClassKey, kSecValueRef: secKey, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }
         var st = SecItemAdd(addKey as CFDictionary, nil)
         guard st == errSecSuccess else { throw IdentityError.keychain(st) }
-        let addCert: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert, kSecAttrLabel: label, kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                        kSecAttrSynchronizable: kCFBooleanFalse as Any]
+        let addCert: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }
         st = SecItemAdd(addCert as CFDictionary, nil)
         guard st == errSecSuccess else { throw IdentityError.keychain(st) }
         let query: [CFString: Any] = [kSecClass: kSecClassIdentity, kSecAttrLabel: label, kSecReturnRef: true, kSecMatchLimit: kSecMatchLimitOne]
