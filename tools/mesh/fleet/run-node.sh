@@ -7,7 +7,10 @@
 set -eu
 : "${NODE_NAME:?}"
 mkdir -p "$HOME/logs" "$HOME/tap"
-[ -f "$HOME/node.json" ] || printf '{"meshPort": 11436, "eligibleHoldMs": 0, "sampleIntervalMs": 1000}\n' > "$HOME/node.json"
+# The lender's contention governor drains a lender after other CPU stays above cpuOtherDrainPermille (default 40%) for 10 s and holds a 10-minute presence hold-down after it. In a container
+# the "other CPU" is the whole runner (five JVMs, two load generators, tcpdump and Docker on 4 vCPU), so every lender left SERVING at load +26 s and stayed gone (hosted CI 2026-12-12: GOAWAY:shutdown
+# on B, C and D at +26 s, then MODEL_UNKNOWN on A for 270 s). This is a CI-only testkit launcher: the contention gates are made non-binding (1000 permille); power, thermal, the FSM and the host gate stay real.
+[ -f "$HOME/node.json" ] || printf '{"meshPort": 11436, "eligibleHoldMs": 0, "sampleIntervalMs": 1000, "cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000}\n' > "$HOME/node.json"
 ENGINE_OPT=""
 if [ "${ENGINE:-native}" = native ] && [ -f /opt/asom-fleet/engine/native-manifest.json ]; then ENGINE_OPT="-Dasom.engine.lib.dir=/opt/asom-fleet/engine"; fi
 # shellcheck disable=SC2086

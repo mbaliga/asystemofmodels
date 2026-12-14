@@ -451,7 +451,16 @@ def cmd_run(a):
             # B's next HELLO to A carries its new endpoint. B only talks to A when it has a reason (a request that needs A, the one model only A holds), so B is given one, while A's load keeps
             # A's listener open.
             time.sleep(6)
-            plain("B", ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "11", "--model", "smollm2-360m-instruct-q8", "--node-name", "B-hello", "--no-export", "--out", "/home/fleet/out/B-hello"], check=False, timeout=180)
+            try:
+                r = plain("B", ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "11", "--model", "smollm2-360m-instruct-q8", "--node-name", "B-hello", "--no-export", "--out", "/home/fleet/out/B-hello"], check=False, timeout=180)
+                chaos.setdefault("bHelloExit", r.returncode)
+            except subprocess.TimeoutExpired as e:
+                # decisive diagnostics instead of a bare timeout: what the burst printed and what B's node answered at that moment (a 6 s burst that outlives 180 s means a request never completed)
+                part = lambda b: (b.decode("utf-8", "replace") if isinstance(b, bytes) else (b or ""))[-600:]
+                say(f"B-hello burst timed out; partial stdout: {part(e.stdout)!r} stderr: {part(e.stderr)!r}")
+                st = sh(["docker", "exec", "-u", "fleet", ctr("B"), "asom", "--json", "mesh", "status"], check=False, timeout=30)
+                say(f"B mesh status after the timeout: exit {st.returncode} {(st.stdout or st.stderr)[-500:]!r}")
+                raise
 
         def revoke_d():
             meta["aFramesBeforeRevoke"] = int(plain("A", ["sh", "-c", "wc -l < /home/fleet/tap/frames.jsonl"]).stdout.strip() or 0)

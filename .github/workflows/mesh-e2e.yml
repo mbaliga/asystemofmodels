@@ -87,6 +87,7 @@ jobs:
         run: |
           python3 -I tools/mesh/join_ledgers.py --selftest
           python3 -I tools/mesh/fleet_assert.py --selftest
+          python3 -I tools/mesh/test_governor_gates.py
           python3 -I desktop/tools/check_law.py
           python3 -I desktop/tools/check_law.py --selftest
           python3 -I desktop/tools/check_workflows.py .github/workflows/mesh-e2e.yml .github/workflows/desktop-linux.yml

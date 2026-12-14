@@ -409,6 +409,11 @@ def run_all(run, report_path, key_file, evidence):
     real = sum(v for k, v in codes.items() if k not in failure_codes)
     out.emit("PASS" if real >= 20 else "FAIL", "advice-codes", f"{real} adviceCodes that reflect a real advisor reply (followed, partly-followed, clamped, rejected-invalid, stale; >= 20 required) on A and B; per code {dict(sorted(codes.items()))}"
              + ("" if real >= 20 or not codes.get("timeout") else "; the advisor only timed out or was unavailable, it produced no advice"))
+    # decisive diagnostic for a run with no real advice: how often the advisor was asked at all and how long it took (its own run is a ledger row, callerPkg asom:advisor, status 408 = timed out)
+    arows = [r for n in nodes if n["name"] == "A" for r in n["rows"] if r.get("callerPkg") == "asom:advisor"]
+    lat = sorted(r.get("latencyMs", 0) for r in arows)
+    out.emit("NOTE", "advisor-runs", f"{len(arows)} advisor runs on A ({sum(1 for r in arows if r.get('status') == 408)} timed out, status 408); latency ms min/median/max "
+             + (f"{lat[0]}/{lat[len(lat) // 2]}/{lat[-1]}" if lat else "n/a") + "; it is asked at most once per 30 s and only while the plan holds two sovereign candidates")
     out.emit("PASS" if not bad else "FAIL", "advice-grammar", f"every adviceCode is in the closed set and every adviceDetail has the m=;want=;applied=;why= form ({len(bad)} violations)")
     out.emit("NOTE", "advice-rules-1-to-6", "rules (1)-(6) are enforced by AdviceBounds and proven by its 10 000-case property tests and R12 vectors; the exported trace holds digests of the plan and the advised plan, not their contents, so the fleet cannot re-derive the bounds from the trace (no inputs export exists in S3)")
 
