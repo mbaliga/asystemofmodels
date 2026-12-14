@@ -33,6 +33,20 @@ packages:
   # exactly (swift-certificates, swift-asn1) and swift-crypto by range; CI copies apple/AsomMesh/Package.resolved next to the generated project so they resolve the same.
   AsomMesh:
     path: ../AsomMesh
+  # Declared at the project level on purpose (CI run 48992318372 and siblings): AsomMeshCore depends on the Crypto product only on Linux, but
+  # swift-certificates' X509 links Crypto on every platform. Xcode builds each package product as its own framework, and with Crypto reachable
+  # only through X509 the Crypto framework was never scheduled before X509 linked against it ("clang: error: no such file ... Crypto_..._PackageProduct").
+  # Naming Crypto, SwiftASN1 and X509 as direct dependencies of AsomMobile puts them in the build graph. Pins match apple/AsomMesh/Package.swift.
+  swift-certificates:
+    url: https://github.com/apple/swift-certificates.git
+    exactVersion: 1.21.2
+  swift-asn1:
+    url: https://github.com/apple/swift-asn1.git
+    exactVersion: 1.7.5
+  swift-crypto:
+    url: https://github.com/apple/swift-crypto.git
+    minVersion: 3.15.1
+    maxVersion: 5.0.0
 
 targets:
   AsomMobile:
@@ -56,6 +70,12 @@ targets:
         product: AsomMeshClient
       - package: AsomMesh
         product: AsomMeshTransport
+      - package: swift-crypto
+        product: Crypto
+      - package: swift-asn1
+        product: SwiftASN1
+      - package: swift-certificates
+        product: X509
     info:
       path: Generated/AsomMobile-Info.plist
       properties:

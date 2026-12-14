@@ -7,6 +7,7 @@ Rules (E0, no Apple toolchain needed). Over apple/App and apple/AsomMesh, ignori
       through the AsomMesh transport target), and no NSBonjourServices key in project.yml.
   M3  no CloudKit, App Attest, DeviceCheck, push registration, and no telemetry or analytics SDK name.
   M4  no loopback path in the app sources: no `127.0.0.1`, `localhost`, `::1`, and no `meshPlusLoopbackForTests` (the production address policy is the only one the app has).
+  M8  project.yml links Crypto, SwiftASN1 and X509 directly (X509 needs the Crypto framework scheduled).
   M5  project.yml: NSCameraUsageDescription and NSLocalNetworkUsageDescription are present; NSBonjourServices is not; the AsomMesh local package is a dependency of AsomMobile
       and its products are only AsomMeshCore, AsomMeshClient and AsomMeshTransport (never the conformance runner).
   M6  the requester's caller package is the literal `self-ui:ios`, and the pairing code view is blurred when captured (`blurWhenCaptured` on the code).
@@ -114,6 +115,10 @@ def check(root):
         extra = products - {"AsomMeshCore", "AsomMeshClient", "AsomMeshTransport", "AsomMeshIdentity"}
         if extra:
             problems.append("M5 project.yml links products that are not for the app: %s" % sorted(extra))
+        # M8: Crypto must be a direct dependency of the app (X509 links it on every platform; see project.yml)
+        for pkg, prod in (("swift-crypto", "Crypto"), ("swift-asn1", "SwiftASN1"), ("swift-certificates", "X509")):
+            if not re.search(r"package:\s*%s\s*\n\s*product:\s*%s\b" % (pkg, prod), y):
+                problems.append("M8 project.yml does not link %s from %s directly (Xcode never builds the Crypto framework X509 needs)" % (prod, pkg))
     # M6
     ctl = os.path.join(root, "apple", "App", "iOS", "MeshController.swift")
     views = os.path.join(root, "apple", "App", "iOS", "MeshViews.swift")
@@ -137,6 +142,7 @@ def selftest():
             shutil.rmtree(os.path.join(tmp, "apple"), ignore_errors=True)
             put("apple/App/project.yml", "packages:\n  AsomMesh:\n    path: ../AsomMesh\ntargets:\n  AsomMobile:\n    dependencies:\n      - package: AsomMesh\n        product: AsomMeshCore\n"
                 "      - package: AsomMesh\n        product: AsomMeshClient\n      - package: AsomMesh\n        product: AsomMeshTransport\n"
+                "      - package: swift-crypto\n        product: Crypto\n      - package: swift-asn1\n        product: SwiftASN1\n      - package: swift-certificates\n        product: X509\n"
                 "    info:\n      properties:\n        NSCameraUsageDescription: x\n        NSLocalNetworkUsageDescription: y\n")
             put("apple/App/iOS/MeshController.swift", 'static let callerPkg = "self-ui:ios"\n')
             put("apple/App/iOS/MeshViews.swift", 'Text(code)\n    .accessibilityIdentifier("mesh.sas")\n    .blurWhenCaptured()\n')
@@ -170,6 +176,11 @@ def selftest():
         put("apple/App/project.yml", read(os.path.join(tmp, "apple/App/project.yml")).replace("NSCameraUsageDescription: x\n", ""))
         if not any(p.startswith("M5") for p in check(tmp)):
             print("selftest: M5 (camera key) was not caught")
+            ok = False
+        clean()
+        put("apple/App/project.yml", read(os.path.join(tmp, "apple/App/project.yml")).replace("      - package: swift-crypto\n        product: Crypto\n", ""))
+        if not any(p.startswith("M8") for p in check(tmp)):
+            print("selftest: M8 (Crypto product) was not caught")
             ok = False
         clean()
         put("apple/App/project.yml", read(os.path.join(tmp, "apple/App/project.yml")) + "        NSBonjourServices: [x]\n")
