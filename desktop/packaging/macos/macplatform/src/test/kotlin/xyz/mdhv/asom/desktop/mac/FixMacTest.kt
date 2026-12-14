@@ -4,6 +4,7 @@ import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.security.spec.ECGenParameterSpec
@@ -250,6 +251,29 @@ class FixMacTest {
         Files.write(dir.resolve("binding.json"), byteArrayOf(0xC3.toByte(), 0x28))
         assertIs<MigrationGuard.Verdict.Migrated>(g.check(true))
         laws.hit("hwm11-unreadable-binding")
+    }
+
+    // ---- the first mesh enable on a fresh home: the identity directory does not exist yet ------------------------------------------------
+
+    @Test
+    fun `the first mesh enable creates a missing identity directory (0700), writes the binding and the key, and still refuses an open existing one`() {
+        val root = Files.createTempDirectory("asom-fixmac-fresh-")
+        val nik = root.resolve("a/b/node")
+        assertFalse(Files.exists(nik))
+        val digest = ByteArray(32) { 3 }
+        val store = MacNikStore(paths(nik), HelperClient(FakeHelper()), MigrationGuard(nik.resolve("binding.json"), { digest }), KeyTierRequest.FILE) { me }
+        store.createAtFirstMeshEnable(KeyTierRequest.FILE)
+        assertTrue(Files.isRegularFile(nik.resolve("binding.json")))
+        assertTrue(Files.isRegularFile(nik.resolve("nik.p8")))
+        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(nik))
+        assertNotNull(store.existing(), "the identity opens and the binding matches")
+        // an existing directory that is open to others is not repaired: the key is refused
+        val open = Files.createTempDirectory("asom-fixmac-open-").resolve("node")
+        Files.createDirectory(open)
+        Files.setPosixFilePermissions(open, PosixFilePermissions.fromString("rwxr-xr-x"))
+        val s2 = MacNikStore(paths(open), HelperClient(FakeHelper()), MigrationGuard(open.resolve("binding.json"), { digest }), KeyTierRequest.FILE) { me }
+        assertFailsWith<Exception> { s2.createAtFirstMeshEnable(KeyTierRequest.FILE) }
+        assertFalse(Files.exists(open.resolve("nik.p8")))
     }
 
     // ---- HA-01: the checklist states the limit the code has ----------------------------------------------------------------------------

@@ -146,7 +146,14 @@ class Ut:
         self.state = "active"
         self.alive = True
         env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
-        env.update({"HOME": home, "TMPDIR": os.path.join(home, "tmp"), "XDG_CACHE_HOME": os.path.join(home, ".cache"), "ASOM_UT_MESH_PORT": str(port)})
+        # The host refuses (exit 78, "refused to start") an XDG_DATA_HOME or XDG_CONFIG_HOME that is outside HOME (UtPaths.resolve: click confinement keeps all of them under
+        # the app's home). A hosted runner's own XDG_* values were being inherited, so every one is set here, inside this scenario's home, exactly as the desktop node's
+        # environment below is. What the runner had set is recorded, so the evidence names the cause if this ever refuses again.
+        self.inherited = sorted(k for k in os.environ if k.startswith("XDG_") or k == "HOME")
+        for k in [k for k in env if k.startswith("XDG_")]:
+            del env[k]
+        env.update({"HOME": home, "TMPDIR": os.path.join(home, "tmp"), "XDG_CACHE_HOME": os.path.join(home, ".cache"), "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
+                    "XDG_CONFIG_HOME": os.path.join(home, ".config"), "XDG_RUNTIME_DIR": os.path.join(home, "run"), "ASOM_UT_MESH_PORT": str(port)})
         os.makedirs(env["TMPDIR"], exist_ok=True)
         opts = subprocess.run([sys.executable, os.path.join(a.ut_root, "tools", "expand_jvm_options.py"), a.java_opts_file], capture_output=True, text=True, env=env).stdout.split("\n")
         opts = [o for o in opts if o]
@@ -204,7 +211,7 @@ class Ut:
     def tail(self):
         try:
             with open(os.path.join(self.home, "ut.err"), "rb") as f:
-                return f.read()[-400:].decode("utf-8", "replace")
+                return f.read()[-400:].decode("utf-8", "replace") + " (runner env names inherited by the host launch: %s)" % ",".join(getattr(self, "inherited", []))
         except OSError:
             return ""
 
@@ -295,7 +302,9 @@ def main():
         os.chmod(os.path.join(dk_home, d), 0o777 if a.runas else 0o700)
     cfg = os.path.join(dk_home, "node.json")
     with open(cfg, "w") as f:
-        json.dump({"meshPort": dk_port, "eligibleHoldMs": 0, "sampleIntervalMs": 200}, f)
+        # CI-only: the lender's contention gates are made non-binding (a hosted runner never settles below 20% other-CPU, so the lender stayed ARMED in the other two-process
+        # drivers, CI 2026-12-12); power, thermal, the FSM and the host gate stay real. Real installs use their own config.
+        json.dump({"meshPort": dk_port, "eligibleHoldMs": 0, "sampleIntervalMs": 200, "cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000}, f)
     if native:
         # the lender serves stories15m from llama.cpp: the models root is <data dir>/asom/models
         dk_env["JAVA_OPTS"] = f"-Dasom.engine.lib.dir={a.native_lib_dir}"

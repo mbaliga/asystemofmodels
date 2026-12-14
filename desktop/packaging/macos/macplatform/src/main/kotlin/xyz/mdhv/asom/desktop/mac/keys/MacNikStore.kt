@@ -6,6 +6,7 @@ import java.security.SecureRandom
 import xyz.mdhv.asom.desktop.KeyStorage
 import xyz.mdhv.asom.desktop.NikStore
 import xyz.mdhv.asom.desktop.NodePaths
+import xyz.mdhv.asom.desktop.mac.MacPaths
 import xyz.mdhv.asom.desktop.mac.MigrationGuard
 import xyz.mdhv.asom.desktop.mac.NikMigratedException
 import xyz.mdhv.asom.desktop.mac.helper.HelperClient
@@ -104,6 +105,10 @@ class MacNikStore(
     /** Refuses when an identity already exists: an identity is never silently replaced. */
     fun createAtFirstMeshEnable(request: KeyTierRequest): NikSelection {
         if (identityExists()) throw IllegalStateException("a node key already exists; destroy it explicitly (asom node forget --destroy-identity) if a new identity is meant")
+        // The identity directory does not exist at the first mesh enable (nothing else makes it: found by the first hosted macOS run, 2026-12-12, where the
+        // binding write died with NoSuchFileException). A missing one is created 0700 here; an EXISTING one is only verified (never chmod-ed), by the tier
+        // writers below, so an open directory still refuses the key. The binding goes into this directory, so it must exist before the binding is written.
+        MacPaths.createPrivateDir(paths.identityDir)
         guard?.let {
             // No identity exists, so a leftover binding (a crash between the binding and the key) can only be stale.
             it.unbind()
