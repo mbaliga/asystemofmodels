@@ -121,6 +121,18 @@ class MacPlatform(
         return MacPaths.toNodePaths(l, mode)
     }
 
+    /**
+     * Creates and verifies the 0700 state directories before the node writes anything (the identity binding, the registry,
+     * the ledger). Without this the base no-op left `node/` missing and `mesh enable` died with NoSuchFileException.
+     */
+    override fun prepare(paths: NodePaths) {
+        val l = layout ?: throw HostRefusedException("prepare() called before paths(): no container layout is resolved")
+        val problems = MacPaths.prepare(l, env.ownUid())
+        if (problems.isNotEmpty()) {
+            throw HostRefusedException("refusing to start: the state directories are not private to this user: " + problems.joinToString("; "))
+        }
+    }
+
     override fun nikStore(paths: NodePaths): NikStore =
         MacNikStore(paths, client, MigrationGuard(paths.identityDir.resolve("binding.json"), { client.platformDigest() }),
             options.keyTier,

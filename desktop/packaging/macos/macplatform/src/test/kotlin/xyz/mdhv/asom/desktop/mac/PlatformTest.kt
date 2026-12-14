@@ -90,6 +90,27 @@ class PlatformTest {
     }
 
     @Test
+    fun `prepare creates the private state directories before the identity binding is written`() {
+        val home = Files.createTempDirectory(shortTempBase(), "ah-")
+        val tmp = Files.createDirectory(home.resolve("T"))
+        val realUid = Files.getAttribute(home, "unix:uid") as Int
+        // paths() refuses uid 0; the sandbox this may run in is root, so the uid it sees is 501 until paths() returned.
+        var uid = 501
+        val env = MacEnv("me", home.toString(), emptyMap(), { tmp.toString() }, { uid })
+        val p = platform(env = env)
+        val paths = p.paths(HostMode.USER)
+        uid = realUid
+        assertFalse(Files.exists(paths.identityDir), "paths() creates nothing")
+        p.prepare(paths)
+        assertTrue(Files.isDirectory(paths.identityDir), "node/ exists, so MigrationGuard.bind can write binding.json")
+        Files.writeString(paths.identityDir.resolve("binding.json"), "{}")
+        assertFailsWith<xyz.mdhv.asom.desktop.HostRefusedException> {
+            Files.setPosixFilePermissions(paths.identityDir, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+            p.prepare(paths)
+        }
+    }
+
+    @Test
     fun `selftest passes, and reports the two declared later-step features by name`() {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
