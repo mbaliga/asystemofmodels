@@ -48,7 +48,7 @@ final class ModelsController: ObservableObject {
         return nil
         #endif
     }()
-    let engine = AsomLlama(config: AsomEngineConfig(nThreads: engineThreads))
+    let engine = AsomLlama(config: AsomEngineConfig(nThreads: ModelsController.engineThreads))
 
     @Published private(set) var items: [OneClickItem] = []
     @Published private(set) var profile: DeviceProfile
