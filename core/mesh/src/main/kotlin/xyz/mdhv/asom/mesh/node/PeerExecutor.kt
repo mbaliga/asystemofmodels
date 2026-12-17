@@ -93,7 +93,14 @@ class PeerExecutor internal constructor(private val node: MeshNode) {
                 )
             }
         }
-        val id = session.offer(spec, body, listener)
+        // sessionTo can hand back a session that closes a moment later (a revoke, a GOAWAY, a failed control row): the send is then refused with nothing sent.
+        // That is "the peer is unreachable" for the caller (no content left), not an exception (hosted CI 2026-12-17: NodeFacadeTest after revokePeer).
+        val id = try {
+            session.offer(spec, body, listener)
+        } catch (_: xyz.mdhv.asom.mesh.session.SessionClosedForSend) {
+            result.complete(PeerOutcome.Unreachable("SESSION_CLOSED"))
+            return PeerCall(null, null, result)
+        }
         return PeerCall(session, id, result)
     }
 }
