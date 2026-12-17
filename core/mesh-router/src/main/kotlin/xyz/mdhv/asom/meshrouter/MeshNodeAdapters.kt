@@ -46,7 +46,11 @@ class MeshNodePeerExecutor(
         val remaining = (ctx.deadlineAtMs - clock()).coerceAtLeast(1)
         val spec = OfferSpec(req.callerPkg, ctx.requestId, ctx.index, offered, op, remaining, req.promptTokens.toLong(), (req.maxTokens ?: 0).toLong(), req.stream)
         val t0 = clock()
-        val call = node.executor.execute(pin, spec, body, onChunk = { bytes ->
+        // The request body is sent only AFTER the peer accepts the offer (the probe below cancels on accept for that reason). Once accepted, the prompt has left
+        // this device whatever the attempt's end status is (a connection lost mid-stream is recorded as 599): the record's egress must say PEER (hosted fleet
+        // run 2026-12-17, law L-L18: a terminal row said LOCAL for an attempt that had returned 786 bytes).
+        val accepted = java.util.concurrent.atomic.AtomicBoolean(false)
+        val call = node.executor.execute(pin, spec, body, onAccepted = { accepted.set(true); true }, onChunk = { bytes ->
             ctx.progress.firstByte(clock())
             ctx.progress.tokens(ctx.progress.tokensSoFar + estimateTokens(bytes.size))
             ctx.out.chunk(bytes)
@@ -72,7 +76,7 @@ class MeshNodePeerExecutor(
                 val lost = t == null && out.outcome.error == null
                 val sent = out.head != null || out.body.isNotEmpty() || t != null || lost
                 ExecResult.Failed(
-                    status = out.outcome.meshCode?.let { "PEER_$it" } ?: if (lost) "PEER_LOST" else "PEER_ERROR", httpStatus = 502, contentLeft = sent && out.outcome.status != 599,
+                    status = out.outcome.meshCode?.let { "PEER_$it" } ?: if (lost) "PEER_LOST" else "PEER_ERROR", httpStatus = 502, contentLeft = (sent && out.outcome.status != 599) || accepted.get(),
                     outcomeObserved = !lost, peer = info, breaker = t != Terminal.CANCELLED,
                 )
             }

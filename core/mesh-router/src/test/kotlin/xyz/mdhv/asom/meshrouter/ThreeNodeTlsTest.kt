@@ -177,6 +177,17 @@ class ThreeNodeTlsTest {
         assertEquals(1, r.rows!!.rows.count { it.terminal == true })
     }
 
+    @Test fun `a peer that accepted the prompt and then drops leaves a terminal row that says peer, not local (L-L18)`() = runBlocking {
+        val r = node("r"); val l1 = lender("l1", tps = 200.0, ttftMs = 2, fail = 0)
+        pairAndRoute(l1, r)
+        val (pipe, _) = pipeline(r, listOf(l1 to 24_000L))
+        val res = pipe.handle(request())
+        val terminal = r.rows!!.rows.filter { it.terminal == true }
+        println("L-L18: status=${res.status} egress=${terminal.map { it.egress }} peer=${res.record.peerNode}")
+        assertEquals(1, terminal.size)
+        assertEquals(xyz.mdhv.asom.contract.Egress.PEER, terminal.single().egress, "the prompt reached the peer")
+    }
+
     @Test fun `a lender that is gone before the request fails over, the header says peer-unavailable, and the other lender serves`() = runBlocking {
         val r = node("r"); val l1 = lender("l1"); val l2 = lender("l2")
         pairAndRoute(l1, r); pairAndRoute(l2, r)
