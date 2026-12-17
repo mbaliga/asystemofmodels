@@ -104,6 +104,22 @@ def check_order(load_order, deps_by_lib, ours):
     return problems
 
 
+def cxx_isolation_problems(os_name, arch, deps_by_lib, env=None):
+    """linux-aarch64 libraries must carry their OWN hidden libstdc++/libgcc (CMake ASOM_CXX_ISOLATE, ERRATA ERR-ENG-15): a NEEDED
+    libstdc++.so.6 / libgcc_s.so.1 there re-opens the process-wide GNU-unique std::locale::id merge with Skiko's exported
+    libstdc++ that crashed the first model load (SIGSEGV in codecvt::do_unshift). ASOM_CXX_ISOLATE=0 in the environment is
+    the explicit opt-out (the diagnostic build) and skips this check."""
+    env = os.environ if env is None else env
+    if os_name != "linux" or arch != "aarch64" or env.get("ASOM_CXX_ISOLATE") == "0":
+        return []
+    problems = []
+    for lib, needed in deps_by_lib.items():
+        for d in needed:
+            if re.match(r"lib(stdc\+\+|gcc_s)\.so", d):
+                problems.append("%s: NEEDED %s on linux-aarch64 (expected a static hidden C++ runtime, ASOM_CXX_ISOLATE)" % (lib, d))
+    return problems
+
+
 # ------------------------------------------------------------------ per-OS checks
 
 def check_linux(stage, manifest):
@@ -166,6 +182,7 @@ def check_stage(stage, runner=None):
     problems, deps = fn(stage, manifest)
     ours = [x["name"] for x in manifest["files"]]
     problems += check_order(manifest["loadOrder"], deps, ours)
+    problems += cxx_isolation_problems(manifest["os"], manifest.get("arch"), deps)
     return problems, deps, manifest
 
 
@@ -190,6 +207,13 @@ def selftest():
     assert wrong and "later" in wrong[0], wrong
     unlisted = check_order(["ggml.dll"], {"ggml.dll": ["llama.dll"]}, ours)
     assert unlisted and "not in loadOrder" in unlisted[0], unlisted
+    shared = {"libllama.so": ["libggml.so", "libstdc++.so.6", "libm.so.6"], "libggml-base.so": ["libgcc_s.so.1"]}
+    iso = cxx_isolation_problems("linux", "aarch64", shared, env={})
+    assert len(iso) == 2 and "libstdc++.so.6" in iso[0], iso
+    assert cxx_isolation_problems("linux", "aarch64", {"libllama.so": ["libggml.so", "libm.so.6"]}, env={}) == []
+    assert cxx_isolation_problems("linux", "x86_64", shared, env={}) == []
+    assert cxx_isolation_problems("macos", "aarch64", shared, env={}) == []
+    assert cxx_isolation_problems("linux", "aarch64", shared, env={"ASOM_CXX_ISOLATE": "0"}) == []
     # fail-closed: a stage dir with a manifest naming an unreadable file is a problem on this OS
     import tempfile
     with tempfile.TemporaryDirectory() as td:
@@ -197,7 +221,7 @@ def selftest():
             json.dump({"os": "linux", "files": [{"name": "libx.so", "sha256": "0" * 64}], "loadOrder": ["libx.so"]}, f)
         problems, _, _ = check_stage(td)
         assert problems, "unreadable library must fail closed"
-    print("check_native_layout selftest OK (parsers x5, order checks x3, fail-closed x1)")
+    print("check_native_layout selftest OK (parsers x5, order checks x3, C++ isolation x5, fail-closed x1)")
 
 
 def main(argv):

@@ -153,3 +153,54 @@ an unreadable counter, the hold-down, a presence rule, power, thermal. A present
 off, as for a host without attribution; a blind CPU counter keeps blocking, by name. The text never enters `asom.state` or a mesh frame (LP-0, LP-1). Detail:
 `desktop/docs/MESH_CLI.md`. The hosted-Windows ARMED-forever cause is NOT established from the log (the GPU counter and the Windows 10-minute idle rule are both
 consistent with it); the new `waiting for` line and the driver's failure dump of `mesh status` and `doctor` settle it on the next hosted run.
+
+## linux-aarch64: SIGSEGV at the first model load (found by desktop-engine run 50102394529, cause reproduced, ERR-ENG-15)
+
+**Symptom.** The one-click E2E on `ubuntu-24.04-arm` died deterministically with SIGSEGV in
+`std::__codecvt_utf8_utf16_base<char16_t>::do_unshift` (libstdc++), reached from
+`llama_model::print_info() ... lambda ... [clone .isra.0]` during `llama_model_load`. The same libraries, the same compiler and the same
+model pass `engineTest` in `engine-native.yml` on the same runner type, and x86_64, macOS and Windows pass the same E2E.
+
+**What the crash dump shows.** The "wild jump 8 bytes into an unrelated function" is not a wild jump. `do_unshift` is slot 3 of a
+`codecvt` vtable and `num_put::do_put(long)` is slot 3 of a `num_put` vtable; the caller was `ostream::_M_insert<long>` (`LR`), i.e. a
+`std::stringstream << int` whose cached `num_put` facet pointer was a `codecvt` facet. The `.isra.0` clone is only where
+`print_info`'s `print_f` lambda (which streams an int for every model, constant arrays included) happens to live.
+
+**Cause (reproduced, not inferred).** The desktop app has loaded Skiko (Compose) before the first model load. Skiko 0.9.4.2's
+`libskiko-linux-arm64.so` is built with GCC 9.3 and statically links AND exports libstdc++, among them 106 `STB_GNU_UNIQUE` symbols
+including `std::num_put<char>::id`, `std::collate<char>::id` and their guard variables. glibc binds GNU-unique symbols process-wide
+whatever the `dlopen` scope. The system libstdc++.so.6 (GCC 14, `GLIBCXX_3.4.33`) loaded next by `libggml-base.so` therefore merges its
+own `locale::id` objects onto Skiko's. Their `_M_index` values were assigned by a different libstdc++ (different facet count and order),
+so two facets of the classic locale end up in one slot and the cached `num_put` pointer is a `codecvt<char16_t>` facet.
+Reproduced here with qemu-aarch64 and the Ubuntu cross compiler of the same version as the runner (`gcc-14 14.2.0-4ubuntu2~24.04.2`),
+the real Skiko 0.9.4.2 library (Maven Central) and stories15m: a C driver that loads Skiko, then the four engine libraries by absolute
+path in `loadOrder`, then the model: **SIGSEGV with the shared system libstdc++; loads normally without Skiko or with the fix.**
+Native x86_64 passes today, which is not evidence that the hazard is absent there (it may only be an index coincidence); that is not
+claimed either way.
+
+**Hypotheses that the evidence rules out.** A gcc IPA-SRA miscompile, the gcc-14 `-fno-ipa-sra` family, a PPA libstdc++/libgcc mismatch
+(the runner uses Ubuntu's own gcc-14, not a PPA), an ODR clash between the DL CPU variants (the plain driver loads the same binaries
+fine, with the same `armv8.0 .. armv9.2` variants and an SVE2 CPU model), an oversized hparams array and a q4_0 path (engine-native runs
+stories15m on this runner type). The three-way compiler-flag experiment that was planned for this case was therefore NOT built.
+
+**Fix (linux aarch64 only).** `engine/native/CMakeLists.txt`: option `ASOM_CXX_ISOLATE` (default ON when the target is Linux aarch64;
+`ASOM_CXX_ISOLATE=0` in the environment or `-DASOM_CXX_ISOLATE=OFF` opts out) adds `-static-libstdc++ -static-libgcc
+-Wl,--exclude-libs,ALL` to every shared and module library, the DL CPU variants included. Each library then carries its own hidden C++
+runtime and no longer takes part in the process-wide unique-symbol table. Checked on the cross build: no `libstdc++.so.6` or
+`libgcc_s.so.1` NEEDED, zero exported `std::` runtime symbols from `libggml-base.so` and the variants, and the skiko-first driver
+loads stories15m. Ubuntu Touch devices are arm64 Linux and use these same libraries: they also stop depending on the host's
+libstdc++ version (`GLIBCXX_3.4.33`), which is a side benefit, not the reason. Cost: a few hundred KB per library of duplicated C++
+runtime; exceptions never cross a library boundary in this engine (libllama throws and catches inside itself, the C shim and JNI layer
+are C).
+
+**Guards.**
+- `engine/tools/check_native_layout.py` fails a linux-aarch64 stage whose libraries NEED libstdc++ or libgcc_s (selftest: 5 controls).
+- `engine/tools/skiko_order_smoke.sh` + `skiko_order_driver.c`: the load-order regression check; the `desktop-engine.yml` Linux legs
+  run it BEFORE the E2E with the real Skiko jar from the installed app and stories15m, and upload `skiko-order-smoke.txt`. It prints
+  PASS or CRASH and exits non-zero on a crash. On the unfixed build it crashes (reproduced under qemu); on the fixed build it passes.
+
+**NOT run here, honestly.** No real arm64 hardware, no JVM-on-arm64 and no Compose/AWT process was available: the reproduction is a
+C driver under qemu user emulation (`-cpu max`), not the Gradle test JVM. The fixed libraries have not been seen passing the full
+`oneClickE2E`, `engineTest` or the hosted `desktop-engine` aarch64 leg; that needs the next hosted run. If that run still crashes, the
+smoke step's output separates "engine libraries" from "JVM/Compose process" as the cause. Static-libstdc++ plus `--exclude-libs` is
+checked by `nm`/`readelf` on the cross build only.

@@ -148,6 +148,18 @@ jobs:
         run: |
           mkdir -p desktop/app-ui/build
           bash engine/tools/diag_native_linux.sh "engine/build/native/${{ matrix.os }}-${{ matrix.arch }}" 2>&1 | tee desktop/app-ui/build/native-diagnostics.txt
+      # ERRATA ERR-ENG-15: the desktop app loads Skiko first; on linux-aarch64 Skiko's exported old libstdc++ (GNU-unique
+      # std::locale::id) used to corrupt the system libstdc++ and crash the first model load (run 50102394529). This loads the
+      # real Skiko library FIRST, then the staged engine and stories15m, in a 40-line C driver, and prints PASS or CRASH. It needs
+      # the Skiko jar, so the app is installed first. It is NOT diagnostic only: a crash here fails the leg before the E2E.
+      - name: Skiko-first load order smoke (Linux, ERR-ENG-15)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./gradlew -p desktop :app-ui:installDist --console=plain
+          python3 -I engine/tools/fetch_ci_model.py --id stories15m --cache-dir "$RUNNER_TEMP/models"
+          bash engine/tools/skiko_order_smoke.sh "engine/build/native/${{ matrix.os }}-${{ matrix.arch }}" \
+            "$RUNNER_TEMP/models/stories15m/weights.gguf" desktop/app-ui/build/install/asom-ui/lib 2>&1 | tee desktop/app-ui/build/skiko-order-smoke.txt
       - name: engine status (selected ggml backend variants) before the E2E (Linux, diagnostic only)
         if: runner.os == 'Linux'
         continue-on-error: true
@@ -258,6 +270,7 @@ jobs:
             desktop/app-ui/build/test-results
             desktop/node-core/build/test-results
             desktop/app-ui/build/native-diagnostics.txt
+            desktop/app-ui/build/skiko-order-smoke.txt
             desktop/app-ui/build/engine-status-pre.txt
             desktop/app-ui/hs_err_pid*.log
             desktop/app-ui/replay_pid*.log

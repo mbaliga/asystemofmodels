@@ -148,6 +148,30 @@ if(NOT ANDROID)
   endforeach()
 endif()
 
+# ---- C++ runtime isolation, linux aarch64 ONLY (ERRATA ERR-ENG-15) -----------------------------------
+# Skiko's libskiko-linux-arm64.so (the Compose for Desktop renderer) statically links an OLD libstdc++ (GCC 9.3) and EXPORTS it,
+# including STB_GNU_UNIQUE std::locale::id objects. glibc binds GNU-unique symbols process-wide whatever the dlopen scope, so once
+# Skiko is loaded FIRST (it is: Compose starts before the first model load) the system libstdc++.so.6 that libllama/ggml would
+# load next merges its own std::num_put<char>::id etc. onto Skiko's objects, whose facet indices come from a different libstdc++:
+# two facets share a slot and the first std::stringstream << int (llama_model::print_info) jumps into a codecvt vtable slot
+# (SIGSEGV in std::__codecvt_utf8_utf16_base<char16_t>::do_unshift). Reproduced under qemu-aarch64 with the real Skiko 0.9.4.2.
+# So on this target every engine library carries its OWN libstdc++/libgcc, made non-exported (--exclude-libs), and takes no part
+# in the process-wide unique-symbol table. -DASOM_CXX_ISOLATE=OFF (or env ASOM_CXX_ISOLATE=0) restores the shared system libstdc++.
+set(ASOM_CXX_ISOLATE_DEFAULT OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND _arch MATCHES "aarch64|arm64")
+  set(ASOM_CXX_ISOLATE_DEFAULT ON)
+endif()
+if(DEFINED ENV{ASOM_CXX_ISOLATE} AND "$ENV{ASOM_CXX_ISOLATE}" STREQUAL "0")
+  set(ASOM_CXX_ISOLATE_DEFAULT OFF)
+endif()
+option(ASOM_CXX_ISOLATE "Link libstdc++/libgcc statically and hidden into every engine library (linux aarch64)" ${ASOM_CXX_ISOLATE_DEFAULT})
+if(ASOM_CXX_ISOLATE)
+  message(STATUS "asom_engine: ASOM_CXX_ISOLATE=ON (static hidden libstdc++/libgcc in every library)")
+  foreach(kind SHARED MODULE)
+    string(APPEND CMAKE_${kind}_LINKER_FLAGS " -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL")
+  endforeach()
+endif()
+
 if(ANDROID)
   # Android 15 16 KB pages: every library (including the DL CPU variants) is linked with 16 KB max-page-size.
   set(ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES ON)
