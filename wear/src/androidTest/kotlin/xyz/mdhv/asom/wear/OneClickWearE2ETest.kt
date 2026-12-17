@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -141,12 +142,12 @@ class OneClickWearE2ETest {
         fun state() = runBlocking { WearServiceLocator.host.states().first() }.firstOrNull { it.modelId == modelId }
         waitOrDiagnose("the download to start (QUEUED is not enough: the worker needs its network constraint)", 240_000) {
             val st = state()
-            assertTrue("download FAILED: ${st?.error}\n${evidence()}", st?.status != DownloadStatus.FAILED.name)
+            if (st?.status == DownloadStatus.FAILED.name) throw AssertionError("download FAILED: ${st.error}\n${evidence()}")
             st != null && st.status != DownloadStatus.QUEUED.name && st.status != DownloadStatus.NOT_DOWNLOADED.name
         }
         waitOrDiagnose("the download to be VERIFIED", 600_000) {
             val st = state()
-            assertTrue("download FAILED: ${st?.error}\n${evidence()}", st?.status != DownloadStatus.FAILED.name)
+            if (st?.status == DownloadStatus.FAILED.name) throw AssertionError("download FAILED: ${st.error}\n${evidence()}")
             st?.status == DownloadStatus.VERIFIED.name
         }
         rule.waitForIdle()
