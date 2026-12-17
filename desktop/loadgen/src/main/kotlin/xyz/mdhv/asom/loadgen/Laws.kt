@@ -272,10 +272,10 @@ object Laws {
                 ro++
                 val out = outcomeOf["${x.node.name}|${x.attemptId}"]
                 val closed = closedBoth(x.node.name, lender.name, x.sessionId)
-                // The offer raced the lender's own close: nothing came back (599, no byte in) and the lender had said GOAWAY on that session, so the lender never read the offer (L-L16 excuses
-                // the same race frame by frame). Anything else on a closed session is a real orphan.
+                // The offer raced the lender's own close: nothing came back (599, no byte in) the lender had said GOAWAY on that session, AND the lender's close row carries uncovered input bytes
+                // (the offer reached a closing lender: the evidence L-L16 requires). A lender that read nothing extra and wrote no row is a real orphan.
                 val ls = x.sessionId?.let { side0.getValue(lender.name)[it] }
-                val racedClose = closed && out != null && out.status == 599L && out.bytesIn == 0L && ls != null && goaways(ls, "S") > 0
+                val racedClose = closed && out != null && out.status == 599L && out.bytesIn == 0L && ls != null && goaways(ls, "S") > 0 && ls.closeIn > 0
                 if (racedClose) raced++ else if (closed) inClosed++
                 detail += "requester ${x.node.name} attempt ${x.attemptId} -> ${lender.name}: no lender row [session closed by both with GOAWAY delivered=$closed, requester outcome status=${out?.status} code=${out?.code} bytesIn=${out?.bytesIn}, lender GOAWAY sent=${ls?.let { goaways(it, "S") }}, lender close bytesIn=${ls?.closeIn}${if (racedClose) ", EXCUSED offer raced the lender's close" else ""}]"
             }

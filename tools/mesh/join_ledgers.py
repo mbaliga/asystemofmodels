@@ -301,9 +301,9 @@ def join(nodes):
             out = outcome_of.get((rn, a))
             closed = closed_both(rn, lender["name"], sid)
             ls = side0[lender["name"]].get(sid)
-            # The offer raced the lender's own close: nothing came back (599, no byte in) and the lender had said GOAWAY on that session, so the lender never read the offer (L-L16 excuses
-            # the same race frame by frame). Anything else on a closed session is a real orphan.
-            raced_close = bool(closed and out is not None and (out.get("status") or 0) == 599 and (out.get("bytesIn") or 0) == 0 and ls is not None and goaways(ls, "S") > 0)
+            # The offer raced the lender's own close: nothing came back (599, no byte in), the lender had said GOAWAY on that session, AND the lender's close row carries uncovered input bytes
+            # (the offer reached a closing lender, the same evidence L-L16 requires: dir.to.closeIn > 0). A lender that read nothing extra and wrote no row is a real orphan.
+            raced_close = bool(closed and out is not None and (out.get("status") or 0) == 599 and (out.get("bytesIn") or 0) == 0 and ls is not None and goaways(ls, "S") > 0 and ls["closeIn"] > 0)
             if raced_close:
                 raced += 1
             elif closed:
@@ -455,7 +455,7 @@ def selftest():
     if not caught:
         problems.append("orphan")
     # the offer that raced the lender's own close: excused only when nothing came back (599, no byte in) AND the lender had said GOAWAY; any other orphan on that session still counts
-    def raced_pair(outcome_status, outcome_in, lender_goaway=True):
+    def raced_pair(outcome_status, outcome_in, lender_goaway=True, lender_close_in=29):
         def row(**kw):
             d = {"ts": 1, "status": 200, "bytesIn": 0, "bytesOut": 0, "sessionId": "s1"}
             d.update(kw)
@@ -465,13 +465,18 @@ def selftest():
             row(meshKind="INFER_SENT", phase="OUTCOME", attemptId="a1", peerNode="tl", status=outcome_status, bytesIn=outcome_in),
             row(meshKind="CONTROL", meshCode="GOAWAY:idle", bytesIn=29, peerNode="tl"),
             row(meshKind="SESSION", meshCode="close", peerNode="tl")]}
-        lend = {"name": "L", "tag": "tl", "rows": ([row(meshKind="CONTROL", meshCode="GOAWAY:idle", bytesOut=29, peerNode="tr")] if lender_goaway else []) + [row(meshKind="SESSION", meshCode="close", peerNode="tr")]}
+        lend = {"name": "L", "tag": "tl", "rows": ([row(meshKind="CONTROL", meshCode="GOAWAY:idle", bytesOut=29, peerNode="tr")] if lender_goaway else []) + [row(meshKind="SESSION", meshCode="close", peerNode="tr", bytesIn=lender_close_in)]}
         return join([req, lend])
     j = raced_pair(599, 0)
     ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 1 and j["orphansInClosedSessions"] == 0
     print(f"{'PASS' if ok else 'FAIL'} control: an offer that raced the lender's GOAWAY (599, no byte back) is a requester orphan, excused and counted apart: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
     if not ok:
         problems.append("raced orphan excused")
+    j = raced_pair(599, 0, lender_close_in=0)
+    ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 0 and j["orphansInClosedSessions"] == 1
+    print(f"{'PASS' if ok else 'FAIL'} negative control: a 599 orphan whose lender close row has no uncovered input (the lender never saw the offer) is NOT excused: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
+    if not ok:
+        problems.append("599 orphan without lender input excused")
     j = raced_pair(200, 40)
     ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 0 and j["orphansInClosedSessions"] == 1
     print(f"{'PASS' if ok else 'FAIL'} negative control: an orphan whose attempt got bytes back and ended 200 is NOT excused: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")

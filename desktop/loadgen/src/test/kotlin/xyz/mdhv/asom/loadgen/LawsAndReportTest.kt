@@ -74,7 +74,7 @@ class LawsAndReportTest {
         Report0.line("loadgen negative controls: missing intent, content before intent, terminal mismatch, dial without intent, lost frame row -> each caught by its law; orphan -> counted")
     }
 
-    private fun synthetic(outcomeStatus: Long, outcomeIn: Long): List<NodeData> {
+    private fun synthetic(outcomeStatus: Long, outcomeIn: Long, lenderCloseIn: Long = 29): List<NodeData> {
         fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "status" to JsonPrimitive(200), "bytesIn" to JsonPrimitive(0), "bytesOut" to JsonPrimitive(0), "sessionId" to JsonPrimitive("s1")) + kv))
         val req = NodeData("R", "tr", listOf(
             row(0, "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("INTENT"), "attemptId" to JsonPrimitive("a1"), "peerNode" to JsonPrimitive("tl")),
@@ -84,7 +84,7 @@ class LawsAndReportTest {
         ))
         val lend = NodeData("L", "tl", listOf(
             row(0, "meshKind" to JsonPrimitive("CONTROL"), "meshCode" to JsonPrimitive("GOAWAY:idle"), "bytesOut" to JsonPrimitive(29), "peerNode" to JsonPrimitive("tr")),
-            row(1, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tr")),
+            row(1, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tr"), "bytesIn" to JsonPrimitive(lenderCloseIn)),
         ))
         return listOf(req, lend)
     }
@@ -94,6 +94,10 @@ class LawsAndReportTest {
         assertEquals(1, raced.requesterOrphans)
         assertEquals(1, raced.orphansOfferRacedLenderClose)
         assertEquals(0, raced.orphansInClosedSessions)
+        val unseen = Laws.join(synthetic(599, 0, 0))
+        assertEquals(1, unseen.requesterOrphans)
+        assertEquals(0, unseen.orphansOfferRacedLenderClose, "a lender that read no extra input never saw the offer: not excused")
+        assertEquals(1, unseen.orphansInClosedSessions)
         val real = Laws.join(synthetic(200, 40))
         assertEquals(1, real.requesterOrphans)
         assertEquals(0, real.orphansOfferRacedLenderClose)
