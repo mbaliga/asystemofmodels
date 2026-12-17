@@ -91,6 +91,9 @@ jobs:
           cp wear/build/outputs/apk/release/wear-release-unsigned.apk apks/asom-wear-native-release-UNSIGNED-not-for-release.apk
           ls -l apks
 
+      - name: E3 driver self-test (the cellular-only Wear network classification is BLOCKED only on proof; anything else stays FAIL)
+        run: bash mesh-android/ci/emulator_mesh.sh --selftest
+
       - name: APK policy self-test (a mutant for every rule must be rejected)
         run: bash app/ci/apk_policy.sh --selftest
 

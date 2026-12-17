@@ -9,10 +9,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -58,6 +63,53 @@ class OneClickWearE2ETest {
     private fun currentScreen(): String =
         listOf("try", "model", "models", "home").first { exists("screen_$it") }
 
+    /**
+     * Decisive diagnostics for a wait that never completes (the 600 s timeout of 64b0070 left only "condition still not satisfied"): what the
+     * app's ConnectivityManager sees (the download worker needs a validated INTERNET network; unmetered too when Wi-Fi only is on), the stored
+     * download state, the ledger tail and the visible semantic tree. Never contains a key (none exists on the watch).
+     */
+    private fun evidence(): String {
+        val sb = StringBuilder()
+        runCatching {
+            val cm = instrumentation.targetContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val active = cm.activeNetwork
+            sb.append("activeNetwork=").append(active).append(" activeMetered=").append(cm.isActiveNetworkMetered)
+                .append(" restrictBackground=").append(cm.restrictBackgroundStatus).append('\n')
+            for (n in cm.allNetworks) {
+                val c = cm.getNetworkCapabilities(n)
+                fun has(x: Int) = c?.hasCapability(x) == true
+                fun tr(x: Int) = c?.hasTransport(x) == true
+                sb.append("  net ").append(n).append(if (n == active) " (active)" else "").append(" internet=").append(has(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+                    .append(" validated=").append(has(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    .append(" notMetered=").append(has(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                    .append(" cellular=").append(tr(NetworkCapabilities.TRANSPORT_CELLULAR)).append(" wifi=").append(tr(NetworkCapabilities.TRANSPORT_WIFI))
+                    .append(" ethernet=").append(tr(NetworkCapabilities.TRANSPORT_ETHERNET)).append('\n')
+            }
+            if (cm.allNetworks.isEmpty()) sb.append("  (ConnectivityManager lists no network for this app)\n")
+        }.onFailure { sb.append("network evidence failed: ").append(it).append('\n') }
+        runCatching {
+            val states = runBlocking { WearServiceLocator.host.states().first() }
+            sb.append("download states: ").append(states.joinToString { "${it.modelId}=${it.status} ${it.bytesDownloaded}/${it.bytesTotal} err=${it.error}" }).append('\n')
+        }.onFailure { sb.append("download state evidence failed: ").append(it).append('\n') }
+        runCatching {
+            val rows = runBlocking { WearServiceLocator.ledgerDb.dao().recent(8).first() }
+            sb.append("ledger tail (").append(rows.size).append("): ")
+                .append(rows.joinToString { "${it.requestedModel}/${it.egress}/${it.status}/${it.phase}" }).append('\n')
+        }.onFailure { sb.append("ledger evidence failed: ").append(it).append('\n') }
+        runCatching { sb.append("semantic tree:\n").append(rule.onRoot().printToString(maxDepth = 6)).append('\n') }
+            .onFailure { sb.append("semantic tree failed: ").append(it).append('\n') }
+        return sb.toString()
+    }
+
+    /** waitUntil that names the condition and attaches [evidence] when it times out. */
+    private fun waitOrDiagnose(what: String, timeoutMillis: Long, condition: () -> Boolean) {
+        try {
+            rule.waitUntil(timeoutMillis, condition)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("waiting for [$what] timed out after $timeoutMillis ms\n${evidence()}", e)
+        }
+    }
+
     private fun screenshot(name: String) {
         val bitmap = rule.onNodeWithTag("screen_${currentScreen()}").captureToImage().asAndroidBitmap()
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { File(it) }
@@ -84,9 +136,18 @@ class OneClickWearE2ETest {
         scrollTo("consent_download")
         rule.onNodeWithTag("consent_download").performClick()
 
-        rule.waitUntil(600_000) {
-            runBlocking { WearServiceLocator.host.states().first() }
-                .any { it.modelId == modelId && it.status == DownloadStatus.VERIFIED.name }
+        // Stage 1 fails fast (4 min) when the download never starts (no network the worker accepts): that is an environment fact with its own
+        // evidence, not a 10 minute silence. A FAILED state ends the wait at once with the stored error.
+        fun state() = runBlocking { WearServiceLocator.host.states().first() }.firstOrNull { it.modelId == modelId }
+        waitOrDiagnose("the download to start (QUEUED is not enough: the worker needs its network constraint)", 240_000) {
+            val st = state()
+            assertTrue("download FAILED: ${st?.error}\n${evidence()}", st?.status != DownloadStatus.FAILED.name)
+            st != null && st.status != DownloadStatus.QUEUED.name && st.status != DownloadStatus.NOT_DOWNLOADED.name
+        }
+        waitOrDiagnose("the download to be VERIFIED", 600_000) {
+            val st = state()
+            assertTrue("download FAILED: ${st?.error}\n${evidence()}", st?.status != DownloadStatus.FAILED.name)
+            st?.status == DownloadStatus.VERIFIED.name
         }
         rule.waitForIdle()
         screenshot("verified")

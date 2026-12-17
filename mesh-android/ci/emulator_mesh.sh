@@ -12,6 +12,44 @@
 # Needs: adb on PATH with one booted emulator, the apps installed (installDebug installDebugAndroidTest), KIT=<unzipped mesh-testkit-UNSIGNED-not-for-release>,
 # python3, java 17. Writes $OUT/summary.txt (one line per case: PASS | FAIL | BLOCKED(reason)) and exits 1 on any FAIL (BLOCKED never fails the job; it is reported).
 set -u
+# E3 classification: the Wear emulator image's only network is reported by ConnectivityManager as CELLULAR (eth0, wifi=false ethernet=false). The mesh never uses
+# cellular (AndroidInterfaces classification is not negotiable), so the product is right and the emulator offers no eligible transport. This is BLOCKED only when
+# the app's own fail.txt (WearMeshE3Test.networkDump) proves it: the failure is "no WIFI or ETHERNET interface offered", at least one network was seen, and EVERY seen
+# network line has wifi=false AND ethernet=false. Anything else (no fail.txt, no network line, a wifi or ethernet network that was not offered, another error) is a FAIL.
+only_ineligible_networks() { # <fail.txt>
+  awk '
+    /no WIFI or ETHERNET interface offered/ { want = 1 }
+    /^[[:space:]]+[^[:space:]]+ wifi=(true|false) ethernet=(true|false)/ {
+      n++
+      if ($0 !~ / wifi=false ethernet=false /) bad = 1
+    }
+    END { exit !(want && n > 0 && !bad) }
+  ' "$1" 2>/dev/null
+}
+
+if [ "${1:-}" = "--selftest" ]; then
+  T="$(mktemp -d)"; rc=0
+  expect() { # <0|1> <name>
+    only_ineligible_networks "$T/f"; got=$?; [ "$got" = 0 ] || got=1
+    if [ "$got" = "$1" ]; then echo "ok   $2"; else echo "FAIL $2 (got $got want $1)"; rc=1; fi
+  }
+  printf 'AssertionError: no WIFI or ETHERNET interface offered: [] networks seen by ConnectivityManager (1):\n  eth0 wifi=false ethernet=false cellular=true vpn=false bluetooth=false addrs=[10.0.2.15] gw=10.0.2.2 -> offered=null\n' > "$T/f"
+  expect 0 "cellular-only network is ineligible (BLOCKED)"
+  printf 'AssertionError: no WIFI or ETHERNET interface offered: [] networks seen by ConnectivityManager (2):\n  eth0 wifi=false ethernet=false cellular=true vpn=false addrs=[10.0.2.15] gw=10.0.2.2 -> offered=null\n  tun0 wifi=false ethernet=false cellular=false vpn=true addrs=[10.8.0.2] -> offered=null\n' > "$T/f"
+  expect 0 "two networks, none wifi or ethernet (BLOCKED)"
+  printf 'AssertionError: no WIFI or ETHERNET interface offered: [] networks seen by ConnectivityManager (2):\n  eth0 wifi=false ethernet=false cellular=true addrs=[10.0.2.15] -> offered=null\n  wlan0 wifi=true ethernet=false cellular=false addrs=[10.0.2.16] -> offered=null\n' > "$T/f"
+  expect 1 "a wifi network was seen but not offered stays FAIL"
+  printf 'AssertionError: no WIFI or ETHERNET interface offered: [] networks seen by ConnectivityManager (1):\n  eth1 wifi=false ethernet=true cellular=false addrs=[10.0.2.15] -> offered=null\n' > "$T/f"
+  expect 1 "an ethernet network seen but not offered stays FAIL"
+  printf 'AssertionError: no WIFI or ETHERNET interface offered: [] networks seen by ConnectivityManager (0):\n' > "$T/f"
+  expect 1 "no network line at all stays FAIL"
+  printf 'AssertionError: enable: null\n  eth0 wifi=false ethernet=false cellular=true addrs=[] -> offered=null\n' > "$T/f"
+  expect 1 "a different failure stays FAIL"
+  : > "$T/f"; expect 1 "an empty fail.txt stays FAIL"
+  rm -f "$T/f"; expect 1 "a missing fail.txt stays FAIL"
+  rm -rf "$T"; exit $rc
+fi
+
 OUT="${OUT:-e3-out}"; mkdir -p "$OUT"
 KIT="${KIT:?KIT must point at the unzipped test kit}"
 PKG=xyz.mdhv.asom
@@ -208,7 +246,11 @@ wear_w1() {
     blocked_evidence
     { echo "--- dumpsys connectivity (networks, transports)"; adbsh "dumpsys connectivity" 2>&1 | head -150
       echo "--- instrumentation output"; cat "$OUT/inst-w1.txt"; echo "--- fail.txt (offered networks and why)"; adbsh "cat $EXT/fail.txt" 2>&1; } >> "$OUT/blocked-networking.txt"
-    if [ -z "$(adbsh "ip -o -4 addr show" 2>/dev/null | awk '$2=="wlan0"||$2=="eth0"')" ]; then
+    adbsh "cat $EXT/fail.txt" 2>/dev/null | tr -d '\r' > "$OUT/w1-fail.txt"
+    if only_ineligible_networks "$OUT/w1-fail.txt"; then
+      # The product is right: ConnectivityManager classes this image's only network as cellular and the mesh never uses cellular (invariant). Evidence: w1-fail.txt.
+      result wear_w1 "BLOCKED(emulator networking: the Wear image's only network is classified cellular by ConnectivityManager; the mesh never uses cellular; see w1-fail.txt and blocked-networking.txt)"
+    elif [ -z "$(adbsh "ip -o -4 addr show" 2>/dev/null | awk '$2=="wlan0"||$2=="eth0"')" ]; then
       # BLOCKED only on evidence, as case7 does: the guest really has no Wi-Fi or Ethernet link
       result wear_w1 "BLOCKED(emulator networking: the guest has no inet address on wlan0 or eth0; see blocked-networking.txt)"
     else
