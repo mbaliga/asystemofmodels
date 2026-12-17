@@ -218,7 +218,21 @@ def law_l18(nodes):
             if term and term.get("servedClass") == "PEER":
                 cases += 1
                 serving = [r for r in rs if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and ok2xx(r)]
-                if len(serving) != 1:
+                if not serving and str(term.get("meshCode") or "").endswith("_MID_STREAM"):
+                    # A stream the peer began and then lost (the headers were committed to the client, so the request ended in-band with MESH_STREAM_INTERRUPTED): its serving
+                    # attempt never produced a 2xx outcome (the requester writes 599 when the connection dies), so the attempt is the outcome row that carries the terminal's
+                    # attemptIndex and peer. The identity checks still apply to it, and so does the egress: a peer that sent bytes back and took the prompt (bytesOut, bytesIn
+                    # both > 0) has seen the content, so the terminal row (and the X-Asom-Egress header built from it) may not say LOCAL.
+                    cand = [r for r in rs if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("attemptIndex") == term.get("attemptIndex") and r.get("peerNode") == term.get("peerNode")]
+                    if len(cand) != 1:
+                        viol.append(f"{n['name']}: request {req} ended mid-stream on {term.get('peerNode')} but has {len(cand)} outcome rows for its attempt {term.get('attemptIndex')}")
+                    else:
+                        s = cand[0]
+                        if term.get("servedProvider") != "peer:" + str(s.get("peerNode")):
+                            viol.append(f"{n['name']}: request {req} servedProvider {term.get('servedProvider')} != peer:{s.get('peerNode')}")
+                        if (s.get("bytesIn") or 0) > 0 and (s.get("bytesOut") or 0) > 0 and term.get("egress") != "PEER":
+                            viol.append(f"{n['name']}: request {req} ended mid-stream after peer {s.get('peerNode')} took {s.get('bytesOut')} bytes and returned {s.get('bytesIn')}, but its terminal row records egress={term.get('egress')} reach={term.get('reach')} (content reached the peer; interruptedRecord/ExecResult.Failed.contentLeft in core:mesh-router, status 599 is read as 'nothing left')")
+                elif len(serving) != 1:
                     viol.append(f"{n['name']}: request {req} is PEER-served with {len(serving)} serving outcome rows (terminal status={term.get('status')} code={term.get('meshCode')} attemptIndex={term.get('attemptIndex')}; INFER_SENT outcomes of the request: {[(r.get('attemptIndex'), r.get('status'), r.get('meshCode')) for r in rs if r.get('meshKind') == 'INFER_SENT' and r.get('phase') == 'OUTCOME']})")
                 else:
                     s = serving[0]
@@ -284,8 +298,12 @@ def join(nodes):
     side0 = {n["name"]: sessions_of(n) for n in nodes}
 
     def closed_both(x, y, sid):
+        # An orphan is judged only on a session whose end is PROVEN to have been read through: both nodes closed it AND a GOAWAY was sent and received (TCP order then says the
+        # lender read every frame before it). delivered_end alone is also true for a session nobody sent a GOAWAY on (0 == 0): a requester that gave up (599) and dropped the
+        # connection while the lender was still busy serving another attempt leaves offers in the socket the lender never read, so it owes no row for them. The fleet run on
+        # e747721 had exactly that: two offers of 229 bytes written to the slow lender E, which read 16 bytes more before the close and logged 0 rows (no GOAWAY either way).
         sx, sy = side0[x].get(sid), side0[y].get(sid)
-        return bool(sx and sy and sx["closed"] and sy["closed"] and delivered_end(sx, sy))
+        return bool(sx and sy and sx["closed"] and sy["closed"] and delivered_end(sx, sy) and goaways(sx, "S") + goaways(sy, "S") > 0)
 
     for (rn, a), (node, peer, sid) in req.items():
         lender = by_tag.get(peer)
@@ -477,6 +495,43 @@ def selftest():
     print(f"{'PASS' if ok else 'FAIL'} negative control: a 599 orphan whose lender close row has no uncovered input (the lender never saw the offer) is NOT excused: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
     if not ok:
         problems.append("599 orphan without lender input excused")
+    # a stream the peer began and lost (terminal 502 *_MID_STREAM): its serving attempt has no 2xx row; the law judges the attempt that carries the terminal's index and peer
+    def midstream(egress, bytes_in=786):
+        rows = [
+            {"requestId": "q", "attemptId": "a2", "attemptIndex": 2, "meshKind": "INFER_SENT", "phase": "INTENT", "peerNode": "tl", "status": 0},
+            {"requestId": "q", "attemptId": "a2", "attemptIndex": 2, "meshKind": "INFER_SENT", "phase": "OUTCOME", "peerNode": "tl", "status": 599, "meshCode": "PEER_UNREACHABLE", "bytesOut": 805, "bytesIn": bytes_in},
+            {"requestId": "q", "attemptId": "t", "attemptIndex": 2, "terminal": True, "servedClass": "PEER", "servedProvider": "peer:tl", "peerNode": "tl", "egress": egress, "reach": egress, "status": 502, "meshCode": "PEER_UNREACHABLE_MID_STREAM", "phase": "OUTCOME"},
+        ]
+        return law_l18([{"name": "R", "tag": "tr", "rows": rows}])
+    ok = midstream("PEER")["violationCount"] == 0
+    print(f"{'PASS' if ok else 'FAIL'} control: a mid-stream-interrupted peer request whose terminal row names the peer and says egress PEER is not a PEER-served-with-no-serving-row violation")
+    if not ok:
+        problems.append("mid-stream terminal flagged")
+    ok = midstream("LOCAL")["violationCount"] == 1
+    print(f"{'PASS' if ok else 'FAIL'} negative control: the same request with egress LOCAL (the prompt reached the peer and bytes came back) IS a violation")
+    if not ok:
+        problems.append("mid-stream understated egress passes")
+    ok = midstream("LOCAL", 0)["violationCount"] == 0
+    print(f"{'PASS' if ok else 'FAIL'} control: nothing came back from the peer (bytesIn 0): LOCAL is not judged an understatement")
+    if not ok:
+        problems.append("mid-stream no bytes back judged")
+    # a session that ended with no GOAWAY from either side proves nothing about what the lender read: its orphans are not judged, and not excused as a race either
+    def no_goaway_pair(lender_close_in):
+        def row(**kw):
+            d = {"ts": 1, "status": 200, "bytesIn": 0, "bytesOut": 0, "sessionId": "s1"}
+            d.update(kw)
+            return d
+        req = {"name": "R", "tag": "tr", "rows": [
+            row(meshKind="INFER_SENT", phase="INTENT", attemptId="a1", peerNode="tl"),
+            row(meshKind="INFER_SENT", phase="OUTCOME", attemptId="a1", peerNode="tl", status=599, bytesIn=0, bytesOut=229),
+            row(meshKind="SESSION", meshCode="close", peerNode="tl")]}
+        lend = {"name": "L", "tag": "tl", "rows": [row(meshKind="SESSION", meshCode="close", peerNode="tr", bytesIn=lender_close_in)]}
+        return join([req, lend])
+    j = no_goaway_pair(16)
+    ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 0 and j["orphansInClosedSessions"] == 0
+    print(f"{'PASS' if ok else 'FAIL'} control: an orphan on a session closed by both with NO GOAWAY from either side (a requester that gave up and dropped the connection) is not judged: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
+    if not ok:
+        problems.append("orphan on a GOAWAY-less session judged")
     j = raced_pair(200, 40)
     ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 0 and j["orphansInClosedSessions"] == 1
     print(f"{'PASS' if ok else 'FAIL'} negative control: an orphan whose attempt got bytes back and ended 200 is NOT excused: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")

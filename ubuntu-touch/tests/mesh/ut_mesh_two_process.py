@@ -119,6 +119,15 @@ def parse_tcp_addr(h):
     return ":".join("%x" % int.from_bytes(b[i:i + 2], "big") for i in range(0, 16, 2)), int(port, 16)
 
 
+def norm_ip(a):
+    """Canonical text of an address ('fe80:0:0:0:..' and 'fe80::..%eth0' compare equal); an unparseable string is returned as is."""
+    import ipaddress
+    try:
+        return str(ipaddress.ip_address(str(a).split("%")[0]))
+    except ValueError:
+        return str(a)
+
+
 def children_of(pid):
     """The pid and every descendant (the start scripts exec a child JVM)."""
     out, todo = [pid], [pid]
@@ -400,9 +409,16 @@ def main():
 
         w = open_window()
         ls = [l for l in listeners(ut.proc.pid) if l[1] == ut_port]
-        if not ls or any(l[0] not in (ip,) for l in ls):
-            raise Fail("inside the window the UT host must listen on %s:%d only; it listens on %s\nwindow frame: %s\nhost listeners (pid tree %s): %s\nss -ltnp:\n%s" % (
-                ip, ut_port, ls, json.dumps({k: w[k] for k in w if k != "png"})[:400], children_of(ut.proc.pid), listeners(ut.proc.pid),
+        # The invariant is "only on the confirmed interface": every listener address belongs to the confirmed interface (the product binds each of its
+        # addresses: the IPv4 one and its scoped IPv6 link-local one, both named in the QR), the runner's IPv4 address is among them, and none is a wildcard
+        # or belongs to another interface. (The first form of this check demanded the IPv4 address alone and failed on the legitimate fe80:: listener.)
+        allowed = {norm_ip(a) for a in mine[0]["addresses"]} | {norm_ip(ip)}
+        # the kernel's own list for that interface too (the UT host's list may leave out the link-local address that it nevertheless binds)
+        allowed |= {norm_ip(t.split("/")[0]) for line in subprocess.run(["ip", "-o", "addr", "show", "dev", str(mine[0]["name"])], capture_output=True, text=True).stdout.splitlines()
+                    for t in line.split()[3:4]}
+        if not ls or norm_ip(ip) not in {norm_ip(l[0]) for l in ls} or any(norm_ip(l[0]) not in allowed or norm_ip(l[0]) in ("0.0.0.0", "::") for l in ls):
+            raise Fail("inside the window the UT host must listen on addresses of the confirmed interface %s only (%s, including %s:%d); it listens on %s\nwindow frame: %s\nhost listeners (pid tree %s): %s\nss -ltnp:\n%s" % (
+                mine[0]["name"], sorted(allowed), ip, ut_port, ls, json.dumps({k: w[k] for k in w if k != "png"})[:400], children_of(ut.proc.pid), listeners(ut.proc.pid),
                 subprocess.run(["ss", "-ltnp"], capture_output=True, text=True).stdout))
         ev.step("listener-only-in-window", detail=f"LISTEN {ls}; the QR names {w['addrs']}")
         j = cli("pair", "join", w["qr"])

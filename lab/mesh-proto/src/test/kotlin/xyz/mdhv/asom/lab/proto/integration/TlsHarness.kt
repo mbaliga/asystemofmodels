@@ -556,9 +556,9 @@ class RawPeer(val conn: TappedConn) : AutoCloseable {
 
     val receivedBytes: Int get() = synchronized(lock) { inbound.size() }
 
-    fun awaitFrames(n: Int, what: String = "$n frame(s)"): List<Fr> {
+    fun awaitFrames(n: Int, what: String = "$n frame(s)", timeoutMs: Long = 30_000): List<Fr> {
         val out = ArrayList<Fr>()
-        Wait.until("the raw peer to receive $what") {
+        Wait.until("the raw peer to receive $what", timeoutMs) {
             out += frames()
             out.size >= n
         }

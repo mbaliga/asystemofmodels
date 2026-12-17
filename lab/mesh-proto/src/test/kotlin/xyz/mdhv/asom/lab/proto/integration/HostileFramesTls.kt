@@ -555,7 +555,18 @@ object HostileFramesTls {
             c.peer.writeRaw(buf.toByteArray())
             val req = Build.stateReq(1)
             c.peer.writeRaw(req)
-            val state = c.peer.awaitFrames(1).single()
+            // Every extension frame is one force(false) on the ledger file before the next frame is read (fail-closed: no row, no progress).
+            // That is cheap on Linux and slow on NTFS (FlushFileBuffers on a hosted Windows runner: 400 rows overran a flat 30 s). The
+            // budget scales with the row count; it is a ceiling (polling returns as soon as STATE arrives), and a hang still fails, with
+            // the row count reached, to tell a slow disk from a stuck session.
+            val budgetMs = 30_000L + count * 500L
+            val started = System.nanoTime()
+            val state = try {
+                c.peer.awaitFrames(1, timeoutMs = budgetMs).single()
+            } catch (e: IllegalStateException) {
+                val rows = runCatching { w.b.rows().size }.getOrDefault(-1)
+                throw IllegalStateException("${e.message}; ledger rows written so far: $rows of ${count + 2} expected, after ${(System.nanoTime() - started) / 1_000_000} ms", e)
+            }
             assertEquals(0x21, state.type)
             assertTrue(!c.honest.closed)
             val expected = sizes.map { Rw(MeshKind.CONTROL, "EXT_IGNORED", 0, it) } + listOf(Rw(MeshKind.CONTROL, "STATE_REQ", 0, req.size.toLong()), Rw(MeshKind.CONTROL, "STATE", state.app, 0))

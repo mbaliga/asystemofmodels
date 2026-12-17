@@ -17,6 +17,12 @@ class Probe(unittest.TestCase):
         self.assertEqual(d.parse_tcp_addr("0000000000000000FFFF000000000000:C7B7")[0], "0.0.0.0")
         self.assertEqual(d.parse_tcp_addr("0100007F:0050"), ("127.0.0.1", 80))
 
+    def test_norm_ip_compares_link_local_spellings(self):
+        # the run that failed saw the same address as 'fe80:0:0:0:222:48ff:fe91:c69' (proc), 'fe80::222:48ff:fe91:c69%eth0' (ip) and in the QR
+        self.assertEqual(d.norm_ip("fe80:0:0:0:222:48ff:fe91:c69"), d.norm_ip("fe80::222:48ff:fe91:c69%eth0"))
+        self.assertEqual(d.norm_ip("0:0:0:0:0:0:0:0"), "::")
+        self.assertNotEqual(d.norm_ip("fe80::1"), d.norm_ip("10.1.0.58"))
+
     def test_live_dual_stack_listener(self):
         if not socket.has_ipv6:
             self.skipTest("no IPv6")

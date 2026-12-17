@@ -104,6 +104,36 @@ class LawsAndReportTest {
         assertEquals(1, real.orphansInClosedSessions, "an orphan that got bytes back and ended 200 is not the race")
     }
 
+    @Test fun anOrphanOnASessionWithNoGoawayAtAllIsNotJudged() {
+        fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "status" to JsonPrimitive(200), "bytesIn" to JsonPrimitive(0), "bytesOut" to JsonPrimitive(0), "sessionId" to JsonPrimitive("s1")) + kv))
+        val req = NodeData("R", "tr", listOf(
+            row(0, "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("INTENT"), "attemptId" to JsonPrimitive("a1"), "peerNode" to JsonPrimitive("tl")),
+            row(1, "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("OUTCOME"), "attemptId" to JsonPrimitive("a1"), "peerNode" to JsonPrimitive("tl"), "status" to JsonPrimitive(599), "bytesOut" to JsonPrimitive(229)),
+            row(2, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tl")),
+        ))
+        val lend = NodeData("L", "tl", listOf(row(0, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tr"), "bytesIn" to JsonPrimitive(16))))
+        val j = Laws.join(listOf(req, lend))
+        assertEquals(1, j.requesterOrphans)
+        assertEquals(0, j.orphansInClosedSessions, "no GOAWAY from either side: nothing proves the lender read the offer")
+        assertEquals(0, j.orphansOfferRacedLenderClose)
+    }
+
+    private fun midStream(egress: String, bytesIn: Long): Int {
+        fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "requestId" to JsonPrimitive("q")) + kv))
+        val rows = listOf(
+            row(0, "attemptId" to JsonPrimitive("a2"), "attemptIndex" to JsonPrimitive(2), "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("INTENT"), "peerNode" to JsonPrimitive("tl")),
+            row(1, "attemptId" to JsonPrimitive("a2"), "attemptIndex" to JsonPrimitive(2), "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("OUTCOME"), "peerNode" to JsonPrimitive("tl"), "status" to JsonPrimitive(599), "meshCode" to JsonPrimitive("PEER_UNREACHABLE"), "bytesOut" to JsonPrimitive(805), "bytesIn" to JsonPrimitive(bytesIn)),
+            row(2, "attemptId" to JsonPrimitive("t"), "attemptIndex" to JsonPrimitive(2), "terminal" to JsonPrimitive(true), "servedClass" to JsonPrimitive("PEER"), "servedProvider" to JsonPrimitive("peer:tl"), "peerNode" to JsonPrimitive("tl"), "egress" to JsonPrimitive(egress), "reach" to JsonPrimitive(egress), "status" to JsonPrimitive(502), "meshCode" to JsonPrimitive("PEER_UNREACHABLE_MID_STREAM"), "phase" to JsonPrimitive("OUTCOME")),
+        )
+        return Laws.l18(listOf(NodeData("R", "tr", rows))).violations.size
+    }
+
+    @Test fun aStreamThePeerLostMidwayIsJudgedOnItsInterruptedAttemptAndItsEgress() {
+        assertEquals(0, midStream("PEER", 786), "the terminal row names the peer and says PEER: no violation")
+        assertEquals(1, midStream("LOCAL", 786), "the prompt reached the peer and bytes came back: LOCAL understates the egress")
+        assertEquals(0, midStream("LOCAL", 0), "nothing came back: not judged an understatement")
+    }
+
     @Test fun anEmptyOrOneNodeFleetIsVacuousNotPassing() {
         val l = Laws.l16(captured().take(1))
         assertFalse(l.ok, "a single export cannot prove a cross-node law")

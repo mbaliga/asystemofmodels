@@ -205,7 +205,18 @@ object Laws {
                 if (t != null && t.servedClass == "PEER") {
                     cases++
                     val served = rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" && is2xx(it) }
-                    if (served.size != 1) v += "${n.name}: request $req terminal row is PEER-served but has ${served.size} serving outcome rows (terminal status=${t.status} code=${t.code} attemptIndex=${t.attemptIndex}; INFER_SENT outcomes of the request: ${rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" }.map { Triple(it.attemptIndex, it.status, it.code) }})"
+                    if (served.isEmpty() && (t.code ?: "").endsWith("_MID_STREAM")) {
+                        // A stream the peer began and lost (headers committed, ended in-band): its serving attempt has no 2xx outcome (the requester writes 599 when the connection dies), so
+                        // the attempt is the outcome row with the terminal's attemptIndex and peer. Identity applies to it, and so does the egress: a peer that took the prompt and sent
+                        // bytes back saw the content, so the terminal row (and the header built from it) may not say LOCAL.
+                        val cand = rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" && it.attemptIndex == t.attemptIndex && it.peerNode == t.peerNode }
+                        if (cand.size != 1) v += "${n.name}: request $req ended mid-stream on ${t.peerNode} but has ${cand.size} outcome rows for its attempt ${t.attemptIndex}"
+                        else {
+                            val s = cand.single()
+                            if (t.servedProvider != "peer:${s.peerNode}") v += "${n.name}: request $req servedProvider '${t.servedProvider}' != peer:${s.peerNode}"
+                            if (s.bytesIn > 0 && s.bytesOut > 0 && t.egress != "PEER") v += "${n.name}: request $req ended mid-stream after peer ${s.peerNode} took ${s.bytesOut} bytes and returned ${s.bytesIn}, but its terminal row records egress=${t.egress} reach=${t.o.str("reach")}"
+                        }
+                    } else if (served.size != 1) v += "${n.name}: request $req terminal row is PEER-served but has ${served.size} serving outcome rows (terminal status=${t.status} code=${t.code} attemptIndex=${t.attemptIndex}; INFER_SENT outcomes of the request: ${rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" }.map { Triple(it.attemptIndex, it.status, it.code) }})"
                     else {
                         val s = served.single()
                         if (t.servedProvider != "peer:${s.peerNode}") v += "${n.name}: request $req servedProvider '${t.servedProvider}' != peer:${s.peerNode}"
@@ -259,7 +270,9 @@ object Laws {
         fun closedBoth(x: String, y: String, sid: String?): Boolean {
             val sx = sid?.let { side0.getValue(x)[it] }
             val sy = sid?.let { side0.getValue(y)[it] }
-            return sx != null && sy != null && sx.closed && sy.closed && deliveredEnd(sx, sy)
+            // judged only when the end is PROVEN read through: a GOAWAY was sent and received (deliveredEnd alone is also true for a session nobody sent a GOAWAY on: 0 == 0, and a
+            // requester that gave up and dropped the connection leaves offers in the socket the lender never read, so it owes no row for them)
+            return sx != null && sy != null && sx.closed && sy.closed && deliveredEnd(sx, sy) && goaways(sx, "S") + goaways(sy, "S") > 0
         }
         val detail = ArrayList<String>()
         val matchedLend = HashSet<String>()

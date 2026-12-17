@@ -223,6 +223,12 @@ def advice_counts(nodes, names=("A", "B")):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- the assertions
+def e_probe_due(kick_ts, backoff_ms=300_000, cap_ms=3_600_000):
+    """When a kicked lender is next due a probe: the last kick plus a back-off that doubles with each strike (Kick.kt: kickBackoffMs 5 min, kickBackoffCapMs 1 h)."""
+    d = min(cap_ms, backoff_ms * (1 << max(0, len(kick_ts) - 1)))
+    return max(kick_ts) + d
+
+
 def run_all(run, report_path, key_file, evidence):
     out = Out(evidence)
     meta, nodes = load(run)
@@ -287,7 +293,11 @@ def run_all(run, report_path, key_file, evidence):
         new = meta.get("bNewIp", "")
         served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("peerNode") == tags["B"] and 200 <= (r.get("status") or 0) <= 299 and (r.get("ts") or 0) > t_ip + 10000]
         a_dials = [r for r in A["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and str(r.get("destAddr", "")).startswith(new + ":") and (r.get("ts") or 0) > t_ip]
-        b_dials = [r for r in B["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and r.get("peerNode") == tags["A"] and (r.get("ts") or 0) > t_ip]
+        # A dial of B in the last 30 s of the load (or after it) cannot be judged: A has no time left to place anything on B. (On e747721 B's burst sat behind B's own backlog and B first dialled A at +957 s
+        # after the move, 16 s before its load drained: counted as a dial it sent the check to the wrong branch, blaming A for not learning an address it was never given in time.)
+        load_end = meta.get("loadEndMs") or (t0 + L * 1000)
+        b_all = [r for r in B["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and r.get("peerNode") == tags["A"] and (r.get("ts") or 0) > t_ip]
+        b_dials = [r for r in b_all if (r.get("ts") or 0) < load_end - 30_000]  # A needs time to act on the hello (the served check below also starts 10 s after the move)
         src = sorted({r.get("addrSource") for r in a_dials})
         # (1) what B itself did: the SAME interface stayed confirmed and the listener, if open, is on the new address (the confirmation-binds-an-interface rule of S3_PLAN 4.6)
         try:
@@ -305,8 +315,10 @@ def run_all(run, report_path, key_file, evidence):
             out.emit("PASS", "b-reused-after-ip-change", f"{len(served)} attempts from A on B SERVED (2xx outcome rows) more than 10 s after B moved to {new}")
             out.emit("PASS", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src}); B dialled A {len(b_dials)} times after the move. No locate exists in S3")
         elif not b_dials:
-            why = (f"FAIL(scenario-harness defect, not a node defect: B never dialled A after the move ({len(b_dials)} dials), so no HELLO of B reached A and A could not learn B's new address; B has no reason to talk to A "
-                   f"while all of its requests are for a model A does not hold, and its control server was saturated by its own load when the introduction was tried. A's attempts on B after the move: {len(served)} served)")
+            first = min((r.get("ts") or 0) for r in b_all) if b_all else None
+            when = f"B's first dial of A after the move was at +{(first - t_ip) // 1000}s (the load ended at +{(load_end - t_ip) // 1000}s)" if first else "B never dialled A after the move"
+            why = (f"FAIL(scenario-harness defect, not a node defect: {when}, so no HELLO of B reached A while anything could still be placed, and A could not learn B's new address; the B-hello burst "
+                   f"{'did not finish: ' + '; '.join(ch.get('errors', []))[:200] if ch.get('errors') else 'ran'}, and the likely cause, NOT established, is B's own open-loop backlog holding the burst's requests (its first dial came as that backlog drained; see the diagnostics fleet_run.py records at the timeout). A's attempts on B after the move: {len(served)} served)")
             out.emit("FAIL", "b-reused-after-ip-change", why)
             out.emit("FAIL", "b-endpoint-from-hello", why)
         else:
@@ -333,12 +345,17 @@ def run_all(run, report_path, key_file, evidence):
     kicks = [(r.get("ts") or 0, r.get("routeDetail")) for n in (A, B) for r in n["rows"] if r.get("terminal") and "EVICTED_" in str(r.get("routeDetail")) and tags["E"] in str(r.get("routeDetail"))]
     if kicks:
         first = min(k[0] for k in kicks)
-        later = [r for r in placed_on_e if (r.get("ts") or 0) > first + 290_000]
         out.emit("PASS", "e-kicked", f"{len(kicks)} terminal rows record EVICTED_* for E, first at +{(first - t0) // 1000}s ({len(placed_on_e)} placements on E in all)")
-        if L >= 420:
-            out.emit("PASS" if later else "FAIL", "e-probed-after-backoff", f"{len(later)} placement intents on E after the 5 min back-off")
+        # The back-off DOUBLES with every strike (Kick.kt backoffMs: 5 min, 10 min, ... capped at 1 h), and every kick of E is a strike. The run on e747721 kicked E twice (+33 s and
+        # +60 s), so the second back-off ran until +660 s, past the 600 s load: a probe cannot be due inside the run, and "5 min after the FIRST kick" (the earlier form of this check)
+        # asked for a probe that the router correctly did not send.
+        due = e_probe_due([k[0] for k in kicks])
+        end = t0 + L * 1000
+        if due + 10_000 > end:
+            out.emit("SKIP", "e-probed-after-backoff", f"{len(kicks)} kicks of E (strikes), the last at +{(max(k[0] for k in kicks) - t0) // 1000}s: the back-off ends at +{(due - t0) // 1000}s, after the {L} s load, so a probe cannot be observed in this run")
         else:
-            out.emit("SKIP", "e-probed-after-backoff", f"the load ran {L} s, shorter than the 5 min back-off plus a margin")
+            later = [r for r in placed_on_e if (r.get("ts") or 0) > due]
+            out.emit("PASS" if later else "FAIL", "e-probed-after-backoff", f"{len(later)} placement intents on E after the back-off of {len(kicks)} strike(s) ended at +{(due - t0) // 1000}s")
     elif not placed_on_e:
         out.emit("FAIL", "e-kicked", "E was never placed on (0 intents), so a kick could not happen: the scenario did not exercise the slow lender (no endpoint for E, or the router never chose it)")
     else:
@@ -582,6 +599,10 @@ def selftest():
         with contextlib.redirect_stdout(io.StringIO()):
             o2.emit("BLOCKED", "z")
         check("a BLOCKED line is written to the evidence with ok:false", json.loads(open(ev).read())["ok"] is False)
+    k = 1_000_000
+    check("e-probe: one kick is due 5 min later", e_probe_due([k]) == k + 300_000)
+    check("e-probe: the back-off doubles with each strike and counts from the LAST kick", e_probe_due([k, k + 27_000]) == k + 27_000 + 600_000)
+    check("e-probe: the back-off is capped at 1 h", e_probe_due(list(range(1, 20))) == 19 + 3_600_000)
     if bad:
         print("FAIL fleet_assert selftest: " + "; ".join(bad))
         return 1

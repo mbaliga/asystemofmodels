@@ -460,6 +460,15 @@ def cmd_run(a):
                 say(f"B-hello burst timed out; partial stdout: {part(e.stdout)!r} stderr: {part(e.stderr)!r}")
                 st = sh(["docker", "exec", "-u", "fleet", ctr("B"), "asom", "--json", "mesh", "status"], check=False, timeout=30)
                 say(f"B mesh status after the timeout: exit {st.returncode} {(st.stdout or st.stderr)[-500:]!r}")
+                # decisive for the open question (did the burst's requests ever leave B's admission, or did they sit behind B's own backlog?): B's ledger as it stands, the rows it wrote
+                # since the burst began, and whether any is a placement for the burst's model; and the number of connections B's control socket holds open
+                lg = sh(["docker", "exec", "-u", "fleet", ctr("B"), "sh", "-c",
+                         "f=$(ls /home/fleet/.local/share/asom/ledger.jsonl /home/fleet/asom/ledger.jsonl 2>/dev/null | head -1); [ -n \"$f\" ] || f=$(find /home/fleet -name 'ledger*.jsonl' | head -1); echo \"$f\"; wc -l < \"$f\"; tail -n 400 \"$f\" | grep -c smollm2; tail -n 3 \"$f\" | cut -c1-260"],
+                        check=False, timeout=30)
+                say(f"B ledger at the B-hello timeout (file, lines, rows naming smollm2 in the last 400, last 3 rows): {(lg.stdout or lg.stderr)[-900:]!r}")
+                ss = sh(["docker", "exec", "-u", "root", ctr("B"), "sh", "-c", "ss -tn state established 2>/dev/null | wc -l; ss -tnp 2>/dev/null | grep -c asom || true"], check=False, timeout=30)
+                say(f"B established TCP connections / asom ones at the timeout: {(ss.stdout or ss.stderr)[-80:]!r}")
+                chaos["bHelloTimeoutAtMs"] = now_ms()
                 raise
 
         def revoke_d():
