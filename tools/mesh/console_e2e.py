@@ -94,7 +94,8 @@ def main():
             end = time.time() + 60
             while "SERVING" not in lender.ok("mesh status"):
                 if time.time() > end:
-                    raise m.Fail(f"{lender.name} never reached SERVING")
+                    # say which input blocks it: `mesh status` prints the local-only 'waiting for' line, `doctor` the presence and GPU lines
+                    raise m.Fail(f"{lender.name} never reached SERVING" + m.diagnostics(lender))
                 time.sleep(0.5)
         B.ok("mesh trace on")
         ev.step("paired-and-lending", detail="borrower paired with two lenders, both SERVING")
