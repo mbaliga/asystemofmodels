@@ -342,20 +342,30 @@ def run_all(run, report_path, key_file, evidence):
 
     # E: kicked, then probed (the back-off is 5 minutes, so a short load cannot show the probe)
     placed_on_e = [r for n in (A, B) for r in n["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["E"]]
-    kicks = [(r.get("ts") or 0, r.get("routeDetail")) for n in (A, B) for r in n["rows"] if r.get("terminal") and "EVICTED_" in str(r.get("routeDetail")) and tags["E"] in str(r.get("routeDetail"))]
+    kicks = [(n["name"], r.get("ts") or 0) for n in (A, B) for r in n["rows"] if r.get("terminal") and "EVICTED_" in str(r.get("routeDetail")) and tags["E"] in str(r.get("routeDetail"))]
     if kicks:
-        first = min(k[0] for k in kicks)
-        out.emit("PASS", "e-kicked", f"{len(kicks)} terminal rows record EVICTED_* for E, first at +{(first - t0) // 1000}s ({len(placed_on_e)} placements on E in all)")
-        # The back-off DOUBLES with every strike (Kick.kt backoffMs: 5 min, 10 min, ... capped at 1 h), and every kick of E is a strike. The run on e747721 kicked E twice (+33 s and
-        # +60 s), so the second back-off ran until +660 s, past the 600 s load: a probe cannot be due inside the run, and "5 min after the FIRST kick" (the earlier form of this check)
-        # asked for a probe that the router correctly did not send.
-        due = e_probe_due([k[0] for k in kicks])
+        first = min(k[1] for k in kicks)
+        per_node = {}
+        for nm, ts in kicks:
+            per_node.setdefault(nm, []).append(ts)
+        split = ", ".join(f"{nm}: {len(v)}" for nm, v in sorted(per_node.items()))
+        out.emit("PASS", "e-kicked", f"{len(kicks)} terminal rows record EVICTED_* for E ({split}), first at +{(first - t0) // 1000}s ({len(placed_on_e)} placements on E in all)")
+        # Kick.kt's KickBook is per requester node and its strikes are per peer on that node: the back-off (5 min, 10 min, ... capped at 1 h) doubles only with repeated kicks of E BY THE
+        # SAME NODE. So the due time is computed per writing node; rows pooled across A and B would overstate the strikes. A probe is owed by any node whose own due time is inside the load.
         end = t0 + L * 1000
-        if due + 10_000 > end:
-            out.emit("SKIP", "e-probed-after-backoff", f"{len(kicks)} kicks of E (strikes), the last at +{(max(k[0] for k in kicks) - t0) // 1000}s: the back-off ends at +{(due - t0) // 1000}s, after the {L} s load, so a probe cannot be observed in this run")
+        dues = {nm: e_probe_due(v) for nm, v in per_node.items()}
+        owed = {nm: d for nm, d in dues.items() if d + 10_000 <= end}
+        if not owed:
+            desc = "; ".join(f"{nm}: {len(per_node[nm])} strike(s), last at +{(max(per_node[nm]) - t0) // 1000}s, back-off ends +{(dues[nm] - t0) // 1000}s" for nm in sorted(dues))
+            out.emit("SKIP", "e-probed-after-backoff", f"no node's back-off for E ends inside the {L} s load ({desc}), so a probe cannot be observed in this run")
         else:
-            later = [r for r in placed_on_e if (r.get("ts") or 0) > due]
-            out.emit("PASS" if later else "FAIL", "e-probed-after-backoff", f"{len(later)} placement intents on E after the back-off of {len(kicks)} strike(s) ended at +{(due - t0) // 1000}s")
+            miss = []
+            for nm, d in sorted(owed.items()):
+                node = A if nm == "A" else B
+                later = [r for r in node["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["E"] and (r.get("ts") or 0) > d]
+                if not later:
+                    miss.append(f"{nm} (back-off of {len(per_node[nm])} strike(s) ended +{(d - t0) // 1000}s)")
+            out.emit("FAIL" if miss else "PASS", "e-probed-after-backoff", ("no placement intent on E after the back-off on " + ", ".join(miss)) if miss else f"every node owed a probe placed on E after its own back-off ({', '.join(f'{nm} +{(d - t0) // 1000}s' for nm, d in sorted(owed.items()))})")
     elif not placed_on_e:
         out.emit("FAIL", "e-kicked", "E was never placed on (0 intents), so a kick could not happen: the scenario did not exercise the slow lender (no endpoint for E, or the router never chose it)")
     else:
@@ -602,6 +612,8 @@ def selftest():
     k = 1_000_000
     check("e-probe: one kick is due 5 min later", e_probe_due([k]) == k + 300_000)
     check("e-probe: the back-off doubles with each strike and counts from the LAST kick", e_probe_due([k, k + 27_000]) == k + 27_000 + 600_000)
+    # one kick on A and one on B are one strike EACH (per-node KickBook): 5 min after each kick, not 10 min after the later
+    check("e-probe: separate nodes do not pool strikes", e_probe_due([k]) == k + 300_000 and e_probe_due([k + 27_000]) == k + 27_000 + 300_000)
     check("e-probe: the back-off is capped at 1 h", e_probe_due(list(range(1, 20))) == 19 + 3_600_000)
     if bad:
         print("FAIL fleet_assert selftest: " + "; ".join(bad))
