@@ -62,7 +62,7 @@ object Report {
 
     fun joinJson(j: JoinResult): JsonObject = jobj(
         "attemptsJoined" to jnum(j.attemptsJoined.toLong()), "requesterOrphans" to jnum(j.requesterOrphans.toLong()), "lenderOrphans" to jnum(j.lenderOrphans.toLong()),
-        "externalAttempts" to jnum(j.externalAttempts.toLong()), "orphansInClosedSessions" to jnum(j.orphansInClosedSessions.toLong()), "collisions" to jnum(j.collisions.toLong()), "sessionsClosedBoth" to jnum(j.sessionsClosedBoth.toLong()), "sessionsJudged" to jnum(j.sessionsJudged.toLong()),
+        "externalAttempts" to jnum(j.externalAttempts.toLong()), "orphansInClosedSessions" to jnum(j.orphansInClosedSessions.toLong()), "orphansOfferRacedLenderClose" to jnum(j.orphansOfferRacedLenderClose.toLong()), "collisions" to jnum(j.collisions.toLong()), "sessionsClosedBoth" to jnum(j.sessionsClosedBoth.toLong()), "sessionsJudged" to jnum(j.sessionsJudged.toLong()),
         "sessionsOpenOrOneSided" to jnum(j.sessionsOpenOrOneSided.toLong()), "orphanDetail" to jarr(j.orphanDetail.map { JsonPrimitive(it) }),
     )
 

@@ -219,7 +219,7 @@ def law_l18(nodes):
                 cases += 1
                 serving = [r for r in rs if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and ok2xx(r)]
                 if len(serving) != 1:
-                    viol.append(f"{n['name']}: request {req} is PEER-served with {len(serving)} serving outcome rows")
+                    viol.append(f"{n['name']}: request {req} is PEER-served with {len(serving)} serving outcome rows (terminal status={term.get('status')} code={term.get('meshCode')} attemptIndex={term.get('attemptIndex')}; INFER_SENT outcomes of the request: {[(r.get('attemptIndex'), r.get('status'), r.get('meshCode')) for r in rs if r.get('meshKind') == 'INFER_SENT' and r.get('phase') == 'OUTCOME']})")
                 else:
                     s = serving[0]
                     if term.get("servedProvider") != "peer:" + str(s.get("peerNode")):
@@ -274,8 +274,13 @@ def join(nodes):
                 req.setdefault(key, (n, r.get("peerNode"), r.get("sessionId")))
             elif r.get("meshKind") == "INFER_SERVED":
                 lend.setdefault((n["name"], a), (n, r.get("peerNode"), r.get("sessionId")))
-    joined = r_orph = l_orph = external = in_closed = 0
+    joined = r_orph = l_orph = external = in_closed = raced = 0
     detail, matched = [], set()
+    outcome_of = {}
+    for n in nodes:
+        for r in n["rows"]:
+            if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("attemptId"):
+                outcome_of.setdefault((n["name"], r["attemptId"]), r)
     side0 = {n["name"]: sessions_of(n) for n in nodes}
 
     def closed_both(x, y, sid):
@@ -293,8 +298,17 @@ def join(nodes):
             matched.add((lender["name"], a))
         else:
             r_orph += 1
-            in_closed += closed_both(rn, lender["name"], sid)
-            detail.append(f"requester {rn} attempt {a} -> {lender['name']}: no lender row")
+            out = outcome_of.get((rn, a))
+            closed = closed_both(rn, lender["name"], sid)
+            ls = side0[lender["name"]].get(sid)
+            # The offer raced the lender's own close: nothing came back (599, no byte in) and the lender had said GOAWAY on that session, so the lender never read the offer (L-L16 excuses
+            # the same race frame by frame). Anything else on a closed session is a real orphan.
+            raced_close = bool(closed and out is not None and (out.get("status") or 0) == 599 and (out.get("bytesIn") or 0) == 0 and ls is not None and goaways(ls, "S") > 0)
+            if raced_close:
+                raced += 1
+            elif closed:
+                in_closed += 1
+            detail.append(f"requester {rn} attempt {a} -> {lender['name']}: no lender row [session closed by both with GOAWAY delivered={bool(closed)}, requester outcome status={out.get('status') if out else None} code={out.get('meshCode') if out else None} bytesIn={out.get('bytesIn') if out else None}, lender GOAWAY sent={goaways(ls, 'S') if ls else None}, lender close bytesIn={ls['closeIn'] if ls else None}{', EXCUSED offer raced the lenders close' if raced_close else ''}]")
     for (ln, a), (node, peer, sid) in lend.items():
         if (ln, a) in matched:
             continue
@@ -318,7 +332,7 @@ def join(nodes):
                     judged += delivered_end(sa, sb)
                 else:
                     rest += 1
-    return {"attemptsJoined": joined, "requesterOrphans": r_orph, "lenderOrphans": l_orph, "externalAttempts": external, "orphansInClosedSessions": in_closed, "collisions": collisions,
+    return {"attemptsJoined": joined, "requesterOrphans": r_orph, "lenderOrphans": l_orph, "externalAttempts": external, "orphansInClosedSessions": in_closed, "orphansOfferRacedLenderClose": raced, "collisions": collisions,
             "sessionsClosedBoth": both, "sessionsJudged": judged, "sessionsOpenOrOneSided": rest, "orphanDetail": detail[:LISTED]}
 
 
@@ -440,6 +454,29 @@ def selftest():
     print(f"{'PASS' if caught else 'FAIL'} negative control: orphan (lender rows of one attempt removed): requesterOrphans={j['requesterOrphans']}")
     if not caught:
         problems.append("orphan")
+    # the offer that raced the lender's own close: excused only when nothing came back (599, no byte in) AND the lender had said GOAWAY; any other orphan on that session still counts
+    def raced_pair(outcome_status, outcome_in, lender_goaway=True):
+        def row(**kw):
+            d = {"ts": 1, "status": 200, "bytesIn": 0, "bytesOut": 0, "sessionId": "s1"}
+            d.update(kw)
+            return d
+        req = {"name": "R", "tag": "tr", "rows": [
+            row(meshKind="INFER_SENT", phase="INTENT", attemptId="a1", peerNode="tl"),
+            row(meshKind="INFER_SENT", phase="OUTCOME", attemptId="a1", peerNode="tl", status=outcome_status, bytesIn=outcome_in),
+            row(meshKind="CONTROL", meshCode="GOAWAY:idle", bytesIn=29, peerNode="tl"),
+            row(meshKind="SESSION", meshCode="close", peerNode="tl")]}
+        lend = {"name": "L", "tag": "tl", "rows": ([row(meshKind="CONTROL", meshCode="GOAWAY:idle", bytesOut=29, peerNode="tr")] if lender_goaway else []) + [row(meshKind="SESSION", meshCode="close", peerNode="tr")]}
+        return join([req, lend])
+    j = raced_pair(599, 0)
+    ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 1 and j["orphansInClosedSessions"] == 0
+    print(f"{'PASS' if ok else 'FAIL'} control: an offer that raced the lender's GOAWAY (599, no byte back) is a requester orphan, excused and counted apart: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
+    if not ok:
+        problems.append("raced orphan excused")
+    j = raced_pair(200, 40)
+    ok = j["requesterOrphans"] == 1 and j["orphansOfferRacedLenderClose"] == 0 and j["orphansInClosedSessions"] == 1
+    print(f"{'PASS' if ok else 'FAIL'} negative control: an orphan whose attempt got bytes back and ended 200 is NOT excused: {j['requesterOrphans']}/{j['orphansOfferRacedLenderClose']}/{j['orphansInClosedSessions']}")
+    if not ok:
+        problems.append("served orphan still counted")
     if problems:
         print("FAIL join_ledgers selftest: " + ", ".join(problems))
         return 1

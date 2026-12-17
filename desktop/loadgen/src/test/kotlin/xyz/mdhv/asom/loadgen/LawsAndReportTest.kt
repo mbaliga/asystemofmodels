@@ -74,6 +74,32 @@ class LawsAndReportTest {
         Report0.line("loadgen negative controls: missing intent, content before intent, terminal mismatch, dial without intent, lost frame row -> each caught by its law; orphan -> counted")
     }
 
+    private fun synthetic(outcomeStatus: Long, outcomeIn: Long): List<NodeData> {
+        fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "status" to JsonPrimitive(200), "bytesIn" to JsonPrimitive(0), "bytesOut" to JsonPrimitive(0), "sessionId" to JsonPrimitive("s1")) + kv))
+        val req = NodeData("R", "tr", listOf(
+            row(0, "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("INTENT"), "attemptId" to JsonPrimitive("a1"), "peerNode" to JsonPrimitive("tl")),
+            row(1, "meshKind" to JsonPrimitive("INFER_SENT"), "phase" to JsonPrimitive("OUTCOME"), "attemptId" to JsonPrimitive("a1"), "peerNode" to JsonPrimitive("tl"), "status" to JsonPrimitive(outcomeStatus), "bytesIn" to JsonPrimitive(outcomeIn)),
+            row(2, "meshKind" to JsonPrimitive("CONTROL"), "meshCode" to JsonPrimitive("GOAWAY:idle"), "bytesIn" to JsonPrimitive(29), "peerNode" to JsonPrimitive("tl")),
+            row(3, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tl")),
+        ))
+        val lend = NodeData("L", "tl", listOf(
+            row(0, "meshKind" to JsonPrimitive("CONTROL"), "meshCode" to JsonPrimitive("GOAWAY:idle"), "bytesOut" to JsonPrimitive(29), "peerNode" to JsonPrimitive("tr")),
+            row(1, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tr")),
+        ))
+        return listOf(req, lend)
+    }
+
+    @Test fun anOfferThatRacedTheLendersCloseIsExcusedOnlyWhenNothingCameBack() {
+        val raced = Laws.join(synthetic(599, 0))
+        assertEquals(1, raced.requesterOrphans)
+        assertEquals(1, raced.orphansOfferRacedLenderClose)
+        assertEquals(0, raced.orphansInClosedSessions)
+        val real = Laws.join(synthetic(200, 40))
+        assertEquals(1, real.requesterOrphans)
+        assertEquals(0, real.orphansOfferRacedLenderClose)
+        assertEquals(1, real.orphansInClosedSessions, "an orphan that got bytes back and ended 200 is not the race")
+    }
+
     @Test fun anEmptyOrOneNodeFleetIsVacuousNotPassing() {
         val l = Laws.l16(captured().take(1))
         assertFalse(l.ok, "a single export cannot prove a cross-node law")

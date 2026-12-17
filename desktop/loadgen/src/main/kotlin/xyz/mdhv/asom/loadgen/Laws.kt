@@ -18,6 +18,8 @@ class JoinResult(
     val lenderOrphans: Int,
     val externalAttempts: Int,
     val orphansInClosedSessions: Int,
+    /** Requester orphans on a session both nodes closed whose offer got no byte back (outcome 599) and whose lender had sent a GOAWAY: the offer raced the lender's close and was never read. Not counted in [orphansInClosedSessions]. */
+    val orphansOfferRacedLenderClose: Int,
     val collisions: Int,
     val sessionsClosedBoth: Int,
     val sessionsJudged: Int,
@@ -203,7 +205,7 @@ object Laws {
                 if (t != null && t.servedClass == "PEER") {
                     cases++
                     val served = rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" && is2xx(it) }
-                    if (served.size != 1) v += "${n.name}: request $req terminal row is PEER-served but has ${served.size} serving outcome rows"
+                    if (served.size != 1) v += "${n.name}: request $req terminal row is PEER-served but has ${served.size} serving outcome rows (terminal status=${t.status} code=${t.code} attemptIndex=${t.attemptIndex}; INFER_SENT outcomes of the request: ${rows.filter { it.kind == "INFER_SENT" && it.phase == "OUTCOME" }.map { Triple(it.attemptIndex, it.status, it.code) }})"
                     else {
                         val s = served.single()
                         if (t.servedProvider != "peer:${s.peerNode}") v += "${n.name}: request $req servedProvider '${t.servedProvider}' != peer:${s.peerNode}"
@@ -250,7 +252,9 @@ object Laws {
                 req.putIfAbsent(k, Att(n, "INFER_SENT", a, r.peerNode, r.sessionId))
             } else if (r.kind == "INFER_SERVED") lend.putIfAbsent("${n.name}|$a", Att(n, "INFER_SERVED", a, r.peerNode, r.sessionId))
         }
-        var joined = 0; var ro = 0; var lo = 0; var ext = 0; var inClosed = 0
+        var joined = 0; var ro = 0; var lo = 0; var ext = 0; var inClosed = 0; var raced = 0
+        val outcomeOf = HashMap<String, Row>() // requester node|attempt -> its INFER_SENT outcome row
+        for (n in nodes) for (r in n.rows) if (r.kind == "INFER_SENT" && r.phase == "OUTCOME" && r.attemptId != null) outcomeOf.putIfAbsent("${n.name}|${r.attemptId}", r)
         val side0 = nodes.associate { it.name to sessionSides(it) }
         fun closedBoth(x: String, y: String, sid: String?): Boolean {
             val sx = sid?.let { side0.getValue(x)[it] }
@@ -264,7 +268,17 @@ object Laws {
             if (lender == null) { ext++; continue }
             val l = lend["${lender.name}|${x.attemptId}"]
             if (l != null && l.peer != null && l.peer == x.node.tag) { joined++; matchedLend += "${lender.name}|${x.attemptId}" }
-            else { ro++; if (closedBoth(x.node.name, lender.name, x.sessionId)) inClosed++; detail += "requester ${x.node.name} attempt ${x.attemptId} -> ${lender.name}: no lender row" }
+            else {
+                ro++
+                val out = outcomeOf["${x.node.name}|${x.attemptId}"]
+                val closed = closedBoth(x.node.name, lender.name, x.sessionId)
+                // The offer raced the lender's own close: nothing came back (599, no byte in) and the lender had said GOAWAY on that session, so the lender never read the offer (L-L16 excuses
+                // the same race frame by frame). Anything else on a closed session is a real orphan.
+                val ls = x.sessionId?.let { side0.getValue(lender.name)[it] }
+                val racedClose = closed && out != null && out.status == 599L && out.bytesIn == 0L && ls != null && goaways(ls, "S") > 0
+                if (racedClose) raced++ else if (closed) inClosed++
+                detail += "requester ${x.node.name} attempt ${x.attemptId} -> ${lender.name}: no lender row [session closed by both with GOAWAY delivered=$closed, requester outcome status=${out?.status} code=${out?.code} bytesIn=${out?.bytesIn}, lender GOAWAY sent=${ls?.let { goaways(it, "S") }}, lender close bytesIn=${ls?.closeIn}${if (racedClose) ", EXCUSED offer raced the lender's close" else ""}]"
+            }
         }
         for ((k, l) in lend) {
             if (k in matchedLend) continue
@@ -280,6 +294,6 @@ object Laws {
             val sa = sides.getValue(nodes[i].name); val sb = sides.getValue(nodes[j].name)
             for ((sid, x) in sa) { val y = sb[sid] ?: continue; if (!seen.add("$sid|${nodes[i].name}|${nodes[j].name}")) continue; if (x.closed && y.closed) { both++; if (deliveredEnd(x, y)) judgedSessions++ } else rest++ }
         }
-        return JoinResult(joined, ro, lo, ext, inClosed, collisions, both, judgedSessions, rest, detail.take(MAX_LISTED))
+        return JoinResult(joined, ro, lo, ext, inClosed, raced, collisions, both, judgedSessions, rest, detail.take(MAX_LISTED))
     }
 }

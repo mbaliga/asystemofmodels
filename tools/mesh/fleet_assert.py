@@ -242,8 +242,10 @@ def run_all(run, report_path, key_file, evidence):
     for law, v in res["laws"].items():
         out.emit("PASS" if v["violationCount"] == 0 and v["cases"] > 0 else "FAIL", f"law-{law}", f"cases={v['cases']} violations={v['violationCount']}" + ("; " + "; ".join(v["violations"][:3]) if v["violationCount"] else ""))
     j = res["joins"]["attempts"]
-    out.emit("PASS" if j["orphansInClosedSessions"] == 0 and j["attemptsJoined"] > 0 else "FAIL", "ledger-joins-complete",
-             f"attempts joined={j['attemptsJoined']}, orphans on sessions closed by both nodes={j['orphansInClosedSessions']}; all orphans: requester={j['requesterOrphans']} lender={j['lenderOrphans']} (sessions the chaos killed have no close row and are not judged), external={j['externalAttempts']}, collisions={j['collisions']}")
+    bad_orphans = j["orphansInClosedSessions"] != 0 or j["attemptsJoined"] <= 0
+    out.emit("PASS" if not bad_orphans else "FAIL", "ledger-joins-complete",
+             f"attempts joined={j['attemptsJoined']}, orphans on sessions closed by both nodes={j['orphansInClosedSessions']} (plus {j['orphansOfferRacedLenderClose']} offers that raced the lender's own GOAWAY: no byte came back, 599, never read by the lender); all orphans: requester={j['requesterOrphans']} lender={j['lenderOrphans']} (sessions the chaos killed have no close row and are not judged), external={j['externalAttempts']}, collisions={j['collisions']}"
+             + ("; ORPHANS: " + " | ".join(j["orphanDetail"][:8]) if bad_orphans or j["orphansOfferRacedLenderClose"] else ""))
     if report_path and os.path.isfile(report_path):
         with open(report_path, encoding="utf-8") as f:
             kreport = json.load(f)
@@ -308,8 +310,21 @@ def run_all(run, report_path, key_file, evidence):
             out.emit("FAIL", "b-reused-after-ip-change", why)
             out.emit("FAIL", "b-endpoint-from-hello", why)
         else:
-            out.emit("FAIL", "b-reused-after-ip-change", f"B dialled A {len(b_dials)} times after the move but A placed {len(served)} served attempts on B")
-            out.emit("FAIL", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src})")
+            # decisive diagnostics: what A did toward B after the move, by address and outcome (A never trying B, A trying the old address, or A dialling the new one and failing are three different causes)
+            a_all = [r for r in A["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and (r.get("ts") or 0) > t_ip and r.get("peerNode") == tags["B"]]
+            by_dial = {}
+            for r in a_all:
+                k = (str(r.get("destAddr")), r.get("meshCode"), r.get("addrSource"))
+                by_dial[k] = by_dial.get(k, 0) + 1
+            a_intents = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["B"] and (r.get("ts") or 0) > t_ip]
+            a_out = {}
+            for r in A["rows"]:
+                if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("peerNode") == tags["B"] and (r.get("ts") or 0) > t_ip:
+                    k = (r.get("status"), r.get("meshCode"))
+                    a_out[k] = a_out.get(k, 0) + 1
+            diag = f"A's DIAL outcomes toward B after the move (destAddr, code, source): {sorted(by_dial.items(), key=str)}; A's placement intents on B after the move: {len(a_intents)}; their outcomes (status, code): {sorted(a_out.items(), key=str)}"
+            out.emit("FAIL", "b-reused-after-ip-change", f"B dialled A {len(b_dials)} times after the move but A placed {len(served)} served attempts on B; {diag}")
+            out.emit("FAIL", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src}); {diag}")
     else:
         out.emit("FAIL", "b-reused-after-ip-change", "no address-change time in meta.json")
 
