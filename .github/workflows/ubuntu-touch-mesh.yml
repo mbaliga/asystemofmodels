@@ -251,6 +251,8 @@ jobs:
         run: |
           ip -br addr
           ip -4 route
+      - name: the scenario's socket probe reads IPv4 and v4-mapped IPv6 (a JVM listener is a tcp6 row)
+        run: python3 ubuntu-touch/tests/mesh/test_tcp_probe.py
       - name: pairing (a WRONG code refused, then the right one), grants, 5 borrows from llama.cpp, two-sided joins, no listener outside the window, no dial while unfocused
         shell: bash
         run: |

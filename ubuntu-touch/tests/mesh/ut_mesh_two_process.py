@@ -89,22 +89,34 @@ def tcp_table(pid):
     except OSError:
         return []
     rows = []
-    with open("/proc/net/tcp") as f:
-        next(f)
-        for line in f:
+    # A JVM opens its server sockets as AF_INET6 (dual-stack) whenever the kernel has IPv6, so an IPv4 listener on 10.1.0.17 is in /proc/net/tcp6 as the v4-mapped
+    # ::ffff:10.1.0.17, never in /proc/net/tcp. Both tables are read (the first run of this probe read only tcp and saw "no listener" for a socket that was bound).
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table) as f:
+                lines = f.read().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
             p = line.split()
-            if p[9] not in inodes:
-                continue
-
-            def addr(h):
-                ip, port = h.split(":")
-                b = bytes.fromhex(ip)[::-1]
-                return ".".join(str(x) for x in b), int(port, 16)
-
-            la, lp = addr(p[1])
-            ra, rp = addr(p[2])
-            rows.append((la, lp, ra, rp, p[3]))
+            if len(p) > 9 and p[9] in inodes:
+                la, lp = parse_tcp_addr(p[1])
+                ra, rp = parse_tcp_addr(p[2])
+                rows.append((la, lp, ra, rp, p[3]))
     return rows
+
+
+def parse_tcp_addr(h):
+    """'ADDR:PORT' of a /proc/net/tcp or tcp6 row to (text address, port). IPv4 and v4-mapped IPv6 give dotted quads; other IPv6 gives its 8 groups."""
+    ip, port = h.split(":")
+    raw = bytes.fromhex(ip)
+    if len(raw) == 4:
+        return ".".join(str(x) for x in raw[::-1]), int(port, 16)
+    # tcp6 prints four 32-bit words in host (little-endian) order
+    b = b"".join(raw[i:i + 4][::-1] for i in range(0, 16, 4))
+    if b[:10] == bytes(10) and b[10:12] == b"\xff\xff":
+        return ".".join(str(x) for x in b[12:]), int(port, 16)
+    return ":".join("%x" % int.from_bytes(b[i:i + 2], "big") for i in range(0, 16, 2)), int(port, 16)
 
 
 def children_of(pid):
@@ -389,7 +401,9 @@ def main():
         w = open_window()
         ls = [l for l in listeners(ut.proc.pid) if l[1] == ut_port]
         if not ls or any(l[0] not in (ip,) for l in ls):
-            raise Fail("inside the window the UT host must listen on %s:%d only; it listens on %s" % (ip, ut_port, ls))
+            raise Fail("inside the window the UT host must listen on %s:%d only; it listens on %s\nwindow frame: %s\nhost listeners (pid tree %s): %s\nss -ltnp:\n%s" % (
+                ip, ut_port, ls, json.dumps({k: w[k] for k in w if k != "png"})[:400], children_of(ut.proc.pid), listeners(ut.proc.pid),
+                subprocess.run(["ss", "-ltnp"], capture_output=True, text=True).stdout))
         ev.step("listener-only-in-window", detail=f"LISTEN {ls}; the QR names {w['addrs']}")
         j = cli("pair", "join", w["qr"])
         sas = j.expect(r"other device: (\d[\d ]*\d)")[0][0]
