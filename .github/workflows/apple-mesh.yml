@@ -196,6 +196,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: A usable default keychain for the unsigned test processes (a hosted runner's login keychain is absent or locked; SecItemAdd answers -34018 without one)
+        run: |
+          kc="$RUNNER_TEMP/asom-ci.keychain-db"
+          security create-keychain -p asom-ci "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p asom-ci "$kc"
+          security default-keychain -d user -s "$kc"
+          security list-keychains -d user -s "$kc"
+          security show-keychain-info "$kc" || true
+          security default-keychain -d user
       - name: Unit tests, E0 (the same families as Linux, with CryptoKit)
         run: swift test --package-path "$PKG" --skip TestkitIntegrationTests 2>&1 | tee out/unit.log
       - name: Families with counts on macOS
