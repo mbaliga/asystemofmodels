@@ -217,6 +217,9 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         val listener = r["listener"] as? JsonObject
         appendLine("mesh:        ${if (s(r, "enabled") == "true") "enabled" else "disabled"}   node ${s(r, "nodeTag")}   host ${s(r, "hostLabel")}")
         appendLine("lending:     ${s(r, "fsm")}   engine ${s(r, "engine")}")
+        val waiting = (r["waitingFor"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
+        if (s(r, "fsm") == "ARMED") appendLine("waiting for: ${if (waiting.isEmpty()) "nothing (about to serve)" else waiting.joinToString("; ")}")
+        for (n in (r["governorNotes"] as? JsonArray).orEmpty()) appendLine("note:        ${(n as JsonPrimitive).content}")
         appendLine("listener:    ${if (listener?.let { s(it, "open") } == "true") "OPEN (${listener?.let { s(it, "reason") }}) on ${(listener?.get("bound") as? JsonArray)?.joinToString(",") { (it as JsonPrimitive).content }}" else "closed"}   port ${s(r, "port")}")
         listener?.get("gate")?.let { g -> val gs = (g as? JsonPrimitive)?.content; if (gs != null && gs != "open") appendLine("host gate:   CLOSED ($gs) ${listener?.let { s(it, "gateDetail") }}") }
         for (n in (r["networks"] as? JsonArray).orEmpty()) { val o = n as JsonObject; appendLine("network:     ${s(o, "id")} ${s(o, "kind")} ${s(o, "confirmation")}") }

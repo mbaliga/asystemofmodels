@@ -1,6 +1,7 @@
 package xyz.mdhv.asom.desktop
 
 import xyz.mdhv.asom.desktop.engine.EngineWiring
+import xyz.mdhv.asom.desktop.governor.BlindGpuCounterIsBounded
 import xyz.mdhv.asom.desktop.governor.DesktopRules
 import xyz.mdhv.asom.desktop.governor.FsmConfig
 import xyz.mdhv.asom.desktop.governor.FsmEffect
@@ -30,7 +31,9 @@ class NodeRuntime(
 ) {
     val rules: HostRules = (platform as? HostRulesProvider)?.hostRules(config, mode) ?: DesktopRules(config)
     val fsm: ProviderFsm = ProviderFsm(FsmConfig(graceMs = rules.graceMs, presenceFirst = mode == HostMode.FOREGROUND, holdDownMs = config.presenceHoldDownMs))
-    private val governor = Governor(config, rules)
+    private val governor = Governor(config, rules, blindGraceMs = if (platform is BlindGpuCounterIsBounded) config.blindInputGraceMs else Long.MAX_VALUE)
+
+    @Volatile private var lastEval: xyz.mdhv.asom.desktop.governor.Evaluation? = null
 
     private fun apply(event: FsmEvent): FsmStep {
         val step = fsm.apply(event, clock.nowMs())
@@ -67,8 +70,33 @@ class NodeRuntime(
         val gpu = runCatching { gpuPort?.sample()?.otherBusyPermille }.getOrNull()
         val signals = (platform as? HostSignalsProvider)?.hostSignals() ?: HostSignals()
         val eval = governor.evaluate(now, Readings(power, thermal, signals, cpu, gpu, gpuCounterPresent = gpuPort != null))
+        lastEval = eval
         return eval.events.map { apply(it) }
     }
+
+    /**
+     * Why an ARMED lender is not serving, for the LOCAL owner (`asom mesh status`, `status --json`): the governor's blocking inputs of the last tick plus the
+     * LP-2 hold-down still running. Empty when the lender is not ARMED. LOCAL ONLY: it can derive from presence-classified inputs, so it never enters
+     * `asom.state` or any mesh frame (LP-0, LP-1); nothing outside the control-socket status result reads it.
+     */
+    fun waitingFor(): List<String> {
+        if (fsm.state != LenderState.ARMED) return emptyList()
+        val snap = fsm.snapshot()
+        val now = clock.nowMs()
+        val out = ArrayList<String>()
+        val eval = lastEval
+        if (eval == null) out += "no governor sample yet" else out += eval.waitingFor
+        if (snap.asleep) out += "asleep"
+        if (snap.needsExplicitStart) out += "explicit-start"
+        snap.lastPresenceMs?.let { last ->
+            val left = last + fsm.config.holdDownMs - now
+            if (left > 0) out += "hold-down ${(left + 999) / 1000} s"
+        }
+        return out
+    }
+
+    /** Informational governor notes of the last tick (a rule taken off because its counter is unreadable). Local only, like [waitingFor]. */
+    fun governorNotes(): List<String> = lastEval?.notes ?: emptyList()
 
     /** Resources the node opened (control socket, mesh service, ledger); closed in reverse order at shutdown, after lending is drained. */
     val closers = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()

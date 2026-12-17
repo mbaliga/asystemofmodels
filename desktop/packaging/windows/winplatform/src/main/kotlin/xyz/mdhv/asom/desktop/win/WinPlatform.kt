@@ -59,7 +59,7 @@ class WinPlatform(
     private val clock: MonotonicClock = SystemMonotonicClock,
     private val thresholds: NodeConfig = NodeConfig(),
     val listenSelection: ListenSelection = ListenSelection(),
-) : DesktopPlatform, HostRulesProvider, SettlesBeforeServing {
+) : DesktopPlatform, HostRulesProvider, SettlesBeforeServing, xyz.mdhv.asom.desktop.governor.BlindGpuCounterIsBounded {
     override val id: String = "windows"
 
     /** The DACL reader the service host verifies its state directory with (windows ERRATA ERR-FX-HWM-3). */
@@ -199,6 +199,11 @@ class WinPlatform(
                 gpu = gpuForDoctor(),
                 jnaProperties = listOf("jna.nounpack", "jna.noclasspath", "jna.boot.library.path").associateWith { System.getProperty(it) },
                 serviceMode = mode == HostMode.SYSTEM,
+                presenceNow = { presenceReader(mode).verdict().blocks },
+                gpuReading = {
+                    val probe = gpuForDoctor()
+                    probe?.sample().let { s1 -> if (s1 == null) "no sample on the first read (a rate counter)" else "other ${s1.otherBusyPermille} permille" }
+                },
             ),
         )
     }

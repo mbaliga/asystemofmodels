@@ -43,6 +43,11 @@ data class NodeConfig(
     val presenceHoldDownMs: Long = MIN_HOLD_DOWN_MS,
     val graceMsDesktop: Long = 30_000,
     val graceMsDeck: Long = 2_000,
+    /**
+     * How long a presence input that exists but cannot be read (a GPU counter that returns no samples) may stay blind before its rule is taken as off.
+     * Bounded on purpose: a counter that is present but unreadable must not hold a lender ARMED forever with nothing said.
+     */
+    val blindInputGraceMs: Long = 30_000,
     /** The mesh listener port (S3). Never 11435, which is the v1 loopback API. */
     val meshPort: Int = DEFAULT_MESH_PORT,
 ) {
@@ -54,7 +59,7 @@ data class NodeConfig(
             "lending", "overlayInterface", "confirmedLans", "gameModeLending", "keepAwake", "sampleIntervalMs",
             "cpuOtherDrainPermille", "cpuOtherDrainHoldMs", "gpuOtherDrainPermille", "gpuOtherDrainHoldMs",
             "eligiblePermille", "eligibleHoldMs", "memoryPsiFullDrainCenti", "memoryPsiHoldMs", "thermalHysteresisMilliC",
-            "thermalDwellMs", "thermalNoTripHoldMilliC", "presenceHoldDownMs", "graceMsDesktop", "graceMsDeck", "meshPort",
+            "thermalDwellMs", "thermalNoTripHoldMilliC", "presenceHoldDownMs", "graceMsDesktop", "graceMsDeck", "blindInputGraceMs", "meshPort",
         )
 
         fun parse(text: String): NodeConfig {
@@ -88,6 +93,7 @@ data class NodeConfig(
                 presenceHoldDownMs = long(o, "presenceHoldDownMs", d.presenceHoldDownMs, MIN_HOLD_DOWN_MS, 86_400_000),
                 graceMsDesktop = long(o, "graceMsDesktop", d.graceMsDesktop, 0, 300_000),
                 graceMsDeck = long(o, "graceMsDeck", d.graceMsDeck, 0, 300_000),
+                blindInputGraceMs = long(o, "blindInputGraceMs", d.blindInputGraceMs, 1_000, 3_600_000),
                 meshPort = int(o, "meshPort", d.meshPort, 1024, 65_535),
             )
             if (cfg.meshPort == 11_435) throw NodeConfigException("meshPort must not be 11435 (the v1 loopback API port)")

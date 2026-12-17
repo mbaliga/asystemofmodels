@@ -57,3 +57,33 @@ passphrase are read from that console (echo off for secrets) and never become fr
 - The trust gate is not in front of it, because there is no socket: a process that can type at this console IS the owner. A same-uid process that allocates its own pty can start its own node and do the same
   (the T17(g) limit, unchanged); it cannot reach an already running node's console.
 - A node started with `--interactive` still binds the control socket where the host has one, so `asom status` and the exports work beside the console.
+
+## Why is my lender not serving? (`waiting for`)
+
+`asom mesh status` (and the live `asom status --json`, key `waitingFor`) names what keeps an ARMED lender from serving, taken from the governor's own state on its
+last tick plus the LP-2 hold-down still running:
+
+```
+lending:     ARMED   engine false
+waiting for: settling cpu 12 s of 60 s; gpu-counter-unreadable (rule off in 18 s)
+```
+
+| text | meaning |
+| --- | --- |
+| `cpu-contention`, `gpu-contention` | other-process load above its drain threshold (a presence cause; it also starts the hold-down) |
+| `settling cpu 12 s of 60 s`, `settling gpu ...` | the quiet dwell after enabling is running (a strict start needs the whole dwell, HLU-4) |
+| `cpu-not-quiet (300 permille, needs below 200)` | the load sits between the thresholds, so the dwell cannot count |
+| `cpu-counter-unreadable` | the CPU counter returns no sample. It keeps blocking (the primary presence input; unknown is the unsafe answer), but it now says so |
+| `gpu-counter-unreadable (rule off in 18 s)` | the GPU counter exists but yields no sample; see below |
+| `hold-down 540 s` | LP-2: no serving until 600 s after the last presence signal |
+| `user-active`, `fullscreen-or-presentation-app`, `input-idle-unreadable`, ... | the host's presence rule (Windows: lends after 10 minutes idle or while locked) |
+| `on-battery`, `battery-saver`, `power-unknown`, `thermal-hold`, `memory-pressure` | condition blocks |
+| `asleep`, `explicit-start` | the FSM is waiting for a resume or the owner's start |
+
+Bounded blindness (2026-12, hosted Windows VM that sat in ARMED forever; Windows only, via `BlindGpuCounterIsBounded`: macOS keeps "a lost helper never serves"): a GPU counter that is present but yields no sample for `blindInputGraceMs`
+(default 30 s, 1 s to 1 h in `node.json`) is treated exactly like a host with no own-versus-other counter: the GPU rule is off and only the thermal band and the
+host rules apply. `asom mesh status` prints `note: gpu rule off: counter unreadable for N s` while that holds. When the counter reads again the gate restarts its
+dwell from the start state, so it must settle again before it counts. The CPU counter is not bounded this way.
+
+LP-0 and LP-1: this text can be derived from presence-classified inputs, so it is LOCAL ONLY. It travels on the owner's own control socket and nowhere else; it is
+never in `asom.state` or any mesh frame (`WaitingForTest` builds the state from a waiting node and proves the text is absent).

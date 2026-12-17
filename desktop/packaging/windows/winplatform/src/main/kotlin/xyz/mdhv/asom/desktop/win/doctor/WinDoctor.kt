@@ -52,6 +52,10 @@ class WinDoctorInputs(
     val gpu: GpuEngineProbe?,
     val jnaProperties: Map<String, String?>,
     val serviceMode: Boolean,
+    /** The presence blocks right now (empty = the rule would allow lending); null when not read. Printed so a node that never leaves ARMED says why (LOCAL text only). */
+    val presenceNow: () -> List<String>? = { null },
+    /** What the GPU counter returns right now, as local text ("no sample" is the counter present but unreadable); null when not read. */
+    val gpuReading: () -> String? = { null },
 )
 
 class WinDoctor(private val inputs: WinDoctorInputs) {
@@ -135,10 +139,15 @@ class WinDoctor(private val inputs: WinDoctorInputs) {
 
     private fun gpu(): DoctorLine =
         if (inputs.gpu == null) DoctorLine("gpu-contention", DoctorStatus.WARN, "GPU engine counters not found: the GPU-contention rule is OFF")
-        else DoctorLine("gpu-contention", DoctorStatus.INFO, "GPU engine counters present; the rule uses the busiest engine, which can drain earlier than needed (the conservative direction)")
+        else DoctorLine(
+            "gpu-contention", DoctorStatus.INFO,
+            "GPU engine counters present; the rule uses the busiest engine, which can drain earlier than needed (the conservative direction)" +
+                (inputs.gpuReading()?.let { "; reading now: $it (a counter that yields no sample is taken as OFF after blindInputGraceMs (default 30 s), never an endless wait)" } ?: ""),
+        )
 
     private fun presence(): DoctorLine = DoctorLine(
         "presence", DoctorStatus.INFO,
+        (inputs.presenceNow()?.let { "now: " + (if (it.isEmpty()) "no presence block" else "blocked by ${it.joinToString(", ")}") + "; " } ?: "") +
         if (inputs.serviceMode) {
             "service mode: lends only when the console session has been idle for 10 minutes; it cannot see a full-screen game, and gamepad input does not count as activity"
         } else {

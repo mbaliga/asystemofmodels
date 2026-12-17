@@ -145,3 +145,11 @@ Review-fix checks run here: `MeshCliTest` (incl. `doctor --rule-only`), `node-co
 ## Windows without a ready TPM (found by the first hosted run, 2026-12-10)
 
 On a Windows host whose Platform Crypto Provider cannot be opened (a VM without a TPM, a TPM that is disabled or not ready: `NTE_DEVICE_NOT_READY`, 0x80090030) `WinNikStore` fails closed: `existing()` throws, and the first mesh enable creates nothing, because a provider that cannot be asked may be hiding a T2 identity and a T1 key beside it would give the node two identities that swap as the TPM comes and goes. That is intended. Consequence: such a machine cannot enable the mesh until its TPM answers (the owner's Surface Laptop has a TPM 2.0; the mesh is off by default and the rest of asom works). `MeshWindowsIT` therefore skips its signer case with that reason on a hosted runner (as `PcpIT` does); the DPAPI vault and interface-reader cases still run there. Whether a machine with no TPM at all should be offered the software tier is an owner decision, not made here.
+
+### Why a lender stays ARMED (`waiting for`, bounded GPU blindness)
+
+`asom mesh status` prints a local-only `waiting for:` line (and `status --json` carries `waitingFor`) naming each blocking input: contention, the settling dwell,
+an unreadable counter, the hold-down, a presence rule, power, thermal. A present GPU counter that yields no sample for `blindInputGraceMs` (default 30 s) is taken as
+off, as for a host without attribution; a blind CPU counter keeps blocking, by name. The text never enters `asom.state` or a mesh frame (LP-0, LP-1). Detail:
+`desktop/docs/MESH_CLI.md`. The hosted-Windows ARMED-forever cause is NOT established from the log (the GPU counter and the Windows 10-minute idle rule are both
+consistent with it); the new `waiting for` line and the driver's failure dump of `mesh status` and `doctor` settle it on the next hosted run.

@@ -39,6 +39,7 @@ object StatusReport {
             put("fsm", rt.fsm.state.name)
             put("listeners", JsonArray(emptyList()))
             put("locks", JsonArray(emptyList()))
+            putJsonArray("waitingFor") { rt.waitingFor().forEach { add(JsonPrimitive(it)) } }
             put("source", "local-snapshot")
             put("version", NodeVersion.STRING)
             put("platform", rt.platform.id)

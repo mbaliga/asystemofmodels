@@ -451,6 +451,9 @@ class MeshService(
         put("hostLabel", paths.mode.label)
         put("fsm", runtime.fsm.state.name)
         put("engine", engine.hasLocalEngine)
+        // LOCAL ONLY (LP-0, LP-1): this result goes to the owner's own control socket; waitingFor is never part of asom.state or a mesh frame.
+        put("waitingFor", buildJsonArray { runtime.waitingFor().forEach { add(JsonPrimitive(it)) } })
+        put("governorNotes", buildJsonArray { runtime.governorNotes().forEach { add(JsonPrimitive(it)) } })
         put("port", config.meshPort)
         put("listener", buildJsonObject {
             put("open", n?.enabled == true)

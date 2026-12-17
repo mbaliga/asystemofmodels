@@ -21,7 +21,8 @@ import argparse, base64, json, os, platform, re, shlex, shutil, socket, subproce
 # The lender's contention governor serves only after "other" CPU has stayed below eligiblePermille (default 20%) and holds a 10-minute hold-down after a
 # contention signal. A hosted runner running two JVMs, Gradle and the build never settles, so the lender stays ARMED (CI 2026-12-12, Windows and Linux). These
 # drivers are CI-only: the contention gates are made non-binding; power, thermal, the FSM and the host gate stay real. Real installs use their own config.
-GOVERNOR_TEST_GATES = {"cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000}
+GOVERNOR_TEST_GATES = {"cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000, "blindInputGraceMs": 2000}
+# (blindInputGraceMs: a GPU counter that exists but yields no sample is taken as off after this long, as for a host with no counter; the default is 30 s.)
 
 KEY = "sk-live-ITSECRET-4d2f8a90c1e7b3"
 PASS = "it passphrase 3391 correct horse"
@@ -153,6 +154,18 @@ class Node:
         for f in (getattr(self, "err", None), getattr(self, "out", None)):
             if f:
                 f.close()
+
+
+def diagnostics(n):
+    """What a node that will not serve says about itself: `mesh status` (its 'waiting for' line names the blocking input) and `doctor` (the presence and GPU lines). Never raises."""
+    out = []
+    for verb in ("mesh status", "doctor"):
+        try:
+            code, text = n.run(verb, 30)
+            out.append(f"\n--- {n.name}: {verb} (exit {code}) ---\n{text.strip()[-1500:]}")
+        except Exception as e:  # the node may be gone; the diagnostics must not hide the original failure
+            out.append(f"\n--- {n.name}: {verb} unavailable: {e} ---")
+    return "".join(out)
 
 
 def free_port():
@@ -312,7 +325,7 @@ def main():
             if "SERVING" in st:
                 break
             if time.time() > end:
-                raise Fail("the lender never reached SERVING: " + st[-400:])
+                raise Fail("the lender never reached SERVING: " + st[-400:] + diagnostics(A))
             time.sleep(0.5)
         if "OPEN (lending)" not in st:
             raise Fail("the mesh listener must be open for lending: " + st[-400:])
@@ -348,7 +361,7 @@ def main():
         end = time.time() + 60
         while "SERVING" not in A.ok("mesh status"):
             if time.time() > end:
-                raise Fail("the restarted lender never reached SERVING")
+                raise Fail("the restarted lender never reached SERVING" + diagnostics(A))
             time.sleep(0.5)
         back = time.time() + 90
         while True:
