@@ -2,7 +2,7 @@
 """The host side of the iPhone/iPad mesh UI test (s3-apple-app, .github/workflows/apple-mesh-app.yml). Python 3 standard library only.
 
     mesh_bridge.py --lib <testkit lib dir holding apple-ci-lender.jar> --bridge <dir> --work <dir> --bind-ip <runner LAN IPv4>
-                   [--host mac|auto] [--java java] [--jvm-opt X]... [--native-lib-dir D --native-models M] [--timeout S]
+                   [--host mac|auto] [--java java] [--jvm-opt=X]... (the = form is required for values starting with -) [--native-lib-dir D --native-models M] [--timeout S]
 
 What it is: two REAL asom desktop nodes (the lenders, "A" and "B"; apple/App/ci/lender/En0Launcher, the same NodeMain wiring as NodeTestLauncher but listening on the
 runner's own private LAN address instead of loopback) and a directory of small files through which the XCUITest, which runs as a separate process in the simulator, asks
@@ -223,7 +223,7 @@ class Bridge:
                     pass
 
 
-def main():
+def build_parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lib", required=True)
     ap.add_argument("--bridge", required=True)
@@ -236,7 +236,13 @@ def main():
     ap.add_argument("--native-models", default=None)
     ap.add_argument("--timeout", type=int, default=2400)
     ap.add_argument("--runas", default="", help="a command prefix that starts the nodes as another user (a root dry run on Linux only)")
-    a = ap.parse_args()
+    return ap
+
+
+def main():
+    # argparse refuses a value that starts with "-" after a separate "--jvm-opt" token ("expected one argument", exit 2, before ready.json is ever written):
+    # callers MUST pass --jvm-opt=-Dkey=value (apple/App/ci/test_mesh_bridge_args.py pins this).
+    a = build_parser().parse_args()
     a.main = MAIN
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # run the cleanup (kill both lenders) when the workflow stops us
     pass

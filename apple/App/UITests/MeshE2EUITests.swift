@@ -54,7 +54,8 @@ final class MeshE2EUITests: XCTestCase {
             if let failed = read("bridge.failed") { XCTFail("the bridge failed: \(failed)"); return "" }
             Thread.sleep(forTimeInterval: 0.25)
         }
-        XCTFail("timeout waiting for the bridge file \(name)")
+        let found = ((try? FileManager.default.contentsOfDirectory(atPath: bridge)) ?? ["<directory unreadable or missing>"]).sorted()
+        XCTFail("timeout waiting for the bridge file \(name) after \(Int(timeout))s; looked in \(bridge) (exists: \(FileManager.default.fileExists(atPath: bridge))), found: \(found). Empty means the host bridge (apple/App/ci/mesh_bridge.py) never started or died: read out/bridge-<kind>.log")
         return ""
     }
 

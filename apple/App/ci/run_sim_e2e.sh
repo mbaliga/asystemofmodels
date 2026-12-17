@@ -21,9 +21,16 @@ xcrun simctl boot "$udid" || true
 xcrun simctl bootstatus "$udid" -b
 
 python3 -u apple/App/ci/mesh_bridge.py --lib "${RUNNER_TEMP:-/tmp}/lib" --bridge "$bridge" --work "$work" --bind-ip "$ip" --host mac --java "$(command -v java)" \
-  --jvm-opt "-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
+  --jvm-opt="-Dasom.mac.helper=$PWD/desktop/packaging/macos/helper/.build/release/asom-mac-helper" \
   --native-lib-dir "$PWD/engine/build/native/macos-aarch64" --native-models "${RUNNER_TEMP:-/tmp}/models" --timeout 3000 > "out/bridge-$kind.log" 2>&1 &
 bp=$!
+# Fail fast and legibly if the bridge died at startup (bad arguments, no java) instead of letting the test wait for ready.json for ten minutes.
+sleep 3
+if ! kill -0 "$bp" 2>/dev/null; then
+  wait "$bp"; bc=$?
+  echo "bridge exited $bc before the test started; its output:"; cat "out/bridge-$kind.log"
+  echo "$kind: FAILED"; exit 1
+fi
 
 set +e
 TEST_RUNNER_ASOM_MESH_BRIDGE="$bridge" xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination "id=$udid" -derivedDataPath build/dd \

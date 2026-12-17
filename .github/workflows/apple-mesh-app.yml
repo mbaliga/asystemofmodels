@@ -70,7 +70,7 @@ jobs:
           python3 -I apple/App/ci/check_apple_hyle.py
           ./apple/AsomMesh/ci/guards.sh
       - name: The bridge and its harness parse (no Python 3 syntax error)
-        run: python3 -I -m py_compile apple/App/ci/mesh_bridge.py apple/App/ci/test_mesh_bridge.py
+        run: python3 -I -m py_compile apple/App/ci/mesh_bridge.py apple/App/ci/test_mesh_bridge.py apple/App/ci/test_mesh_bridge_args.py && python3 -I apple/App/ci/test_mesh_bridge_args.py
       - name: Evidence line
         run: |
           python3 -I apple/App/ci/evidence_mesh.py --out evidence.jsonl --platform apple --level E0 --job guard --artifact evidence-apple-mesh-app-guard --runner ubuntu-24.04 --arch x86_64 --label "source guards"
