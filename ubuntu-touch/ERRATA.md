@@ -89,6 +89,7 @@ CONSERVATIVE reading was taken and is recorded here. Nothing was silently guesse
 | 2026-12-12 | 10bed0fe | 3028e714 | `core/mesh-router/tools/builds_summary.py` only: KNOWN_RED is emptied (the seven S3-base reds are green). Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-14 | 3028e714 | 93a8fada | `engine/` only: a Linux diagnostic script (`engine/tools/diag_native_linux.sh`) for the arm64 engine crash. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-17 | 93a8fada | 2de30e2a | `wear/src/androidTest` only (one-click E2E fails fast with evidence) plus `desktop/`-side and driver changes outside the pinned set. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-17 | 2de30e2a | f7045241 | engine: linux-aarch64 C++ runtime isolation; core: PeerExecutor SessionClosedForSend, accepted peer attempt counts as contentLeft Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-UT-CLICK-2 (orchestrator, first hosted Clickable run 2026-09-30)
 
