@@ -36,6 +36,16 @@ final class OneClickE2EUITests: XCTestCase {
         app.launch()
     }
 
+    /// Evaluates `condition` every `every` seconds until it holds or `timeout` passes. The sleep is what leaves the app's main thread free between snapshots.
+    private func pollUntil(_ timeout: TimeInterval, every: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while true {
+            if condition() { return true }
+            if Date() >= end { return false }
+            Thread.sleep(forTimeInterval: every)
+        }
+    }
+
     private func any(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -112,10 +122,11 @@ final class OneClickE2EUITests: XCTestCase {
         XCTAssertTrue(load.waitForExistence(timeout: 10), "Load & verify needs a real engine (artifacts built by build_xcframework.sh)")
         load.tap()
         let result = any("conformance.result")
-        XCTAssertTrue(result.waitForExistence(timeout: 300))
-        let pass = NSPredicate(format: "label CONTAINS 'conformance PASS'")
-        expectation(for: pass, evaluatedWith: result)
-        waitForExpectations(timeout: 300)
+        // The engine decodes on the CPU for the whole conformance run (hosted runner, simulator). waitForExistence and expectation(for:) re-snapshot the whole
+        // accessibility tree back to back, and on the iPad split view that starved the app's main thread until the query itself timed out (CI job 154498910737:
+        // "Failed to get matching snapshots: Timed out while evaluating UI query" at the former line 115, after 50 s of retries). Poll slowly instead.
+        XCTAssertTrue(pollUntil(300, every: 4) { result.exists }, "conformance.result did not appear; tree:\n\(app.debugDescription)")
+        XCTAssertTrue(pollUntil(300, every: 4) { result.label.contains("conformance PASS") }, "no 'conformance PASS' in: \(result.label)")
         attach("load-verify-" + model)
 
         app.navigationBars.buttons.firstMatch.tap()

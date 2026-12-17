@@ -39,7 +39,16 @@ final class ModelsController: ObservableObject {
 
     let layout = ModelLayout(root: ModelLayout.defaultRoot())
     let ledger = AsomLedger(fileUrl: AsomLedger.defaultFileUrl())
-    let engine = AsomLlama(config: AsomEngineConfig())
+    /// On a simulator the decode threads share the host's few cores with the app's own main thread and the UI-test runner; with every core taken the app
+    /// stopped answering accessibility queries during Load & verify (CI job 154498910737, iPad). Leave one core free there. Devices keep the engine's own choice.
+    private static let engineThreads: Int32? = {
+        #if targetEnvironment(simulator)
+        return Int32(max(1, ProcessInfo.processInfo.activeProcessorCount - 1))
+        #else
+        return nil
+        #endif
+    }()
+    let engine = AsomLlama(config: AsomEngineConfig(nThreads: engineThreads))
 
     @Published private(set) var items: [OneClickItem] = []
     @Published private(set) var profile: DeviceProfile

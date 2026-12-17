@@ -25,5 +25,21 @@ class Args(unittest.TestCase):
         self.assertIn('--jvm-opt="-D', sh)
 
 
+class Private(unittest.TestCase):
+    def test_staged_node_dirs_are_0700_under_a_022_umask(self):
+        import shutil, stat, tempfile
+        old = os.umask(0o022)
+        try:
+            home = tempfile.mkdtemp(); src = tempfile.mkdtemp(); os.makedirs(os.path.join(src, "sub"))
+            dst = os.path.join(home, "Library", "Application Support", "xyz.mdhv.asom-dev", "models")
+            b.private_tree(home, os.path.dirname(dst))
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            b.private_walk(dst)
+            for dp, _, _ in os.walk(os.path.join(home, "Library")):
+                self.assertEqual(stat.S_IMODE(os.stat(dp).st_mode), 0o700, dp)
+        finally:
+            os.umask(old)
+
+
 if __name__ == "__main__":
     unittest.main()

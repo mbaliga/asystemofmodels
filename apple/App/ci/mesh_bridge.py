@@ -34,6 +34,26 @@ MAIN = "xyz.mdhv.asom.apple.ci.En0Launcher"
 NAMES = {"A": "asom-lender-a", "B": "asom-lender-b"}
 
 
+def private_tree(root, leaf):
+    """Create `leaf` (and every missing directory between `root` and it) as 0700, and force 0700 on all of them. The node refuses to start when a state directory
+    under its HOME grants group or other access (MacPlatform.prepare -> MacPaths.privateDirProblems, exit 78); it creates missing ones 0700 itself, but a directory
+    this harness pre-creates (the staged models) must already be private. `root` (the node's HOME) keeps its own mode."""
+    rel = os.path.relpath(leaf, root)
+    cur = root
+    for part in rel.split(os.sep):
+        cur = os.path.join(cur, part)
+        os.makedirs(cur, mode=0o700, exist_ok=True)
+        os.chmod(cur, 0o700)
+
+
+def private_walk(top):
+    """chmod 0700 `top` and every directory below it (copytree copies the source's 0755 directory modes)."""
+    os.chmod(top, 0o700)
+    for dp, dns, _ in os.walk(top):
+        for d in dns:
+            os.chmod(os.path.join(dp, d), 0o700)
+
+
 def write_atomic(path, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -72,9 +92,10 @@ class Bridge:
                 dst = os.path.join(home, "Library", "Application Support", "xyz.mdhv.asom-dev", "models")
             else:
                 dst = os.path.join(home, "data", "asom", "models")
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            private_tree(home, os.path.dirname(dst))
             import shutil
             shutil.copytree(a.native_models, dst, dirs_exist_ok=True)
+            private_walk(dst)
             if not any("stories15m" in f for f in os.listdir(dst)):
                 raise m.Fail(f"{x}: no stories15m file under {dst} (native models: {sorted(os.listdir(dst))})")
         n = m.Node(a, NAMES[x], home, flags, jvm)
