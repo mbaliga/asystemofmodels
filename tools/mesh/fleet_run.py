@@ -430,6 +430,38 @@ def cmd_run(a):
                 chaos.setdefault("errors", []).append(f"{label}: {e}")
                 say(f"chaos {label} FAILED: {e}")
 
+        # `[d]` keeps this script's own `sh -c` (whose text holds the pattern) from matching itself; the JVM and any wrapper of the sustained loadgen both match and are both stopped.
+        def signal_load(n, sig):
+            r = sh(["docker", "exec", "-u", "root", ctr(n), "sh", "-c",
+                    f"c=0; for p in /proc/[0-9]*; do if grep -qa 'builtin:sustaine[d]' $p/cmdline 2>/dev/null; then kill -{sig} ${{p#/proc/}} && c=$((c+1)); fi; done; echo $c"], check=False, timeout=30)
+            try:
+                return int((r.stdout or "0").strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return 0
+
+        def pause_load(n):
+            k = signal_load(n, "STOP")
+            say(f"{n}'s sustained load paused ({k} processes stopped) so the address-change hello is not queued behind its own backlog")
+            chaos[f"{n}LoadPaused"] = k
+            return k > 0
+
+        def resume_load(n):
+            k = signal_load(n, "CONT")
+            say(f"{n}'s sustained load resumed ({k} processes continued)")
+
+        def drain(n):
+            # B's ledger stops growing once the requests that were in flight at the pause have finished (or the cap is reached; the hello below does not need more than a quiet node)
+            last, still = -1, 0
+            for _ in range(60):
+                lg = sh(["docker", "exec", "-u", "fleet", ctr(n), "sh", "-c", "wc -l < /home/fleet/state/asom/ledger/ledger.jsonl"], check=False, timeout=30)
+                cur = (lg.stdout or "").strip()
+                still = still + 1 if cur == last else 0
+                last = cur
+                if still >= 3:
+                    break
+                time.sleep(2)
+            say(f"{n} drained: ledger at {last} lines, steady for {still} polls")
+
         def kill_c():
             sh(["docker", "kill", ctr("C")])
 
@@ -439,17 +471,36 @@ def cmd_run(a):
             asom_ok("C", "lend", "on", answer="y", prompt=r"Lend this machine")
 
         def ip_b():
-            if a.ip_change == "readdress":
-                # a DHCP renewal in the same subnet: the SAME interface (same ifindex, same name) gets another address. This is the case the confirmation-binds-an-interface rule is about.
-                # Delete first, then add: adding the new address first makes it a SECONDARY of the old one, and deleting the old primary then removes both (the first rehearsal left B with no address at all).
-                sh(["docker", "exec", "-u", "root", ctr("B"), "sh", "-c", f"ip addr del {NODES['B']['ip']}/24 dev eth0 && ip addr add {B_NEW_IP}/24 dev eth0"])
-            else:
-                # the brief's form: disconnect and connect --ip. Docker removes the veth and makes a NEW one, so the node sees a NEW adapter (a new ifindex) that is not confirmed: the node stays
-                # dark until the owner confirms it again (run 3 of the Docker rehearsal showed `eth0 ifindex:3 confirmation NONE`, listener bound to nothing). Kept as an option, not the default.
-                sh(["docker", "network", "disconnect", NET, ctr("B")])
-                sh(["docker", "network", "connect", "--ip", B_NEW_IP, NET, ctr("B")])
-            # B's next HELLO to A carries its new endpoint. B only talks to A when it has a reason (a request that needs A, the one model only A holds), so B is given one, while A's load keeps
-            # A's listener open.
+            paused = pause_load("B")  # before the move: nothing of B's backlog is then in flight over the address that is about to disappear
+            try:
+                if a.ip_change == "readdress":
+                    # a DHCP renewal in the same subnet: the SAME interface (same ifindex, same name) gets another address. This is the case the confirmation-binds-an-interface rule is about.
+                    # Delete first, then add: adding the new address first makes it a SECONDARY of the old one, and deleting the old primary then removes both (the first rehearsal left B with no address at all).
+                    sh(["docker", "exec", "-u", "root", ctr("B"), "sh", "-c", f"ip addr del {NODES['B']['ip']}/24 dev eth0 && ip addr add {B_NEW_IP}/24 dev eth0"])
+                else:
+                    # the brief's form: disconnect and connect --ip. Docker removes the veth and makes a NEW one, so the node sees a NEW adapter (a new ifindex) that is not confirmed: the node stays
+                    # dark until the owner confirms it again (run 3 of the Docker rehearsal showed `eth0 ifindex:3 confirmation NONE`, listener bound to nothing). Kept as an option, not the default.
+                    sh(["docker", "network", "disconnect", NET, ctr("B")])
+                    sh(["docker", "network", "connect", "--ip", B_NEW_IP, NET, ctr("B")])
+                # B's next HELLO to A carries its new endpoint. B only talks to A when it has a reason (a request that needs A, the one model only A holds), so B is given one, while A's load keeps
+                # A's listener open.
+                # Hosted fleet run 2026-12-17: the B-hello burst never finished in 180 s and B first dialled A at +956 s (the load ended at +968 s): the hello request sat behind B's own sustained
+                # load (open loop, over capacity), so B did not dial A while anything could still be placed. B is therefore given a drained window: its sustained load is PAUSED (SIGSTOP, so
+                # nothing is dropped or re-timed except by the pause itself) before the hello, B's in-flight work is allowed to drain, and the load is resumed (SIGCONT) once the hello has been
+                # sent. The assertion (A must learn B's new address from B's HELLO and place work on B) is unchanged.
+            except Exception:
+                if paused:
+                    resume_load("B")
+                raise
+            try:
+                if paused:
+                    drain("B")
+                b_hello()
+            finally:
+                if paused:
+                    resume_load("B")
+
+        def b_hello():
             time.sleep(6)
             try:
                 r = plain("B", ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "11", "--model", "smollm2-360m-instruct-q8", "--node-name", "B-hello", "--no-export", "--out", "/home/fleet/out/B-hello"], check=False, timeout=180)

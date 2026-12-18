@@ -13,6 +13,7 @@ import xyz.mdhv.asom.mesh.node.MeshNode
 import xyz.mdhv.asom.mesh.node.PeerOutcome
 import xyz.mdhv.asom.mesh.session.OfferSpec
 import xyz.mdhv.asom.mesh.trust.Pin
+import xyz.mdhv.asom.mesh.wire.CancelReason
 import xyz.mdhv.asom.mesh.wire.InferOp
 import xyz.mdhv.asom.mesh.wire.Terminal
 
@@ -80,8 +81,14 @@ class MeshNodePeerExecutor(
                     outcomeObserved = !lost, peer = info, breaker = t != Terminal.CANCELLED,
                 )
             }
-            is PeerOutcome.Unreachable ->
-                if (out.code == "LEDGER_UNAVAILABLE") ExecResult.LedgerUnavailable else ExecResult.Failed("PEER_UNREACHABLE", 502, contentLeft = false, outcomeObserved = true, peer = info)
+            is PeerOutcome.Unreachable -> {
+                // `await` answers Unreachable("AWAIT_TIMEOUT") when the deadline passes while the attempt is still running: a lender that accepted the offer and streamed bytes and then
+                // went silent ends here, NOT as PeerOutcome.Failed (hosted fleet run 2026-12-17, L-L18: terminal rows said LOCAL for attempts that had taken 805 / 556 bytes). The offer was
+                // accepted, so the body left this device: content left whatever the typed word says. The still-running attempt is cancelled so the lender does not keep generating.
+                val left = accepted.get()
+                if (out.code == "AWAIT_TIMEOUT") call.cancel(CancelReason.DEADLINE)
+                if (out.code == "LEDGER_UNAVAILABLE") ExecResult.LedgerUnavailable else ExecResult.Failed("PEER_UNREACHABLE", 502, contentLeft = left, outcomeObserved = !left, peer = info)
+            }
         }
     }
 

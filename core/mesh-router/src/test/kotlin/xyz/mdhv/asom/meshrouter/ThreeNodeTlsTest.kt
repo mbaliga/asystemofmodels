@@ -177,6 +177,45 @@ class ThreeNodeTlsTest {
         assertEquals(1, r.rows!!.rows.count { it.terminal == true })
     }
 
+    /** A lender engine that streams [chunks] tokens and then goes silent (a wedged engine, or a connection that stops carrying frames) until it is cancelled. */
+    private class WedgeEngine(private val fast: ScriptedEngine, private val chunks: Int) : EnginePort {
+        override fun offered(model: String): ModelOffer? = fast.offered(model)
+
+        override fun open(request: EngineRequest): EngineRun {
+            var step = -1
+            val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+            return object : EngineRun {
+                override fun cancel() { cancelled.set(true) }
+
+                override fun next(): xyz.mdhv.asom.mesh.session.EngineEvent {
+                    if (cancelled.get()) return xyz.mdhv.asom.mesh.session.EngineEvent.End(xyz.mdhv.asom.mesh.wire.Terminal.CANCELLED, 499, null)
+                    step++
+                    if (step == 0) return xyz.mdhv.asom.mesh.session.EngineEvent.Head(200, request.model)
+                    if (step <= chunks) return xyz.mdhv.asom.mesh.session.EngineEvent.Chunk("tok$step ".toByteArray(Charsets.UTF_8))
+                    // silent, but the lender's loop (which calls next() under the session lock) must stay responsive so that a CANCEL is honoured: repeated heads are ignored by the lender
+                    Thread.sleep(10)
+                    return xyz.mdhv.asom.mesh.session.EngineEvent.Head(200, request.model)
+                }
+            }
+        }
+    }
+
+    @Test fun `a peer that took the prompt and streamed bytes, then went silent past the deadline, leaves a terminal row that says peer, not local (L-L18)`() = runBlocking {
+        val r = node("r"); val l1 = node("l1", WedgeEngine(ScriptedEngine(setOf(model)), chunks = 3), listOf(model))
+        pairAndRoute(l1, r)
+        val (pipe, _) = pipeline(r, listOf(l1 to 24_000L), cfg = MeshConfig(interactiveDeadlineMs = 1_500))
+        val client = RecordingClient()
+        val res = pipe.handle(request(stream = true, n = 8), client)
+        val terminal = r.rows!!.rows.filter { it.terminal == true }
+        println("L-L18 wedge: status=${res.status} committed=${res.committed} interrupted=${res.interrupted} chunks=${client.chunks.size} egress=${terminal.map { it.egress to it.reach }} meshCode=${terminal.map { it.meshCode }}")
+        assertTrue(res.committed && res.interrupted, "the headers were committed and the stream ended in-band")
+        assertTrue(client.chunks.isNotEmpty(), "bytes had reached the client")
+        assertEquals(1, terminal.size)
+        assertEquals(Egress.PEER, terminal.single().egress, "the prompt reached the peer and it answered with bytes")
+        assertEquals(Egress.PEER, terminal.single().reach)
+        assertEquals("peer", client.headers.get()!!["X-Asom-Egress"])
+    }
+
     @Test fun `a peer that accepted the prompt and then drops leaves a terminal row that says peer, not local (L-L18)`() = runBlocking {
         val r = node("r"); val l1 = lender("l1", tps = 200.0, ttftMs = 2, fail = 0)
         pairAndRoute(l1, r)
@@ -185,7 +224,7 @@ class ThreeNodeTlsTest {
         val terminal = r.rows!!.rows.filter { it.terminal == true }
         println("L-L18: status=${res.status} egress=${terminal.map { it.egress }} peer=${res.record.peerNode}")
         assertEquals(1, terminal.size)
-        assertEquals(xyz.mdhv.asom.contract.Egress.PEER, terminal.single().egress, "the prompt reached the peer")
+        assertEquals(Egress.PEER, terminal.single().egress, "the prompt reached the peer")
     }
 
     @Test fun `a lender that is gone before the request fails over, the header says peer-unavailable, and the other lender serves`() = runBlocking {
