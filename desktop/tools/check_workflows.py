@@ -185,6 +185,28 @@ def path_coverage(name, text, reads):
     return bad
 
 
+def keychain_guard(name, text):
+    """Returns (violations, count). Every `security create-keychain` must be preceded, in the same step, by a `security delete-keychain`
+    guard: one job can create the same keychain path twice (a throwaway keychain step and a later default-keychain step), and a re-run on
+    a reused runner finds the leftover; either way SecKeychainCreate fails with exit 48 ('A keychain with the same name already exists')."""
+    lines = text.split("\n")
+    bad, n = [], 0
+    for i, ln in enumerate(lines):
+        if not re.search(r"\bsecurity\s+create-keychain\b", ln):
+            continue
+        n += 1
+        guarded = False
+        for j in range(i - 1, -1, -1):
+            if re.match(r"^\s*-\s", lines[j]):
+                break
+            if re.search(r"\bsecurity\s+delete-keychain\b", lines[j]) and "||" in lines[j]:
+                guarded = True
+                break
+        if not guarded:
+            bad.append(f"{name}:{i + 1}: create-keychain without a preceding 'security delete-keychain ... || true' in the same step")
+    return bad, n
+
+
 def selftest():
     good = (
         "name: x\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
@@ -233,11 +255,19 @@ def selftest():
         found = analyse("control.yml", t)[0]
         if found:
             failures.append(f"clean control flagged: {k}: {found}")
+    kc_ok = "      - run: |\n          kc=x\n          security delete-keychain \"$kc\" 2>/dev/null || true\n          security create-keychain -p p \"$kc\"\n"
+    kc_bad = kc_ok.replace('          security delete-keychain "$kc" 2>/dev/null || true\n', "")
+    kc_other_step = "      - run: security delete-keychain k || true\n" + kc_bad
+    if keychain_guard("control.yml", kc_ok) != ([], 1):
+        failures.append("clean keychain control flagged")
+    for k, t in {"create-keychain unguarded": kc_bad, "guard only in an earlier step": kc_other_step}.items():
+        if not keychain_guard("mutant.yml", t)[0]:
+            failures.append(f"keychain mutant not caught: {k}")
     for f in failures:
         print("SELFTEST FAILURE: " + f)
     if failures:
         return 1
-    print(f"workflow-law selftest OK: {len(mutants) + len(path_mutants)} mutants caught, {len(controls) + 1} clean controls passed")
+    print(f"workflow-law selftest OK: {len(mutants) + len(path_mutants) + 2} mutants caught, {len(controls) + 2} clean controls passed")
     return 0
 
 
@@ -267,6 +297,17 @@ def main(argv):
     for k in required:
         if total.get(k, 0) == 0:
             bad.append(f"rule '{k}' looked at no cases: the check would be vacuous")
+    wf_dir = os.path.join(ROOT, ".github", "workflows")
+    explicit = [a for a in argv if not a.startswith("-")]
+    kc_files = explicit or [os.path.join(wf_dir, n) for n in sorted(os.listdir(wf_dir)) if n.endswith((".yml", ".yaml"))]
+    kc_total = 0
+    for p in kc_files:
+        v, c = keychain_guard(os.path.basename(p), open(p, encoding="utf-8").read())
+        bad.extend(v)
+        kc_total += c
+    print(f"workflow-law: create-keychain steps guarded by delete-keychain: {kc_total}")
+    if kc_total == 0 and not explicit:
+        bad.append("rule 'keychain' looked at no cases: the check would be vacuous")
     bad.extend(yaml_parse_errors())
     if bad:
         for b in bad:

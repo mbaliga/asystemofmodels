@@ -184,6 +184,7 @@ jobs:
           xcodebuild -version
       - name: A throwaway keychain (the leaf identity is created through the Keychain; the runner's own keychain is not touched)
         run: |
+          security delete-keychain "$RUNNER_TEMP/asom-ci.keychain-db" 2>/dev/null || true
           security create-keychain -p asom-ci "$RUNNER_TEMP/asom-ci.keychain-db"
           security set-keychain-settings -lut 21600 "$RUNNER_TEMP/asom-ci.keychain-db"
           security unlock-keychain -p asom-ci "$RUNNER_TEMP/asom-ci.keychain-db"
@@ -199,6 +200,7 @@ jobs:
       - name: A usable default keychain for the unsigned test processes (a hosted runner's login keychain is absent or locked; SecItemAdd answers -34018 without one)
         run: |
           kc="$RUNNER_TEMP/asom-ci.keychain-db"
+          security delete-keychain "$kc" 2>/dev/null || true
           security create-keychain -p asom-ci "$kc"
           security set-keychain-settings -lut 21600 "$kc"
           security unlock-keychain -p asom-ci "$kc"
