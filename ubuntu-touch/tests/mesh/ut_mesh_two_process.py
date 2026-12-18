@@ -25,6 +25,7 @@ import platform
 import queue
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -328,11 +329,17 @@ def main():
         json.dump({"meshPort": dk_port, "eligibleHoldMs": 0, "sampleIntervalMs": 200, "cpuOtherDrainPermille": 1000, "gpuOtherDrainPermille": 1000, "eligiblePermille": 1000}, f)
     if native:
         # the lender serves stories15m from llama.cpp: the models root is <data dir>/asom/models
-        dk_env["JAVA_OPTS"] = f"-Dasom.engine.lib.dir={a.native_lib_dir}"
         dst = os.path.join(dk_home, "data", "asom", "models")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         subprocess.run(["cp", "-r", a.models, dst], check=True)
         subprocess.run(["chmod", "-R", "a+rwX", os.path.join(dk_home, "data")], check=True)
+    mu = re.search(r"--reuid=(\d+)", a.runas or "")
+    if os.name == "posix" and mu:
+        uid = int(mu.group(1))   # the node refuses a state directory that its own uid does not own (a root test run drops to this uid)
+        for d, ds, fs in os.walk(os.path.join(dk_home, "data")):
+            os.chown(d, uid, uid)
+            for f in fs:
+                os.chown(os.path.join(d, f), uid, uid)
 
     dk = None
     ut = None
@@ -340,8 +347,13 @@ def main():
     try:
         # ---- 1. the desktop node
         errlog = open(os.path.join(dk_home, "node.err"), "ab")
-        dk = subprocess.Popen(a.runas_cmd + [os.path.join(a.desktop_install, "bin", "asom-node"), "--foreground", "--config=" + cfg], env=dk_env,
-                              stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog)
+        # The node is started with the host JDK (never the UT's jlinked, module-limited runtime) and the desktop install's own classpath, NOT through bin/asom-node: the Gradle 9
+        # start script honours only DEFAULT_JVM_OPTS and ignores JAVA_OPTS, so -Dasom.engine.lib.dir never reached the node, EngineWiring fell back to NoopEngine ("engine false"),
+        # the lender's STATE held no model and the UT router had an empty universe: MODEL_UNKNOWN for stories15m (CI 2026-12-17, run 154693835205). The desktop driver launches the same way.
+        host_java = os.path.join(os.environ["JAVA_HOME"], "bin", "java") if os.environ.get("JAVA_HOME") else (shutil.which("java") or "java")
+        node_cmd = [host_java, "-Dfile.encoding=UTF-8", "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"] + (["-Dasom.engine.lib.dir=" + a.native_lib_dir] if native else []) + [
+            "-cp", os.path.join(a.desktop_install, "lib", "*"), "xyz.mdhv.asom.desktop.MainKt", "--foreground", "--config=" + cfg]
+        dk = subprocess.Popen(a.runas_cmd + node_cmd, env=dk_env, stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog)
         end = time.time() + 120
         while time.time() < end:
             if "control-socket=" in open(os.path.join(dk_home, "node.err"), errors="replace").read():
@@ -472,6 +484,19 @@ def main():
         p = cli("peers", "grant", tag.group(1), "--scopes", "infer,state"); p.yes("Grant "); assert_exit(p, "peers grant")
         if native:
             p = cli("lend", "on"); p.yes("Lend this machine"); assert_exit(p, "lend on")
+        if native:
+            # a lender that is not SERVING yet answers a state read with a model-less view or none, and the UT router then has an empty universe (MODEL_UNKNOWN): wait for it, as the desktop driver does
+            st_out, end = "", time.time() + 90
+            while True:
+                code, st_out = cli("mesh", "status").finish(30)
+                if "SERVING" in st_out:
+                    break
+                if time.time() > end:
+                    raise Fail("the lender never reached SERVING: " + st_out[-600:])
+                time.sleep(0.5)
+            if not re.search(r"engine\s+true", st_out):
+                raise Fail("the lender has no local engine (the native library did not load, so its STATE would hold no model): " + st_out[-600:])
+            ev.step("lender-serving", detail="mesh status shows SERVING and engine true before the first borrow")
         ut.send({"t": "peer.grant", "peer": ut_peer, "borrow": True, "status": True})
         if ut.result("peer.grant") != "ok":
             raise Fail("peer.grant refused")
@@ -496,13 +521,23 @@ def main():
             terminals = [r for r in rows if r.get("terminal") is True and r.get("servedClass") == "peer"]
             if len(terminals) != a.borrows or any(r["callerPkg"] != "self-ui:ut" for r in terminals):
                 raise Fail("the UT ledger holds %d peer terminal rows (callerPkg self-ui:ut), expected %d" % (len(terminals), a.borrows))
-            attempt_ids = [r["attemptId"] for r in terminals if r.get("attemptId")]
+            # The join key is the wire attempt: the requester's infer-sent OUTCOME row and the lender's INFER_SERVED row share it (design 8.4, tools/mesh/join_ledgers.py). A terminal row is
+            # the request's own record and carries its own attemptId, which the lender never sees, and the UI `rows` frame carries terminal rows only, so the UT's ledger file is read directly.
+            def kind(r):
+                return str(r.get("meshKind") or "").lower().replace("_", "-")
+            ut_ledger = os.path.join(ut.home, ".local", "share", "xyz.mdhv.asom.ut", "ledger", "ledger.jsonl")
+            with open(ut_ledger, encoding="utf-8") as lf:
+                ut_rows = [json.loads(l) for l in lf if l.strip()]
+            sent = [r for r in ut_rows if kind(r) == "infer-sent" and str(r.get("phase")).lower() == "outcome" and r.get("attemptId")]
+            if len(sent) != a.borrows:
+                raise Fail("the UT ledger file holds %d infer-sent outcome rows, expected %d" % (len(sent), a.borrows))
+            attempt_ids = [r["attemptId"] for r in sent]
             exp = os.path.join(dk_home, "ledger-export.jsonl")
             r = subprocess.run(a.runas_cmd + [os.path.join(a.desktop_install, "bin", "asom"), "--mode=foreground", "ledger", "export", exp], env=dk_env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
             if r.returncode != 0:
                 raise Fail("ledger export failed: " + r.stderr[-300:])
             drows = [json.loads(l) for l in open(exp) if l.strip()]
-            served = {x.get("attemptId") for x in drows if x.get("meshKind") == "INFER_SERVED"}
+            served = {x.get("attemptId") for x in drows if kind(x) == "infer-served" and str(x.get("phase")).lower() == "outcome"}
             missing = [i for i in attempt_ids if i not in served]
             if not attempt_ids or missing:
                 raise Fail("the two-sided join failed: UT attempts %s, desktop INFER_SERVED %s" % (attempt_ids, sorted(s for s in served if s)))
@@ -510,7 +545,8 @@ def main():
 
         # ---- 6. focus
         ut.send({"t": "ledger", "since": 0, "limit": 500})
-        before = len(ut.expect(lambda f: f["t"] == "rows", 20)["rows"])
+        before_rows = ut.expect(lambda f: f["t"] == "rows", 20)["rows"]
+        before = len(before_rows)
         ut.state = "inactive"
         time.sleep(1.5)
         ut.send({"t": "borrow", "rid": "ut-unfocused", "model": "stories15m", "messages": [{"role": "user", "content": "hi"}], "maxTokens": 8, "stream": True})
@@ -526,10 +562,18 @@ def main():
         ut.state = "active"
         time.sleep(1.5)
         ut.send({"t": "ledger", "since": 0, "limit": 500})
-        after = len(ut.expect(lambda f: f["t"] == "rows", 20)["rows"])
-        if after != before:
-            raise Fail("the UT ledger grew from %d to %d rows while unfocused" % (before, after))
-        ev.step("focus-gating", detail="no dial, no connection to the desktop port while inactive; no ledger row was written")
+        after_rows = ut.expect(lambda f: f["t"] == "rows", 20)["rows"]
+        after = len(after_rows)
+        # Going inactive legitimately CLOSES the session the borrows left open (L-UT1 reaper: a GOAWAY control row and the session close row; every network event is a row). What must not
+        # appear is anything that dials or asks: no dial, no infer-sent, no state or terminal row for the unfocused request.
+        extra = after_rows[before:] if after_rows[:before] == before_rows else after_rows
+        def closing(r):
+            k = str(r.get("meshKind") or "").lower()
+            return (k == "control" and str(r.get("meshCode") or "").startswith("GOAWAY")) or (k == "session" and r.get("meshCode") == "close")
+        stray = [r for r in extra if not closing(r)]
+        if stray or any(r.get("requestedModel") and r.get("callerPkg") == "self-ui:ut" and r.get("terminal") for r in extra):
+            raise Fail("the UT ledger grew from %d to %d rows while unfocused, and not only by closing rows: %s" % (before, after, [(r.get("meshKind"), r.get("phase"), r.get("meshCode")) for r in stray][:6]))
+        ev.step("focus-gating", detail="no dial, no connection to the desktop port while inactive; the only new ledger rows are the close of the open session (%d)" % (after - before))
         ev.step("done", detail=LABEL)
         return 0
     except Fail as e:

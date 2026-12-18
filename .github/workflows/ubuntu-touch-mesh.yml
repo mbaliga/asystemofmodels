@@ -268,7 +268,7 @@ jobs:
         shell: bash
         run: |
           for s in runner-address desktop-node-started ut-sees-lan-interface ut-refuses-other-kinds no-listener-before-window listener-only-in-window \
-                   wrong-code-refused no-listener-after-window paired-two-sided grants borrow-served-by-peer two-sided-join unfocused-borrow-refused focus-gating done; do
+                   wrong-code-refused no-listener-after-window paired-two-sided lender-serving grants borrow-served-by-peer two-sided-join unfocused-borrow-refused focus-gating done; do
             grep -E "^ok   $s" ut-mesh-scenario.log || { echo "missing step: $s"; exit 1; }
           done
           grep -E "borrow-served-by-peer: 5 streamed borrows from llama.cpp stories15m" ut-mesh-scenario.log
