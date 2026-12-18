@@ -80,6 +80,7 @@ add their own rows below, with their own ids.
 | 2026-12-14 | 3028e714 | 93a8fada | `engine/` only: a Linux diagnostic script (`engine/tools/diag_native_linux.sh`) for the arm64 engine crash. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-17 | 93a8fada | 2de30e2a | `wear/src/androidTest` only (one-click E2E fails fast with evidence) plus `desktop/`-side and driver changes outside the pinned set. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-17 | 2de30e2a | f7045241 | engine: linux-aarch64 C++ runtime isolation; core: PeerExecutor SessionClosedForSend, accepted peer attempt counts as contentLeft Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-18 | f7045241 | 603e3333 | core: mesh-router AWAIT_TIMEOUT after accepted offer counts as content left Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
