@@ -2,6 +2,8 @@ package xyz.mdhv.asom.mesh.session
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 import xyz.mdhv.asom.mesh.ledger.MeshKind
 import xyz.mdhv.asom.mesh.policy.Quiescence
@@ -82,7 +84,12 @@ class Session private constructor(
 ) {
     internal enum class Phase { NEW, AWAIT_HELLO, HELLO_SENT, ESTABLISHED, CLOSED }
 
-    private val lock = Any()
+    /**
+     * FAIR on purpose: the lender's ticker holds this lock across `engine.next()` (which may block while an engine waits for its first token) and re-enters it at once;
+     * an unfair monitor lets that thread starve the reader that carries a `CANCEL` for the whole wait (measured: the reader waited 400 to 950 ms, and a cancelled
+     * attempt still ran to its end). A fair lock hands the lock to the longest waiter, so a frame is read between two engine steps.
+     */
+    private val lock = ReentrantLock(true)
     val role: PeerRole = conn.role
     internal val wire = Wire(conn)
     internal val rows = SessionRows(node.ledger, sessionId, if (conn.role == PeerRole.TLS_CLIENT) sessionId else null, peer.nodeTag, peerPath, wire, handshakeRecorded) { failClosedNow() }
@@ -125,7 +132,7 @@ class Session private constructor(
 
     // ------------------------------------------------------------------------------------------------------------ driving
 
-    private fun <T> guarded(default: T, block: () -> T): T = synchronized(lock) {
+    private fun <T> guarded(default: T, block: () -> T): T = lock.withLock {
         try {
             block()
         } catch (e: FailClosed) {
@@ -165,7 +172,7 @@ class Session private constructor(
     fun pumpAvailable(maxChunk: Int = 4096): Int {
         val buf: ByteArray
         val n: Int
-        synchronized(lock) {
+        lock.withLock {
             if (phase == Phase.CLOSED) return 0
             val avail = wire.input.available()
             if (avail <= 0) return 0
@@ -251,7 +258,7 @@ class Session private constructor(
 
     // ------------------------------------------------------------------------------------------------------------ the requester API
 
-    fun offer(spec: OfferSpec, body: ByteArray, listener: AttemptListener): String = synchronized(lock) {
+    fun offer(spec: OfferSpec, body: ByteArray, listener: AttemptListener): String = lock.withLock {
         try {
             if (phase == Phase.CLOSED || revoked()) throw SessionClosedForSend()
             check(phase == Phase.ESTABLISHED && role == PeerRole.TLS_CLIENT) { "offers go from an established requester session" }

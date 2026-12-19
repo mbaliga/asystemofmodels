@@ -252,6 +252,9 @@ class ThreeNodeTlsTest {
         @Volatile var isSlow = true
         val opens = AtomicInteger()
 
+        /** True when a `CANCEL` reached a stalled run while it was still stalled (not after its first token was due): the lender's loop stayed responsive. */
+        @Volatile var cancelledDuringStall = false
+
         override fun offered(model: String): ModelOffer? = fast.offered(model)
 
         override fun open(request: EngineRequest): EngineRun {
@@ -262,7 +265,11 @@ class ThreeNodeTlsTest {
             return object : EngineRun {
                 @Volatile private var cancelled = false
 
-                override fun cancel() { cancelled = true; inner.cancel() }
+                override fun cancel() {
+                    if ((System.nanoTime() - started) / 1_000_000 < stallMs) cancelledDuringStall = true
+                    cancelled = true
+                    inner.cancel()
+                }
 
                 override fun next(): xyz.mdhv.asom.mesh.session.EngineEvent {
                     if (cancelled) return xyz.mdhv.asom.mesh.session.EngineEvent.End(xyz.mdhv.asom.mesh.wire.Terminal.CANCELLED, 499, null)
@@ -285,6 +292,10 @@ class ThreeNodeTlsTest {
         // 1. l1 is the better candidate but its first token takes 1.5 s: k1 cancels, re-places once, kicks
         val first = pipe.handle(request())
         assertEquals(200, first.status)
+        // The cause of the 2026-12 flake, asserted directly: the CANCEL must reach the stalled engine DURING the stall. The lender's session lock used to be an unfair monitor that its
+        // ticker (inside engine.next(), which sleeps here) re-entered at once, starving the reader that carried the CANCEL for the whole stall (measured 400 to 950 ms); the
+        // attempt then ran to its first token and l1 answered the request itself, which is what the next assertion reported.
+        assertTrue(sw.cancelledDuringStall, "the lender processed the kick's CANCEL while its engine was still stalled")
         assertEquals(pin(l2).nodeTag, first.record.peerNode, "re-placed on the other lender")
         assertEquals(1, pipe.kicks.strikes(t1))
         assertEquals(KickKind.EVICTED_TTFT, pipe.kicks.kindOf(t1))
