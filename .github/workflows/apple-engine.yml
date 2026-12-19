@@ -251,46 +251,17 @@ jobs:
         run: |
           echo "ASOM_MODEL_STORIES260K=$(scripts/fetch_ci_model.sh stories260k)" >> "$GITHUB_ENV"
           echo "ASOM_MODEL_STORIES15M=$(scripts/fetch_ci_model.sh stories15m)" >> "$GITHUB_ENV"
-      - name: Pick simulators
-        run: |
-          xcrun simctl list devices available
-          echo "IPHONE=$(python3 -I scripts/pick_sim.py iphone)" >> "$GITHUB_ENV"
-          echo "IPAD=$(python3 -I scripts/pick_sim.py ipad)" >> "$GITHUB_ENV"
+      # Each simulator is resolved, created if absent, booted and tested inside ONE script (apple/AsomEngine/ci/run_sim_tests.sh):
+      # the 2026-12-18 run picked the iPad UDID in an earlier step and xcodebuild then could not find it. No iOS runtime is a
+      # BLOCKED(infrastructure) evidence row and a failed job, never a green one.
+      - name: Simulator resolver self-test
+        run: python3 -I ci/sim_resolve.py --selftest
       - name: Conformance on the iPhone simulator (CPU)
-        run: |
-          mkdir -p out
-          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
-          xcodebuild -list
-          echo "using scheme: $SCHEME"
-          xcrun simctl boot "$IPHONE" || true
-          xcrun simctl bootstatus "$IPHONE" -b
-          TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
-          TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
-          TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
-          xcodebuild test -scheme "$SCHEME" -destination "id=$IPHONE" -derivedDataPath build/dd-iphone \
-            -only-testing:AsomEngineTests -only-testing:LogicTests \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
-            -resultBundlePath out/iphone.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/iphone.log
-          grep -F '** TEST SUCCEEDED **' out/iphone.log
-          grep -E "Executed [1-9][0-9]* tests" out/iphone.log
-          grep -E "CONFORMANCE " out/iphone.log || true
+        timeout-minutes: 45
+        run: ci/run_sim_tests.sh iphone
       - name: Conformance on the iPad simulator (CPU)
-        run: |
-          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys;d=json.load(sys.stdin);s=(d.get("workspace") or d.get("project") or {}).get("schemes",[]);print("AsomEngine-Package" if "AsomEngine-Package" in s else "AsomEngine")')
-          xcodebuild -list
-          echo "using scheme: $SCHEME"
-          xcrun simctl boot "$IPAD" || true
-          xcrun simctl bootstatus "$IPAD" -b
-          TEST_RUNNER_ASOM_MODEL_STORIES260K="$ASOM_MODEL_STORIES260K" \
-          TEST_RUNNER_ASOM_MODEL_STORIES15M="$ASOM_MODEL_STORIES15M" \
-          TEST_RUNNER_ASOM_CONFORMANCE_PROFILE=mobile \
-          xcodebuild test -scheme "$SCHEME" -destination "id=$IPAD" -derivedDataPath build/dd-ipad \
-            -only-testing:AsomEngineTests -only-testing:LogicTests \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 900 \
-            -resultBundlePath out/ipad.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/ipad.log
-          grep -F '** TEST SUCCEEDED **' out/ipad.log
-          grep -E "Executed [1-9][0-9]* tests" out/ipad.log
-          grep -E "CONFORMANCE " out/ipad.log || true
+        timeout-minutes: 45
+        run: ci/run_sim_tests.sh ipad
       - name: Evidence lines
         run: |
           python3 -I scripts/evidence.py --out evidence.jsonl --platform ios --level E3 --job ios-sim \
