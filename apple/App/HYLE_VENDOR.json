@@ -1,0 +1,42 @@
+{
+  "schema": "asom.hyle-vendor/1",
+  "hyleCommit": "f2d9d474823500ae77378858d1786e1fa13b3df7",
+  "files": [
+    {
+      "dest": "apple/App/Vendor/Hyle/HyleTokens.swift",
+      "source": "apple/HyleTokens/Sources/HyleTokens/HyleTokens.swift",
+      "sha256": "27215862af6683f7062563d01a07a937f0a122a8efdc4f68215a4418f60b726d",
+      "mode": "verbatim"
+    },
+    {
+      "dest": "apple/App/Vendor/Hyle/Fonts/HyleGroteskClassic-Regular.ttf",
+      "source": "fonts/HyleGroteskClassic/fonts/ttf/HyleGroteskClassic-Regular.ttf",
+      "sha256": "c66d10a76acbd0f50eee5be949ca777899dca616d95328d9e5d6cce42376f9b3",
+      "mode": "verbatim"
+    },
+    {
+      "dest": "apple/App/Vendor/Hyle/Fonts/HyleGroteskClassic-Medium.ttf",
+      "source": "fonts/HyleGroteskClassic/fonts/ttf/HyleGroteskClassic-Medium.ttf",
+      "sha256": "9e63eb144d84627bf2802a46622b46bf400a5140eb99b2a4b5e57d3bcd0b5416",
+      "mode": "verbatim"
+    },
+    {
+      "dest": "apple/App/Vendor/Hyle/Fonts/HyleGroteskClassic-Bold.ttf",
+      "source": "fonts/HyleGroteskClassic/fonts/ttf/HyleGroteskClassic-Bold.ttf",
+      "sha256": "04bbf3c8520be3fdb9ea5b49744d149fed14912ee0ffc76c4440b76e7e936957",
+      "mode": "verbatim"
+    },
+    {
+      "dest": "apple/App/Vendor/Hyle/Fonts/HyleGroteskClassic-Light.ttf",
+      "source": "fonts/HyleGroteskClassic/fonts/ttf/HyleGroteskClassic-Light.ttf",
+      "sha256": "371c55a104fe4de1399b2cc9866fd4cbba0db46442380809985ef72a7de10c3c",
+      "mode": "verbatim"
+    },
+    {
+      "dest": "apple/App/Vendor/Hyle/Fonts/LICENSE-NOTE.txt",
+      "source": "fonts/HyleGroteskClassic/LICENSE-NOTE.txt",
+      "sha256": "f95a480c7a2b3bba897e6885937c649719bc437e383def6ccdda1356edb99020",
+      "mode": "verbatim"
+    }
+  ]
+}

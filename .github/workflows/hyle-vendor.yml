@@ -1,0 +1,139 @@
+name: Hyle vendor guard
+
+# Cross-lane Hyle guard, colour-vision arithmetic check and evidence-matrix tool.
+# Level E0 only. Evidence artifacts are UNSIGNED and not for release.
+# Network use here is CI-only (checkout, upstream fetch); it is not app egress.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vendor/**"
+      - "tools/hyle/**"
+      - "tools/evidence/**"
+      - "app/**"
+      - "wear/**"
+      - "apple/App/**"
+      - "desktop/app-ui/**"
+      - "ubuntu-touch/**"
+      - ".github/workflows/hyle-vendor.yml"
+  pull_request:
+    paths:
+      - "vendor/**"
+      - "tools/hyle/**"
+      - "tools/evidence/**"
+      - "app/**"
+      - "wear/**"
+      - "apple/App/**"
+      - "desktop/app-ui/**"
+      - "ubuntu-touch/**"
+      - ".github/workflows/hyle-vendor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hyle-vendor-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HYLE_COMMIT: f2d9d474823500ae77378858d1786e1fa13b3df7
+
+jobs:
+  guard:
+    name: guard (check_hyle selftest + real run)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Selftest
+        run: python3 -I tools/hyle/check_hyle.py --selftest
+      - name: Guard the repository
+        run: python3 -I tools/hyle/check_hyle.py
+      - name: Evidence line
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S1","level":"E0","sha":"%s","workflow":"hyle-vendor","job":"guard","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-hyle-guard-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-hyle-guard-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
+
+  upstream:
+    name: upstream (byte comparison against Hyle)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Fetch Hyle at the pinned commit and compare
+        run: |
+          set -u
+          : > evidence.jsonl
+          up="$RUNNER_TEMP/hyle-upstream"
+          mkdir -p "$up"
+          git -C "$up" init -q
+          if ! git -C "$up" fetch --depth 1 https://github.com/mbaliga/Hyle-Design-System "$HYLE_COMMIT"; then
+            echo "SKIPPED: upstream not reachable from CI (comparison NOT performed)"
+            exit 0
+          fi
+          git -C "$up" checkout -q FETCH_HEAD
+          test "$(git -C "$up" rev-parse HEAD)" = "$HYLE_COMMIT"
+          python3 -I tools/hyle/check_hyle.py --against "$up"
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S1","level":"E0","sha":"%s","workflow":"hyle-vendor","job":"upstream","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-hyle-upstream-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-hyle-upstream-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
+          if-no-files-found: warn
+
+  cvd:
+    name: cvd (colour-vision arithmetic, E0)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Selftest
+        run: python3 -I tools/hyle/cvd_check.py --selftest
+      # The measured table always prints. The deutan DeltaE00 of the owner-fixed pair (#8E7BFF / #35E0FF, CLAUDE.md
+      # Invariant 6) is 19.22, below the design threshold of 20: a known finding recorded as OD-18 in
+      # docs/design/program/DECISIONS.md, awaiting the owner. Shape and label redundancy carry the meaning meanwhile.
+      # This step reports it (annotation) without failing the job; the selftest above still gates the arithmetic.
+      - name: Measured table and thresholds
+        run: |
+          if python3 -I tools/hyle/cvd_check.py; then echo "cvd thresholds met"
+          else echo "::warning title=OD-18 colour-vision threshold::the violet/cyan pair is below the DeltaE00 20 threshold under deutan simulation (see the table above); owner decision OD-18"; fi
+      - name: Evidence line
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S1","level":"E0","sha":"%s","workflow":"hyle-vendor","job":"cvd","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-hyle-cvd-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-hyle-cvd-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
+
+  evidence-tool:
+    name: evidence-tool (matrix.py selftest)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Selftest
+        run: python3 -I tools/evidence/matrix.py --selftest
+      - name: Evidence line
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S1","level":"E0","sha":"%s","workflow":"hyle-vendor","job":"evidence-tool","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-hyle-evidence-tool-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-hyle-evidence-tool-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7

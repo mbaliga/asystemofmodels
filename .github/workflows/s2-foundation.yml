@@ -1,0 +1,160 @@
+name: S2 foundation
+
+# S2 foundation (catalogue schema, starter fixture, fit, downloader, LocalEngine surface + conformance, local routing,
+# engine lock). Pure JVM + Python only: no native code is built here. Evidence level E0 (CI hosted VM, LAB);
+# no device claims. Artifacts are UNSIGNED and not for release. Network use here (checkout, Gradle, git fetch of the
+# pinned llama.cpp tree) is CI egress, not app egress.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - "engine/llama.lock"
+      - "tools/engine/**"
+      - "tools/catalogue/**"
+      - "gradle/**"
+      - ".github/workflows/s2-foundation.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "server/**"
+      - "fixtures/**"
+      - "engine/llama.lock"
+      - "tools/engine/**"
+      - "tools/catalogue/**"
+      - "gradle/**"
+      - ".github/workflows/s2-foundation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s2-foundation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: jvm (bare JDK jvmTest with counts, jar resource byte-equality)
+    runs-on: ubuntu-24.04
+    env:
+      # Hide any Android SDK: :core:* and :server must build and test on a bare JDK (brief section 3).
+      ANDROID_HOME: ""
+      ANDROID_SDK_ROOT: ""
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: jvmTest (bare JDK)
+        run: ./gradlew jvmTest --stacktrace
+      - name: Routing branch coverage (>= 90 percent on policy/cooldown)
+        run: ./gradlew :core:routing:jacocoTestCoverageVerification --stacktrace
+      - name: Test counts
+        id: counts
+        run: |
+          python3 -I - <<'PY' | tee counts.txt
+          import glob, re
+          t = f = e = s = 0
+          for p in glob.glob('**/build/test-results/**/*.xml', recursive=True):
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(p).read(2000))
+              if m:
+                  a, b, c, d = map(int, m.groups()); t += a; s += b; f += c; e += d
+          print("tests=%d skipped=%d failures=%d errors=%d" % (t, s, f, e))
+          assert f == 0 and e == 0 and t > 0
+          PY
+      - name: Compiled-in starter resource is byte-equal to the fixture (inside the built jar)
+        run: |
+          ./gradlew :core:catalogue:jar --stacktrace
+          jar=$(ls core/catalogue/build/libs/*.jar | head -n1)
+          unzip -p "$jar" xyz/mdhv/asom/catalogue/catalogue.starter.v1.json | cmp - fixtures/catalogue.starter.v1.json
+          echo "jar resource equals fixtures/catalogue.starter.v1.json"
+      - name: Evidence
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"s2-foundation","job":"jvm","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-jvm-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"s2-foundation","job":"jvm-jar-resource","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-jvm-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" >> evidence.jsonl
+          cat counts.txt evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-cross-cutting-jvm-UNSIGNED-not-for-release
+          path: |
+            evidence.jsonl
+            counts.txt
+          retention-days: 7
+
+  starter:
+    name: starter (fixture checker + selftest, kv derivation selftest, fit vectors)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - name: check_starter selftest (negative controls)
+        run: python3 -I tools/catalogue/check_starter.py --selftest
+      - name: check_starter on the committed fixture
+        run: python3 -I tools/catalogue/check_starter.py fixtures/catalogue.starter.v1.json
+      - name: gguf_meta selftest
+        run: python3 -I tools/catalogue/gguf_meta.py --selftest
+      - name: live_check selftest
+        run: python3 -I tools/catalogue/live_check.py --selftest
+      - name: fit_vectors.json is current
+        run: python3 -I tools/catalogue/gen_fit_vectors.py --check
+      - name: Evidence
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"s2-foundation","job":"starter","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-starter-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-cross-cutting-starter-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
+
+  engine-lock:
+    name: engine-lock (tree-verified fetch of the pinned llama.cpp, network-symbol checker)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - name: fetch_llama selftest (wrong tree, wrong commit, malformed lock)
+        run: python3 -I tools/engine/fetch_llama.py --selftest
+      - name: Real tree-verified fetch of the pinned tag
+        run: python3 -I tools/engine/fetch_llama.py --lock engine/llama.lock --dest "$RUNNER_TEMP/llama.cpp"
+      - name: A lock with a wrong tree must fail the real fetch path
+        run: |
+          python3 -I - <<'PY'
+          import json, os
+          lock = json.load(open("engine/llama.lock"))
+          lock["tree"] = "0" * 40
+          json.dump(lock, open(os.environ["RUNNER_TEMP"] + "/bad.lock", "w"))
+          PY
+          if python3 -I tools/engine/fetch_llama.py --lock "$RUNNER_TEMP/bad.lock" --dest "$RUNNER_TEMP/llama-bad"; then
+            echo "wrong-tree lock was ACCEPTED"; exit 1
+          fi
+          echo "wrong-tree lock refused as expected"
+      - name: check_no_network_symbols selftest
+        run: python3 -I tools/engine/check_no_network_symbols.py --selftest
+      - name: Evidence
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"s2-foundation","job":"engine-lock","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-engine-lock-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"s2-foundation","job":"network-symbols-selftest","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-engine-lock-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" >> evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-cross-cutting-engine-lock-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7

@@ -1,0 +1,2 @@
+module HyleFonts
+singleton HyleFonts 1.0 HyleFonts.qml

@@ -1,0 +1,6 @@
+nll.txt: the opening of Chapter 1 ("Loomings") of "Moby Dick; Or, The Whale" by Herman Melville (1851), public domain.
+Taken from Project Gutenberg eBook #2701 (https://www.gutenberg.org/ebooks/2701), plain-text edition, from "Call me Ishmael"
+to the end of the paragraph ending "What do they here?" (2175 bytes, UTF-8, the Gutenberg header and licence text removed,
+nothing else edited). Used by NumericsTest as a self-oracled NLL sample: the check is "finite and below ln(n_vocab)",
+not agreement with another implementation. The text was fetched once when this file was authored; the engine makes no
+network calls and no test fetches it.
