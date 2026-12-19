@@ -352,16 +352,32 @@ jobs:
           profile: wearos_large_round
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon --console=plain -Pasom.engine.native=true :wear:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.asom.ci.allowCiOnly=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.asom.wear.OneClickWearE2ETest
+          # The network gate runs first (Data Saver off, wifi/data on, wait up to 120 s for a validated default network). If the emulator still has
+          # none, wear-net-out/BLOCKED is written and the test is NOT run: the next step reports BLOCKED(wear emulator network: ...) with the dumpsys.
+          script: |
+            bash wear/ci/emulator_network.sh
+            if [ ! -e wear-net-out/BLOCKED ]; then ./gradlew --no-daemon --console=plain -Pasom.engine.native=true :wear:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.asom.ci.allowCiOnly=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.asom.wear.OneClickWearE2ETest; fi
+
+      - name: Wear emulator network gate result (BLOCKED is not a pass and not a test failure)
+        id: wearnet
+        if: always()
+        run: |
+          if [ -e wear-net-out/BLOCKED ]; then
+            echo "BLOCKED(wear emulator network: $(cat wear-net-out/BLOCKED)); no E3 evidence is recorded for this run. Captured dumpsys:"
+            cat wear-net-out/network-evidence.txt
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Record evidence
-        if: success()
+        if: success() && steps.wearnet.outputs.blocked != 'true'
         run: |
           printf '{"schema":"asom.evidence/1","platform":"wear-os","step":"S2","level":"E3","sha":"%s","workflow":"android-engine","job":"emulator-wear","runner":"%s","arch":"%s","artifact":"android-engine-emulator-wear-UNSIGNED-not-for-release"}\n' \
             "$GITHUB_SHA" "$RUNNER_OS-$RUNNER_ARCH" "$(uname -m)" > evidence.jsonl
           cat evidence.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: success()
+        if: success() && steps.wearnet.outputs.blocked != 'true'
         with:
           name: evidence-android-engine-emulator-wear
           path: evidence.jsonl
@@ -376,5 +392,6 @@ jobs:
             wear/build/outputs/androidTest-results/
             wear/build/reports/androidTests/
             sdk-list.txt
+            wear-net-out/
           if-no-files-found: warn
           retention-days: 7
