@@ -104,6 +104,20 @@ class LawsAndReportTest {
         assertEquals(1, real.orphansInClosedSessions, "an orphan that got bytes back and ended 200 is not the race")
     }
 
+    @Test fun aSessionThatEndedWithNoGoawayOwesNoRowForFramesTheLenderNeverRead() {
+        fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "status" to JsonPrimitive(200), "bytesIn" to JsonPrimitive(0), "bytesOut" to JsonPrimitive(0), "sessionId" to JsonPrimitive("s9")) + kv))
+        fun pair(sent: Int, recv: Int): List<NodeData> {
+            val req = NodeData("R", "tr", (0 until sent).map { row(it, "meshKind" to JsonPrimitive("CONTROL"), "meshCode" to JsonPrimitive("STATE_REQ"), "bytesOut" to JsonPrimitive(16), "peerNode" to JsonPrimitive("tl")) } + row(sent, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tl")))
+            val lend = NodeData("L", "tl", (0 until recv).map { row(it, "meshKind" to JsonPrimitive("CONTROL"), "meshCode" to JsonPrimitive("STATE_REQ"), "bytesIn" to JsonPrimitive(16), "peerNode" to JsonPrimitive("tr")) } + row(recv, "meshKind" to JsonPrimitive("SESSION"), "meshCode" to JsonPrimitive("close"), "peerNode" to JsonPrimitive("tr")))
+            return listOf(req, lend)
+        }
+        // run 50303017696: A wrote 41 STATE_REQ, the wedged slow lender read 26, A closed the session with no GOAWAY from either side
+        val real = Laws.l16(pair(3, 1)).violations.filterNot { it.startsWith("non-vacuity") }
+        assertTrue(real.isEmpty(), real.toString())
+        assertEquals(1L, Laws.l16(pair(3, 1)).detail["endedWithoutGoaway"])
+        assertEquals(1, Laws.l16(pair(3, 7)).violations.count { !it.startsWith("non-vacuity") }, "a received row with no sent row is a violation on any session")
+    }
+
     @Test fun anOrphanOnASessionWithNoGoawayAtAllIsNotJudged() {
         fun row(i: Int, vararg kv: Pair<String, kotlinx.serialization.json.JsonElement>) = Row(i, JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("ts" to JsonPrimitive(1), "status" to JsonPrimitive(200), "bytesIn" to JsonPrimitive(0), "bytesOut" to JsonPrimitive(0), "sessionId" to JsonPrimitive("s1")) + kv))
         val req = NodeData("R", "tr", listOf(

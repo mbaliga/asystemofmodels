@@ -115,12 +115,18 @@ object Laws {
         val exercised = HashMap<String, Long>()
         var judged = 0
         var excused = 0L
+        var abortive = 0L
         for (i in nodes.indices) for (j in i + 1 until nodes.size) {
             val a = nodes[i]; val b = nodes[j]
             val sa = sides.getValue(a.name); val sb = sides.getValue(b.name)
             for ((sid, x) in sa) {
                 val y = sb[sid] ?: continue
                 if (!x.closed || !y.closed || !deliveredEnd(x, y)) continue
+                // A session nobody said GOAWAY on (0 == 0 above) did not end in order: a requester that gave up on a wedged lender, or a lost path, drops the connection with frames
+                // still in the lender's socket that it never read (run 50303017696: A wrote 41 STATE_REQ, the slow lender E read 26, A closed its wedged session with no GOAWAY, and E's
+                // last STATE replies crossed A's close). Those sessions owe no row for what was never read, but a received row without a sent one is still a violation.
+                val inOrder = goaways(x, "S") + goaways(y, "S") > 0
+                if (!inOrder) abortive++
                 judged++
                 val keys = (x.counts.keys + y.counts.keys).filter { it.startsWith("S ") || it.startsWith("R ") }
                 for (k in keys.map { it.substring(2) }.toSortedSet()) {
@@ -128,8 +134,9 @@ object Laws {
                         val sent = dir.from.counts["S $k"] ?: 0
                         val recv = dir.to.counts["R $k"] ?: 0
                         cases++
-                        if (sent > 0) exercised.merge(k, sent.toLong(), Long::plus)
-                        if (sent > recv && dir.to.closeIn > 0) excused++ // the frame reached the closing receiver; its SESSION close row carries the bytes (8.4)
+                        if (inOrder && sent > 0) exercised.merge(k, sent.toLong(), Long::plus)
+                        if (!inOrder) { if (recv > sent) v += "session $sid $k: ${dir.toName} wrote $recv received row(s), ${dir.fromName} wrote only $sent sent row(s) (a session that ended with no GOAWAY)" }
+                        else if (sent > recv && dir.to.closeIn > 0) excused++ // the frame reached the closing receiver; its SESSION close row carries the bytes (8.4)
                         else if (sent != recv) v += "session $sid $k: ${dir.fromName} wrote $sent sent row(s), ${dir.toName} wrote $recv received row(s)"
                     }
                 }
@@ -151,6 +158,7 @@ object Laws {
         detail["violationCount"] = v.size.toLong()
         detail["sessionsJudged"] = judged.toLong()
         detail["excusedByCloseBytes"] = excused
+        detail["endedWithoutGoaway"] = abortive
         exercised.toSortedMap().forEach { (k, c) -> detail["frames:$k"] = c }
         return LawResult("L-L16", cases, capped(v), detail)
     }

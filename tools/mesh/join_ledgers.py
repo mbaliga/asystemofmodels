@@ -124,7 +124,7 @@ def delivered_end(sx, sy):
 def law_l16(nodes):
     """Per session closed by both nodes AND whose GOAWAY frames were delivered (see delivered_end): every frame one node sent is a received row on the other, same code, same count (a frame the receiver did not log is excused only when the receiver's SESSION close row carries uncovered input bytes: it arrived while that node was closing, and 8.4 puts such bytes on the close row). Every attempt intent on a session its node closed
     has an outcome row. The frames HELLO, HELLO_ACK, STATE_REQ and STATE must each have been exercised, or the law is vacuous."""
-    viol, cases, judged, excused = [], 0, 0, 0
+    viol, cases, judged, excused, abortive = [], 0, 0, 0, 0
     exercised = {}
     side = {n["name"]: sessions_of(n) for n in nodes}
     for ia in range(len(nodes)):
@@ -135,14 +135,23 @@ def law_l16(nodes):
                 if sb is None or not (sa["closed"] and sb["closed"]) or not delivered_end(sa, sb):
                     continue
                 judged += 1
+                # A session nobody said GOAWAY on (delivered_end is 0 == 0 for it) did not end in order: a requester that gave up on a wedged lender, or a lost path, drops the connection with
+                # frames still in the lender's socket that it never read (run 50303017696: A wrote 41 STATE_REQ, the slow lender E read 26, A closed its wedged session with no GOAWAY and E's
+                # last STATE replies crossed A's close). Those sessions owe no row for what was never read; a received row without a sent one is still a violation.
+                in_order = goaways(sa, "S") + goaways(sb, "S") > 0
+                if not in_order:
+                    abortive += 1
                 codes = sorted({c for (_, c) in list(sa["n"]) + list(sb["n"])})
                 for c in codes:
                     for (src, dst, sname, dname) in ((sa, sb, a, b), (sb, sa, b, a)):
                         sent, recv = src["n"].get(("S", c), 0), dst["n"].get(("R", c), 0)
                         cases += 1
-                        if sent:
+                        if sent and in_order:
                             exercised[c] = exercised.get(c, 0) + sent
-                        if sent > recv and dst["closeIn"] > 0:
+                        if not in_order:
+                            if recv > sent:
+                                viol.append(f"session {sid} {c}: {dname} wrote {recv} received row(s), {sname} wrote only {sent} sent row(s) (a session that ended with no GOAWAY)")
+                        elif sent > recv and dst["closeIn"] > 0:
                             excused += 1   # the frame reached the closing receiver, whose SESSION close row carries its bytes
                         elif sent != recv:
                             viol.append(f"session {sid} {c}: {sname} wrote {sent} sent row(s), {dname} wrote {recv} received row(s)")
@@ -157,7 +166,7 @@ def law_l16(nodes):
     for m in MUST_EXERCISE:
         if not exercised.get(m):
             viol.append(f"non-vacuity: no {m} frame was exercised on a session closed by both nodes")
-    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {"sessionsJudged": judged, "excusedByCloseBytes": excused}}
+    return {"cases": cases, "violationCount": len(viol), "violations": listed(viol), "detail": {"sessionsJudged": judged, "excusedByCloseBytes": excused, "endedWithoutGoaway": abortive}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- L-L17
@@ -472,6 +481,27 @@ def selftest():
     print(f"{'PASS' if caught else 'FAIL'} negative control: orphan (lender rows of one attempt removed): requesterOrphans={j['requesterOrphans']}")
     if not caught:
         problems.append("orphan")
+    # L-L16 on a session that ended with no GOAWAY from either side (a requester that closed a wedged lender, a lost path): frames the lender never read owe no row, a phantom received row still does
+    def abortive_pair(extra_sent=0, extra_recv=0):
+        def row(**kw):
+            d = {"ts": 1, "status": 200, "bytesIn": 0, "bytesOut": 0, "sessionId": "s9"}
+            d.update(kw)
+            return d
+        req = {"name": "R", "tag": "tr", "rows": [row(meshKind="CONTROL", meshCode="STATE_REQ", bytesOut=16, peerNode="tl")] * (3 + extra_sent) + [row(meshKind="SESSION", meshCode="close", peerNode="tl")]}
+        lend = {"name": "L", "tag": "tl", "rows": [row(meshKind="CONTROL", meshCode="STATE_REQ", bytesIn=16, peerNode="tr")] * (1 + extra_recv) + [row(meshKind="SESSION", meshCode="close", peerNode="tr")]}
+        return law_l16([req, lend])
+    r = abortive_pair()
+    real = [x for x in r["violations"] if not x.startswith("non-vacuity")]
+    ok = not real and r["detail"]["endedWithoutGoaway"] == 1
+    print(f"{'PASS' if ok else 'FAIL'} control: 3 STATE_REQ sent, 1 read, and neither side said GOAWAY (an abortive end) is not an L-L16 violation: {real}")
+    if not ok:
+        problems.append("abortive session judged")
+    r = abortive_pair(extra_recv=4)
+    real = [x for x in r["violations"] if not x.startswith("non-vacuity")]
+    ok = len(real) == 1
+    print(f"{'PASS' if ok else 'FAIL'} negative control: on an abortive end, more received rows than sent rows IS an L-L16 violation: {real}")
+    if not ok:
+        problems.append("abortive phantom row")
     # the offer that raced the lender's own close: excused only when nothing came back (599, no byte in) AND the lender had said GOAWAY; any other orphan on that session still counts
     def raced_pair(outcome_status, outcome_in, lender_goaway=True, lender_close_in=29):
         def row(**kw):

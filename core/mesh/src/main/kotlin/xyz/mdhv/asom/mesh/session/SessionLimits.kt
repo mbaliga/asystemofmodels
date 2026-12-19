@@ -36,6 +36,12 @@ object SessionLimits {
     /** PROVISIONAL (ERRATA ERR-FX2-2): how long the requester waits for the answer to a `STATE_REQ` or `MANIFEST_REQ` before it gives up on it. */
     const val REQUEST_WAIT_MS: Long = 30_000L
 
+    /**
+     * PROVISIONAL (ERRATA ERR-FLEET-DEAD-PATH): a requester session on which a `STATE_REQ` or `MANIFEST_REQ` has lapsed and no frame of any kind has arrived for this long is closed.
+     * Three request waits: a lender busy for one or two waits (a slow engine holding the session) still answers inside it, and every frame it sends (chunks included) restarts the clock.
+     */
+    const val SILENT_PEER_MS: Long = 3 * REQUEST_WAIT_MS
+
     /** PROVISIONAL (ERRATA ERR-FX2-2): how long after a `CANCEL` the requester waits for the attempt to end before it treats the lender as wedged and closes the session. */
     const val CANCEL_GRACE_MS: Long = 30_000L
 

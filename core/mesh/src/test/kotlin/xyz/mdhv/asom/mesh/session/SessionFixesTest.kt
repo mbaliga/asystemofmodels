@@ -191,6 +191,39 @@ class SessionFixesTest {
         assertTrue(hs.honest.closed, "a wedged lender pinned the session past the maximum age")
     }
 
+    /** Asks for the state, lets the request lapse, and reports whether the session is still open. */
+    private fun lapseOneRequest(w: World, hs: HostileServer): Boolean {
+        hs.honest.requestState { }
+        w.a.advance(SessionLimits.REQUEST_WAIT_MS + 1)
+        hs.honest.tick(w.a.peek())
+        return !hs.honest.closed
+    }
+
+    @Test
+    fun aPeerThatAnswersNothingForThreeRequestWaitsIsClosedNotKeptUntilTheKernelGivesUp() {
+        // The fleet defect (run 50303017696, B after its address change): the path under a session died, every STATE_REQ went into a dead socket, and the session stayed
+        // "established" for ~925 s until TCP's retransmission limit closed it, so B dialled nobody and A never learned B's new address.
+        val (w, hs) = wedgedLender(916)
+        assertTrue(lapseOneRequest(w, hs), "closed after one lapse: a late lender would lose its session")
+        assertTrue(lapseOneRequest(w, hs), "closed after 60 s of silence")
+        assertTrue(!lapseOneRequest(w, hs), "a session on a dead path stayed open after ${SessionLimits.SILENT_PEER_MS} ms of silence")
+        assertEquals(SessionLimits.SILENT_PEER_MS / 1_000, 90L)
+    }
+
+    @Test
+    fun anyFrameFromThePeerRestartsTheSilentPeerClock() {
+        val (w, hs) = wedgedLender(917)
+        hs.honest.requestState { }                              // stream 1
+        w.a.advance(SessionLimits.REQUEST_WAIT_MS + 1)
+        hs.honest.tick(w.a.peek())                              // lapses, silence 30 s
+        assertTrue(!hs.honest.closed)
+        assertTrue(lapseOneRequest(w, hs), "60 s")
+        w.a.advance(10_000)
+        hs.send(Build.msg(PeerError(MeshError.SCOPE_DENIED), 1)) // the lapsed request's late reply: ignored, but the peer is alive
+        assertTrue(!hs.honest.closed)
+        assertTrue(lapseOneRequest(w, hs), "a peer that spoke 30 s ago was closed as silent")
+    }
+
     @Test
     fun aReplyToARequestTheRequesterGaveUpOnIsIgnoredOnce() {
         val (w, hs) = wedgedLender(911)

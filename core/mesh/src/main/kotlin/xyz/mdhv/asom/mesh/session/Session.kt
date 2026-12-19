@@ -97,6 +97,11 @@ class Session private constructor(
     private val earlyExtensions = ArrayList<Long>()
     private val startedAt = node.ledger.now()
     private var establishedAt = 0L
+
+    /** The node-clock time the last frame of any kind arrived on this session (its start before the first). The requester's silent-peer bound reads it ([RequesterSide.expire]). */
+    @Volatile
+    internal var lastInboundAt: Long = startedAt
+        private set
     private val posted = AtomicReference<PostedGoAway?>(null)
 
     /** The last moment a stream was open or an ACCEPTED frame of a stream (not of stream 0) moved either way: the idle timer runs from here (trust.md 3.3, ERRATA ERR-PI-3, ERR-FX2-1). */
@@ -354,6 +359,7 @@ class Session private constructor(
     private fun frame(f: RawFrame) {
         node.observer?.inbound(this, f.type, f.stream, f.payload.size)
         wire.noteReceived(appBytes(f))
+        lastInboundAt = node.ledger.now()
         frameSkipped = false
         dispatch(f)
         if (!frameSkipped) touch(f.stream)

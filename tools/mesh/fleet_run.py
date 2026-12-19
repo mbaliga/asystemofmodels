@@ -484,10 +484,11 @@ def cmd_run(a):
                     sh(["docker", "network", "connect", "--ip", B_NEW_IP, NET, ctr("B")])
                 # B's next HELLO to A carries its new endpoint. B only talks to A when it has a reason (a request that needs A, the one model only A holds), so B is given one, while A's load keeps
                 # A's listener open.
-                # Hosted fleet run 2026-12-17: the B-hello burst never finished in 180 s and B first dialled A at +956 s (the load ended at +968 s): the hello request sat behind B's own sustained
-                # load (open loop, over capacity), so B did not dial A while anything could still be placed. B is therefore given a drained window: its sustained load is PAUSED (SIGSTOP, so
-                # nothing is dropped or re-timed except by the pause itself) before the hello, B's in-flight work is allowed to drain, and the load is resumed (SIGCONT) once the hello has been
-                # sent. The assertion (A must learn B's new address from B's HELLO and place work on B) is unchanged.
+                # Hosted fleet runs 2026-12-17/18: the B-hello burst never finished in 180 s and B first dialled A at +956..+967 s. Not B's backlog (run 50303017696 paused it and drained B, and
+                # the same delay came back): B's SESSIONS were opened from the address that disappeared, so its frames went into dead sockets, nothing came back, and the node held them as
+                # established until the kernel gave up (B's ledger shows every session closing at +964..+973 s, then HELLOs to A, C and D within 9 s). The node now closes such a session
+                # after 90 s of silence (SessionLimits.SILENT_PEER_MS), so the burst waits for that (timeout 300 s). B's load is still paused around the move so its backlog is not in flight
+                # over the address that is about to disappear. The assertion (A must learn B's new address from B's HELLO and place work on B) is unchanged.
             except Exception:
                 if paused:
                     resume_load("B")
@@ -503,7 +504,7 @@ def cmd_run(a):
         def b_hello():
             time.sleep(6)
             try:
-                r = plain("B", ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "11", "--model", "smollm2-360m-instruct-q8", "--node-name", "B-hello", "--no-export", "--out", "/home/fleet/out/B-hello"], check=False, timeout=180)
+                r = plain("B", ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "11", "--model", "smollm2-360m-instruct-q8", "--node-name", "B-hello", "--no-export", "--out", "/home/fleet/out/B-hello"], check=False, timeout=300)
                 chaos.setdefault("bHelloExit", r.returncode)
             except subprocess.TimeoutExpired as e:
                 # decisive diagnostics instead of a bare timeout: what the burst printed and what B's node answered at that moment (a 6 s burst that outlives 180 s means a request never completed)

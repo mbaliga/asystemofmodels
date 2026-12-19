@@ -293,8 +293,8 @@ def run_all(run, report_path, key_file, evidence):
         new = meta.get("bNewIp", "")
         served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("peerNode") == tags["B"] and 200 <= (r.get("status") or 0) <= 299 and (r.get("ts") or 0) > t_ip + 10000]
         a_dials = [r for r in A["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and str(r.get("destAddr", "")).startswith(new + ":") and (r.get("ts") or 0) > t_ip]
-        # A dial of B in the last 30 s of the load (or after it) cannot be judged: A has no time left to place anything on B. (On e747721 B's burst sat behind B's own backlog and B first dialled A at +957 s
-        # after the move, 16 s before its load drained: counted as a dial it sent the check to the wrong branch, blaming A for not learning an address it was never given in time.)
+        # A dial of B in the last 30 s of the load (or after it) cannot be judged: A has no time left to place anything on B. (Runs 50303017696 and e747721: B first dialled A at about +960 s because its sessions were dead
+        # and nothing closed them; counted as a dial that late it would send the check to the wrong branch, blaming A for not learning an address it was never given in time.)
         load_end = meta.get("loadEndMs") or (t0 + L * 1000)
         b_all = [r for r in B["rows"] if r.get("meshKind") == "DIAL" and r.get("phase") == "OUTCOME" and r.get("meshCode") == "connected" and r.get("peerNode") == tags["A"] and (r.get("ts") or 0) > t_ip]
         b_dials = [r for r in b_all if (r.get("ts") or 0) < load_end - 30_000]  # A needs time to act on the hello (the served check below also starts 10 s after the move)
@@ -317,8 +317,12 @@ def run_all(run, report_path, key_file, evidence):
         elif not b_dials:
             first = min((r.get("ts") or 0) for r in b_all) if b_all else None
             when = f"B's first dial of A after the move was at +{(first - t_ip) // 1000}s (the load ended at +{(load_end - t_ip) // 1000}s)" if first else "B never dialled A after the move"
-            why = (f"FAIL(scenario-harness defect, not a node defect: {when}, so no HELLO of B reached A while anything could still be placed, and A could not learn B's new address; the B-hello burst "
-                   f"{'did not finish: ' + '; '.join(ch.get('errors', []))[:200] if ch.get('errors') else 'ran'}, and the likely cause, NOT established, is B's own open-loop backlog holding the burst's requests (its first dial came as that backlog drained; see the diagnostics fleet_run.py records at the timeout). A's attempts on B after the move: {len(served)} served)")
+            closes = sorted((r.get("ts") or 0) for r in B["rows"] if r.get("meshKind") == "SESSION" and r.get("meshCode") not in ("established", "pairing") and (r.get("ts") or 0) > t_ip)
+            sess = f"B's first SESSION close after the move was at +{(closes[0] - t_ip) // 1000}s" if closes else "B closed no session after the move"
+            why = (f"FAIL(node defect unless the diagnostics say otherwise: {when}; {sess}; the B-hello burst "
+                   f"{'did not finish: ' + '; '.join(ch.get('errors', []))[:200] if ch.get('errors') else 'ran'}. Established cause (run 50303017696): B's sessions were opened from the address that disappeared, so every frame B wrote after the move went into a dead "
+                   f"socket and nothing came back; B kept calling them established and dialled nobody until the kernel's retransmission limit (about 925 s) closed them. The node now closes a requester session whose STATE_REQ has lapsed "
+                   f"after SILENT_PEER_MS (90 s) with no frame from the peer, so a first dial later than that plus one tick is a regression. A's attempts on B after the move: {len(served)} served)")
             out.emit("FAIL", "b-reused-after-ip-change", why)
             out.emit("FAIL", "b-endpoint-from-hello", why)
         else:

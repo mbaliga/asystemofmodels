@@ -149,8 +149,10 @@ internal class RequesterSide(private val s: Session) {
      * the lender is wedged: the session closes and every attempt ends as a lost peer. So no stream can pin a session without bound.
      */
     fun expire(now: Long) {
+        var lapsedAny = false
         for ((stream, p) in pending.entries.toList()) {
             if (now - p.since < SessionLimits.REQUEST_WAIT_MS) continue
+            lapsedAny = true
             pending.remove(stream)
             lapsed.add(stream)
             when (p) {
@@ -158,6 +160,10 @@ internal class RequesterSide(private val s: Session) {
                 is Pending.Manifest -> hostLater { p.cb(ManifestResult.Lost) }
             }
         }
+        // A silent peer (ERRATA ERR-FLEET-DEAD-PATH): a request lapsed and not one frame of any kind has come back for SILENT_PEER_MS. The path under the session is dead (the node's
+        // address changed, a cable or a NAT mapping went): the transport will not say so for the kernel's retransmission limit (about 15 minutes on Linux), and until then the node
+        // believes it holds a session to this peer and dials nobody. Close it; the next placement dials afresh, and the HELLO tells the peer our new address.
+        if (lapsedAny && now - s.lastInboundAt >= SessionLimits.SILENT_PEER_MS) return s.closeNow()
         for (a in attempts.values.toList()) {
             if (s.closed) return
             if (a.cancelSent) {
