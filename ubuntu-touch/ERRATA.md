@@ -91,6 +91,7 @@ CONSERVATIVE reading was taken and is recorded here. Nothing was silently guesse
 | 2026-12-17 | 93a8fada | 2de30e2a | `wear/src/androidTest` only (one-click E2E fails fast with evidence) plus `desktop/`-side and driver changes outside the pinned set. Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-17 | 2de30e2a | f7045241 | engine: linux-aarch64 C++ runtime isolation; core: PeerExecutor SessionClosedForSend, accepted peer attempt counts as contentLeft Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-18 | f7045241 | 603e3333 | core: mesh-router AWAIT_TIMEOUT after accepted offer counts as content left Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-19 | 603e3333 | 292ed397 | core/mesh: fair session lock (CANCEL no longer starved); core/mesh dead-path session close after 90 s silence Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-UT-CLICK-2 (orchestrator, first hosted Clickable run 2026-09-30)
 
