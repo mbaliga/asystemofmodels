@@ -211,3 +211,14 @@ failover, revoke, joins on attemptId), the hostile live servers, the macOS lane 
   AsomMobile). The root cause inside Xcode is not established from the log; this removes the two-consumer graph that the successful generic-device build does not have.
 - device-build: the arm64 linker adds an ad-hoc "linker-signed" signature even with CODE_SIGNING_ALLOWED=NO, so the check for "not signed at all" was wrong; it now accepts an
   ad-hoc signature with no Authority, no TeamIdentifier and no sealed resources, and uploads the codesign output.
+
+## CI triage 2026-12-18 (run with job 155171793922, macos E0 and E5)
+
+- The 2026-12-12 change (drop `kSecAttrAccessible`/`kSecAttrSynchronizable` on macOS and use the default file keychain) did not clear -34018: `AppleIdentity.swift:171`, the `SecItemAdd` of the
+  leaf SecKey, still answered errSecMissingEntitlement with a throwaway unlocked default keychain in place. The four `dialFailed("refused")` failures are the same identity failure seen
+  through the dialer (which maps any identity failure to the closed code "refused"); `testHostileServersAreRefusedByTheDialer` and `testTheLeafIdentityCanBeMintedInTheRunnersKeychain`
+  show the raw status. NOT established: why the default-keychain add is still routed to the data-protection keychain on macos-26 (no probe existed).
+- Change: a labelled TEST/CI keychain tier (`KeychainTier.ciFileKeychain`), selected only by `ASOM_MESH_KEYCHAIN_TIER=ci-file-keychain` + `ASOM_MESH_KEYCHAIN_PATH` (set by the macos job
+  after it creates the throwaway keychain; macOS only; the app never sets them). It adds to that one named file keychain (`kSecUseKeychain`, `kSecUseDataProtectionKeychain: false`) and
+  searches only it. Production (`KeychainTier.platform`) is unchanged. `KeychainDiagnostics.probe` (printed by the leaf test on failure) records the OSStatus of each add variant.
+- Not run: anything on macOS; the new code was only parsed (`swiftc -parse`) on Linux. If the explicit-keychain add still answers -34018, the probe output in the integration log decides the next step.

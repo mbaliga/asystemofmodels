@@ -208,6 +208,10 @@ jobs:
           security list-keychains -d user -s "$kc"
           security show-keychain-info "$kc" || true
           security default-keychain -d user
+          # The TEST/CI keychain tier (AppleIdentity.swift, KeychainTier): unsigned swift-test bundles carry no keychain-access-groups entitlement, so SecItemAdd into the
+          # data-protection keychain answers -34018. These two variables make the leaf and NIK items go to this one named file keychain. The app never sets them.
+          echo "ASOM_MESH_KEYCHAIN_TIER=ci-file-keychain" >> "$GITHUB_ENV"
+          echo "ASOM_MESH_KEYCHAIN_PATH=$kc" >> "$GITHUB_ENV"
       - name: Unit tests, E0 (the same families as Linux, with CryptoKit)
         run: swift test --package-path "$PKG" --skip TestkitIntegrationTests 2>&1 | tee out/unit.log
       - name: Families with counts on macOS

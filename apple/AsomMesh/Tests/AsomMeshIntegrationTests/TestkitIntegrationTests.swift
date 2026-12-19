@@ -282,11 +282,13 @@ final class TestkitIntegrationTests: XCTestCase {
     /// "dialFailed(refused)" failures. This test calls the leaf directly, so a Keychain problem on the runner is reported as itself, with its OSStatus.
     func testTheLeafIdentityCanBeMintedInTheRunnersKeychain() throws {
         let leaf = AppleLeaf(nik: ITNik(), service: "xyz.mdhv.asom.mesh.it.\(UUID().uuidString)")
+        print("keychain tier for this run: " + KeychainTier.fromEnvironment().label)  // evidence: the tier is recorded, never implied
         do {
             let c = try leaf.current(nowEpochSec: Int64(Date().timeIntervalSince1970))
             XCTAssertNotNil(c.identity)
         } catch let IdentityError.keychain(status) {
-            XCTFail("the leaf identity could not be added to the keychain: OSStatus \(status) (\(SecCopyErrorMessageString(status, nil) as String? ?? "no message"))")
+            let probe = KeychainDiagnostics.probe().joined(separator: "\n  ")
+            XCTFail("the leaf identity could not be added to the keychain: OSStatus \(status) (\(SecCopyErrorMessageString(status, nil) as String? ?? "no message"))\nkeychain probe:\n  \(probe)")
         }
     }
 
