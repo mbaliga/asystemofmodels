@@ -34,7 +34,9 @@ class HelperProcessTest {
         ProcessHelperLauncher(listOf(javaBin, "-cp", classpath, childMain) + opts, env)
 
     private fun newProcess(vararg opts: String, clock: FakeClock = FakeClock(), callTimeoutMs: Long = 20_000, env: Map<String, String> = emptyMap()) =
-        HelperProcess(launcher(*opts, env = env), clock, callTimeoutMs = callTimeoutMs, minRestartIntervalMs = 60_000, closeWaitMs = 10_000)
+        // The hello includes starting a JVM child, which takes well over a second on a slow runner: it gets its own generous
+        // budget so a short callTimeoutMs only ever bounds the calls after the handshake.
+        HelperProcess(launcher(*opts, env = env), clock, callTimeoutMs = callTimeoutMs, minRestartIntervalMs = 60_000, closeWaitMs = 10_000, helloTimeoutMs = 60_000)
 
     private fun tmp(): File = Files.createTempDirectory("asom-helper-").toFile().also { it.deleteOnExit() }
 
@@ -142,6 +144,19 @@ class HelperProcessTest {
             assertTrue("no reply to power.get" in e.message!!)
             assertEquals(HelperState.LOST, p.state)
             assertNotNull(p.lastLossReason)
+        }
+    }
+
+    @Test
+    fun `the hello has its own timeout, separate from the call timeout, and a silent hello is lost`() {
+        // A short call timeout must not bound the handshake (process start included), and a helper that never answers hello is still lost.
+        HelperProcess(launcher("--hang-on=hello"), FakeClock(), callTimeoutMs = 60_000, minRestartIntervalMs = 60_000, closeWaitMs = 10_000, helloTimeoutMs = 700).use { p ->
+            val t0 = System.nanoTime()
+            val e = assertFailsWith<HelperLostException> { HelperClient(p).thermal() }
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertTrue("no reply to hello within 700 ms" in e.message!!, e.message)
+            assertTrue(ms < 30_000, "bounded by the hello timeout, not the 60 s call timeout: $ms ms")
+            assertEquals(HelperState.LOST, p.state)
         }
     }
 

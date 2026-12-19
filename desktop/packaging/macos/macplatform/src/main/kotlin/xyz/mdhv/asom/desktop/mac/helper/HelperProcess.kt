@@ -80,6 +80,8 @@ class HelperProcess(
     private val callTimeoutMs: Long = 10_000,
     private val minRestartIntervalMs: Long = 60_000,
     private val closeWaitMs: Long = 2_000,
+    /** How long the session's `hello` may take (process start included); defaults to [callTimeoutMs], so production behaviour is unchanged. */
+    private val helloTimeoutMs: Long = callTimeoutMs,
 ) : HelperTransport, AutoCloseable {
     private class Pending(val op: String) {
         val future = CompletableFuture<Reply>()
@@ -147,7 +149,7 @@ class HelperProcess(
 
     override fun call(request: Request): Reply {
         val s = ensureSession()
-        return callOn(s, request)
+        return callOn(s, request, callTimeoutMs)
     }
 
     private fun ensureSession(): Session {
@@ -173,7 +175,7 @@ class HelperProcess(
             epoch++
             s.reader = Thread({ readLoop(s) }, "asom-helper-reader").also { it.isDaemon = true; it.start() }
             try {
-                val reply = callOn(s, Request("hello", null, Fields.of("v" to HValue.I(ProtocolSpec.VERSION))))
+                val reply = callOn(s, Request("hello", null, Fields.of("v" to HValue.I(ProtocolSpec.VERSION))), helloTimeoutMs)
                 if (reply !is Reply.Success) throw HelperProtocolException("hello was refused: ${(reply as Reply.Failure).code}")
                 val f = reply.fields
                 hello = HelperClient.Hello(f.text("helper")!!, f.text("macos")!!, f.text("arch")!!, f.bool("se")!!, f.text("model")!!)
@@ -187,7 +189,7 @@ class HelperProcess(
         }
     }
 
-    private fun callOn(s: Session, request: Request): Reply {
+    private fun callOn(s: Session, request: Request, timeoutMs: Long): Reply {
         val id = nextId.getAndIncrement()
         val line = HelperCodec.encode(Request(request.op, id, request.fields))
         val p = Pending(request.op)
@@ -206,10 +208,10 @@ class HelperProcess(
             throw HelperLostException("write failed: ${e.message}", e)
         }
         try {
-            return p.future.get(callTimeoutMs, TimeUnit.MILLISECONDS)
+            return p.future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
-            lose(s, "no reply to ${request.op} within $callTimeoutMs ms")
-            throw HelperLostException("no reply to ${request.op} within $callTimeoutMs ms")
+            lose(s, "no reply to ${request.op} within $timeoutMs ms")
+            throw HelperLostException("no reply to ${request.op} within $timeoutMs ms")
         } catch (e: ExecutionException) {
             when (val c = e.cause) {
                 is HelperLostException -> throw c
