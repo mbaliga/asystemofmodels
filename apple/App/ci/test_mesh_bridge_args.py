@@ -25,6 +25,16 @@ class Args(unittest.TestCase):
         self.assertIn('--jvm-opt="-D', sh)
 
 
+class Engine(unittest.TestCase):
+    def test_real_status_line_is_recognised(self):
+        self.assertTrue(b.has_engine("mesh:        enabled   node qwe4yc6qx2fxce4w   host foreground\nlending:     OFF   engine true\nlistener:    closed   port 11436\n"))
+        self.assertTrue(b.has_engine('"engine": true'))
+
+    def test_no_engine_is_rejected(self):
+        self.assertFalse(b.has_engine("lending:     OFF   engine false\n"))
+        self.assertFalse(b.has_engine("lending:     OFF   engine -\n"))
+
+
 class Private(unittest.TestCase):
     def test_staged_node_dirs_are_0700_under_a_022_umask(self):
         import shutil, stat, tempfile

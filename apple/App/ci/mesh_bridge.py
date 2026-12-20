@@ -61,6 +61,12 @@ def write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def has_engine(status):
+    """`mesh status` (MeshCli.renderStatus) prints the line `lending:     <FSM>   engine true|false`: no colon or equals sign. (The earlier pattern demanded one, so a node
+    with a working native engine was rejected: CI run 155691460633.) The JSON forms `"engine": true` / `engine=true` are accepted too."""
+    return re.search(r'\bengine"?\s*[:=]?\s*true\b', status) is not None
+
+
 class Bridge:
     def __init__(self, a):
         self.a = a
@@ -72,6 +78,7 @@ class Bridge:
         self.nodes = {}
         self.exports = {}  # lender -> exported ledger path
         self.seen = set()
+        self.native = bool(a.native_lib_dir and a.native_models)
 
     def log(self, s):
         print(f"[bridge {time.strftime('%H:%M:%S')}] {s}", flush=True)
@@ -82,7 +89,7 @@ class Bridge:
         os.makedirs(home, exist_ok=True)
         if os.name == "posix" and a.runas:
             os.chmod(home, 0o777)
-        native = bool(a.native_lib_dir and a.native_models)
+        native = self.native
         flags = ["--bind-ip", a.bind_ip, "--iface", "en0", "--host", a.host] + ([] if native else ["--lender"])
         jvm = [f"-Dasom.engine.lib.dir={a.native_lib_dir}"] if native else []
         if native:
@@ -106,7 +113,7 @@ class Bridge:
         if native:
             # a lender that came up without its engine would fail every borrow later, at the app; fail here instead
             st = n.ok("mesh status")
-            if not re.search(r'"?engine"?\s*[:=]\s*true', st):
+            if not has_engine(st):
                 raise m.Fail(f"{x}: the lender has no local engine (stories15m not loaded): {st[-300:]}")
         self.log(f"lender {x} up on {a.bind_ip}")
 
@@ -156,6 +163,8 @@ class Bridge:
             if time.time() > end:
                 raise m.Fail(f"{x}: the lender never reached SERVING")
             time.sleep(0.5)
+        if self.native and not has_engine(n.ok("mesh status")):
+            raise m.Fail(f"{x}: SERVING but no local engine (stories15m would not be answered)")
         write_atomic(os.path.join(self.dir, f"{x}.paired.{n_}"), "paired two-sided, lender SERVING")
         self.log(f"{x}: paired, granted, SERVING")
 
