@@ -83,6 +83,7 @@ add their own rows below, with their own ids.
 | 2026-12-18 | f7045241 | 603e3333 | core: mesh-router AWAIT_TIMEOUT after accepted offer counts as content left Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-19 | 603e3333 | 292ed397 | core/mesh: fair session lock (CANCEL no longer starved); core/mesh dead-path session close after 90 s silence Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-20 | 292ed397 | 4383df86 | core/mesh: per-peer dial back-off in MeshNode.sessionTo; core/mesh-router: no kick for PEER_UNREACHABLE Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-20 | 4383df86 | 29753363 | core/mesh test only: NodeFacadeTest waits for the pairing close row Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
