@@ -222,9 +222,14 @@ public final class AppleLeaf: @unchecked Sendable {
     static func ciPermanentKey(label: String, tier: KeychainTier) throws -> P256.Signing.PublicKey {
         guard let kc = try tier.target(forAdd: true)[kSecUseKeychain] else { throw IdentityError.keyUnusable }
         let tag = Data(label.utf8)
-        let params: [CFString: Any] = [
+        var params: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256, kSecAttrIsPermanent: true, kSecUseKeychain: kc, kSecAttrLabel: label, kSecAttrApplicationTag: tag,
         ]
+        // HYPOTHESIS (UNVERIFIED, hosted run 156266036576): the TLS handshake fails after the key was minted, which is where the key is first USED (CertificateVerify). A legacy
+        // file-keychain key made by an unsigned process is bound to that process's code identity; an access object with a nil trusted-application list lets any application use it
+        // without a prompt. TEST/CI tier only; the platform tier never reaches this function.
+        var access: SecAccess?
+        if SecAccessCreate(label as CFString, nil, &access) == errSecSuccess, let access { params[kSecAttrAccess] = access }
         var err: Unmanaged<CFError>?
         guard let priv = SecKeyCreateRandomKey(params as CFDictionary, &err) else {
             let code = err.map { CFErrorGetCode($0.takeRetainedValue()) } ?? Int(errSecParam)
@@ -301,6 +306,46 @@ public enum KeychainDiagnostics {
         return lines
         #else
         return ["tier: " + tier.label + " (probe is macOS-only)"]
+        #endif
+    }
+
+    /// Decisive pre-dial diagnostics for a minted identity: the keychain's lock state, whether its private key can SIGN (the first thing a TLS 1.3 client does with it), the key's
+    /// attributes and ACL entry count. Test and CI use only. Reports each OSStatus; never prints key material.
+    public static func identityProbe(_ identity: SecIdentity, tier: KeychainTier = .fromEnvironment()) -> [String] {
+        #if os(macOS)
+        var lines = ["tier: " + tier.label]
+        func msg(_ st: OSStatus) -> String { "\(st) " + (SecCopyErrorMessageString(st, nil) as String? ?? "") }
+        if let kc = try? tier.target(forAdd: true)[kSecUseKeychain] {
+            var status: UInt32 = 0
+            let kcRef = kc as! SecKeychain  // swiftlint:disable:this force_cast
+            lines.append("CI keychain status \(msg(SecKeychainGetStatus(kcRef, &status))) flags \(status) (1 unlocked, 2 readable, 4 writable)")
+        }
+        var key: SecKey?
+        let kst = SecIdentityCopyPrivateKey(identity, &key)
+        lines.append("SecIdentityCopyPrivateKey: " + msg(kst))
+        guard let key else { return lines }
+        if let a = SecKeyCopyAttributes(key) as? [String: Any] {
+            lines.append("key attrs: type=\(a[kSecAttrKeyType as String] ?? "?") bits=\(a[kSecAttrKeySizeInBits as String] ?? "?") permanent=\(a[kSecAttrIsPermanent as String] ?? "?") canSign=\(a[kSecAttrCanSign as String] ?? "?") tokenID=\(a[kSecAttrTokenID as String] ?? "none")")
+        }
+        for alg in [SecKeyAlgorithm.ecdsaSignatureMessageX962SHA256, .ecdsaSignatureDigestX962SHA256] {
+            let supported = SecKeyIsAlgorithmSupported(key, .sign, alg)
+            var err: Unmanaged<CFError>?
+            let msgData = Data(repeating: 7, count: alg == .ecdsaSignatureDigestX962SHA256 ? 32 : 40) as CFData
+            let sig = SecKeyCreateSignature(key, alg, msgData, &err)
+            let detail = sig != nil ? "ok (\((sig! as Data).count) bytes)" : "FAILED " + (err.map { "\(CFErrorGetCode($0.takeRetainedValue()))" } ?? "no CFError")
+            lines.append("sign [\(alg.rawValue as String)] supported=\(supported): " + detail)
+        }
+        var acl: SecAccess?
+        if SecKeychainItemCopyAccess(unsafeBitCast(key, to: SecKeychainItem.self), &acl) == errSecSuccess, let acl {  // a SecKey is a SecKeychainItem on macOS
+            var list: CFArray?
+            let lst = SecAccessCopyACLList(acl, &list)
+            lines.append("key ACL entries: \(lst == errSecSuccess ? String((list as? [Any])?.count ?? -1) : msg(lst))")
+        } else {
+            lines.append("key ACL: not readable")
+        }
+        return lines
+        #else
+        return ["identity probe is macOS-only"]
         #endif
     }
 

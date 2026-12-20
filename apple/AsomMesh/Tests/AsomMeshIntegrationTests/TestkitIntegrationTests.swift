@@ -127,7 +127,7 @@ final class TestkitIntegrationTests: XCTestCase {
         let registry = PeerRegistry(FileRegistryStore(path: dir + "/peers.json"))
         let clock: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
         let ledger = NodeLedger(nodeTag: nik.pin.nodeTag, sink: try JsonlSink(path: dir + "/mesh-ledger.jsonl"), clock: clock)
-        let dialer = NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock)
+        let dialer = RecordingDialer(NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock), leaf: leaf, clock: clock, note: { [self] in note($0) })
         let me = RequesterIdentity(nodeId: nik.pin.nodeId, name: "CI Mac (requester)", platform: .macos, keyTier: nik.keyTier, sw: "asom-apple/0.1.0")
         let client = MeshClient(config: .init(identity: me, appPairingId: "it", localAliasKey: AppleSecrets.randomBytes(32)), registry: registry, endpoints: EndpointBook(path: dir + "/endpoints.json", policy: loopbackPolicy),
                                 node: ledger, dialer: dialer, order: order, foreground: foreground, clock: clock, random: { AppleSecrets.randomBytes($0) }, policy: loopbackPolicy)
@@ -286,6 +286,10 @@ final class TestkitIntegrationTests: XCTestCase {
         do {
             let c = try leaf.current(nowEpochSec: Int64(Date().timeIntervalSince1970))
             XCTAssertNotNil(c.identity)
+            // the minted identity must be able to SIGN before any dial is blamed (a TLS 1.3 client signs CertificateVerify with it)
+            let probe = KeychainDiagnostics.identityProbe(c.identity)
+            note("identity probe | " + probe.joined(separator: " | "))
+            XCTAssertTrue(probe.contains { $0.hasPrefix("sign [") && $0.hasSuffix(")") && $0.contains(": ok") }, "the minted identity's key cannot sign:\n  " + probe.joined(separator: "\n  "))
         } catch let IdentityError.keychain(status) {
             let probe = KeychainDiagnostics.probe().joined(separator: "\n  ")
             XCTFail("the leaf identity could not be added to the keychain: OSStatus \(status) (\(SecCopyErrorMessageString(status, nil) as String? ?? "no message"))\nkeychain probe:\n  \(probe)")
@@ -299,7 +303,7 @@ final class TestkitIntegrationTests: XCTestCase {
         let nik = ITNik()
         let leaf = AppleLeaf(nik: nik, service: "xyz.mdhv.asom.mesh.it.\(UUID().uuidString)")
         let clock: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
-        let dialer = NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock)
+        let dialer = RecordingDialer(NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock), leaf: leaf, clock: clock, note: { [self] in note($0) })
         let expected = Pin.ofHash([UInt8](repeating: 0xEE, count: 32))!  // not the pin of anything the servers below present
         // The expected refusal code of each case: the pin check for an honest chain with another pin, a failed TLS 1.3 / ALPN handshake for the others.
         let cases: [(String, HostileServer.Kind, String)] = [("honest chain, other pin", .otherPin, "pin-mismatch"), ("TLS 1.2 only", .tls12, "not-tls"), ("wrong ALPN", .wrongAlpn, "not-tls"),
@@ -372,6 +376,29 @@ final class HostileServer: @unchecked Sendable {
 
     func stop() { listener?.cancel() }
 }
+/// Wraps the real dialer so every refusal's diagnostic detail (the NWError, whether the verify block ran, the chain length) and an identity sign probe are printed
+/// into the evidence log. Test only; the dial result itself is untouched.
+private final class RecordingDialer: PeerDialer, @unchecked Sendable {
+    let inner: NetworkPeerDialer
+    let leaf: AppleLeaf
+    let clock: @Sendable () -> Int64
+    let note: (String) -> Void
+    init(_ inner: NetworkPeerDialer, leaf: AppleLeaf, clock: @escaping @Sendable () -> Int64, note: @escaping (String) -> Void) {
+        self.inner = inner; self.leaf = leaf; self.clock = clock; self.note = note
+    }
+
+    func dial(endpoint: QrEndpoint, expect: ChainMode, policy: AddressPolicy, overlay: Bool, onReceive: @escaping @Sendable ([UInt8]) -> Void, onClose: @escaping @Sendable () -> Void) throws -> DialedConnection {
+        do {
+            return try inner.dial(endpoint: endpoint, expect: expect, policy: policy, overlay: overlay, onReceive: onReceive, onClose: onClose)
+        } catch let f as DialFailure {
+            var extra = ""
+            if let c = try? leaf.current(nowEpochSec: clock() / 1000) { extra = " | identity probe: " + KeychainDiagnostics.identityProbe(c.identity).joined(separator: " | ") }
+            note("dial refused \(f.code) | \(f.detail)\(extra)")
+            throw f
+        }
+    }
+}
+
 #else
 import XCTest
 

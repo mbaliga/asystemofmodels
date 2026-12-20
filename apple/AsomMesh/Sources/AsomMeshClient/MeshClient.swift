@@ -20,7 +20,10 @@ public struct DialedConnection: Sendable {
 public struct DialFailure: Error, Sendable, Equatable {
     /// One of the closed DIAL outcome codes: refused, timeout, pin-mismatch, not-tls, local-network-denied, firewall-blocked.
     public let code: String
-    public init(_ code: String) { self.code = code }
+    /// Diagnostic text only (the NWError / OSStatus behind the code). Never a ledger value, never part of equality, never contains key material.
+    public let detail: String
+    public init(_ code: String, detail: String = "") { self.code = code; self.detail = detail }
+    public static func == (a: DialFailure, b: DialFailure) -> Bool { a.code == b.code }
 }
 
 /// What the transport needs from the client: the verify block calls `verifyChain` and nothing else decides trust.

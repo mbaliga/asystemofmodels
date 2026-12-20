@@ -38,7 +38,13 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         var rejection: ChainReject?
         var alpnOk = false
         var sawServerName = false
+        var verifyRan = false
+        var chainLen = -1
+        var lastError = ""
         func set(_ f: () -> Void) { lock.withLock(f) }
+        func snapshot() -> (verifyRan: Bool, chainLen: Int, alpnOk: Bool, sawServerName: Bool, rejection: ChainReject?, pin: Pin?, lastError: String) {
+            lock.withLock { (verifyRan, chainLen, alpnOk, sawServerName, rejection, pin, lastError) }
+        }
     }
 
     private final class NWPeerConnection: PeerConnection, @unchecked Sendable {
@@ -94,7 +100,7 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             var alpn: String?
             if let p = sec_protocol_metadata_get_negotiated_protocol(metadata) { alpn = String(cString: p) }
             let sawName = sec_protocol_metadata_get_server_name(metadata) != nil
-            verdicts.set { verdicts.alpnOk = alpn == NetworkPeerDialer.alpn; verdicts.sawServerName = sawName }
+            verdicts.set { verdicts.verifyRan = true; verdicts.chainLen = chain.count; verdicts.alpnOk = alpn == NetworkPeerDialer.alpn; verdicts.sawServerName = sawName }
             guard alpn == NetworkPeerDialer.alpn, !sawName else { complete(false); return }
             // SecTrust is NOT consulted. The one trust path is verifyPeerChain.
             switch PeerChainVerifier.verify(chain: chain, mode: expect, nowEpochSec: clock() / 1000, registry: { registry.statusLookup($0) }, pairingWindowOpen: { false }) {
@@ -128,8 +134,8 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         conn.stateUpdateHandler = { state in
             switch state {
             case .ready: outcome.finish(.ready, ready)
-            case let .failed(e): outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready); onClose()
-            case let .waiting(e): outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready)
+            case let .failed(e): verdicts.set { verdicts.lastError = "failed: \(e)" }; outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready); onClose()
+            case let .waiting(e): verdicts.set { verdicts.lastError = "waiting: \(e)" }; outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready)
             case .cancelled: outcome.finish(.failed("refused"), ready)
             default: break
             }
@@ -138,7 +144,10 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         if ready.wait(timeout: .now() + budget + 0.5) == .timedOut { conn.cancel(); throw DialFailure("timeout") }
         guard case .ready = outcome.value else {
             conn.cancel()
-            if case let .failed(code) = outcome.value { throw DialFailure(code) }
+            if case let .failed(code) = outcome.value {
+                let d = verdicts.snapshot()
+                throw DialFailure(code, detail: "NWError \(d.lastError); verifyBlockRan=\(d.verifyRan) chainLen=\(d.chainLen) alpnOk=\(d.alpnOk) sawServerName=\(d.sawServerName) rejection=\(String(describing: d.rejection)) pin=\(d.pin != nil)")
+            }
             throw DialFailure("refused")
         }
         // The handshake is done. Re-read what was negotiated: TLS 1.3, our ALPN, no server name, and a pin that the verify block accepted.
@@ -147,10 +156,11 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         if let md = conn.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata {
             let sm = md.securityProtocolMetadata
             let version = sec_protocol_metadata_get_negotiated_tls_protocol_version(sm)
-            guard version == .TLSv13, sec_protocol_metadata_get_negotiated_protocol(sm).map({ String(cString: $0) }) == NetworkPeerDialer.alpn else { conn.cancel(); throw DialFailure("not-tls") }
+            let negotiated = sec_protocol_metadata_get_negotiated_protocol(sm).map { String(cString: $0) }
+            guard version == .TLSv13, negotiated == NetworkPeerDialer.alpn else { conn.cancel(); throw DialFailure("not-tls", detail: "post-handshake: version=\(version) alpn=\(negotiated ?? "nil")") }
         } else {
             conn.cancel()
-            throw DialFailure("not-tls")
+            throw DialFailure("not-tls", detail: "post-handshake: no TLS metadata on the ready connection")
         }
         // peerPath comes from the connected interface, never from the address
         var path: PeerPath?
