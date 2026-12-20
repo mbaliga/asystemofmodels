@@ -165,6 +165,9 @@ class Ut:
         self.a, self.home, self.port = a, home, port
         self.frames = queue.Queue()
         self.seen = []
+        self.timeline = []   # (seconds since the host started, frame type, short detail) of EVERY frame the host sent, for the failure report
+        self.t0 = time.monotonic()
+        self.node_err_path = None   # the desktop node's stderr file, named in the failure report
         self.state = "active"
         self.alive = True
         env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
@@ -195,6 +198,7 @@ class Ut:
             except ValueError:
                 raise Fail("the UT host printed a line that is not a frame: %r" % raw[:200])
             self.seen.append(f)
+            self.timeline.append((time.monotonic() - self.t0, f.get("t"), str(f.get("state") or f.get("what") or f.get("code") or "")[:40]))
             self.frames.put(f)
         self.alive = False
 
@@ -211,8 +215,9 @@ class Ut:
         self.proc.stdin.write((json.dumps(obj, separators=(",", ":")) + "\n").encode("utf-8"))
         self.proc.stdin.flush()
 
-    def expect(self, pred, timeout=30):
+    def expect(self, pred, timeout=30, what="a frame"):
         end = time.time() + timeout
+        began = time.monotonic() - self.t0
         stash = []
         try:
             while time.time() < end:
@@ -225,10 +230,35 @@ class Ut:
                 if pred(f):
                     return f
                 stash.append(f)
-            raise Fail("timeout waiting for a UT frame; saw %s; stderr %s" % ([x["t"] for x in stash][-8:], self.tail()))
+            raise Fail("timeout (%ds) waiting for %s; saw %s; stderr %s\n%s" % (timeout, what, [x["t"] for x in stash][-8:], self.tail(), self.report(began)))
         finally:
             for f in stash:
                 self.frames.put(f)
+
+    def report(self, began):
+        """The decisive diagnostics of a frame timeout (CI 2026-12-20, run 156291098573, where the cause could not be established from 'saw [state, state, pair.state x3]'):
+        which wait it was and for how long, EVERY frame the host sent with its arrival time, whether the host's control thread still answers (a `ledger` read, which takes no
+        host lock, against the `peers` read, which takes the host lock that a window close holds across MeshNode.disable()), and the tail of the desktop node's stderr."""
+        out = ["wait began at +%.1fs, failed at +%.1fs" % (began, time.monotonic() - self.t0),
+               "UT frames (s, type, state): " + "; ".join("%.1f %s %s" % x for x in self.timeline[-40:])]
+        try:
+            self.send({"t": "ledger", "since": 0, "limit": 1})
+            end = time.time() + 3
+            got = False
+            while time.time() < end and not got:
+                try:
+                    got = self.frames.get(timeout=0.2).get("t") == "rows"
+                except queue.Empty:
+                    pass
+            out.append("control thread probe: a ledger read was %s within 3 s" % ("ANSWERED" if got else "NOT answered"))
+        except Exception as e:
+            out.append("control thread probe failed: %r" % (e,))
+        try:
+            with open(self.node_err_path, "rb") as f:
+                out.append("desktop node stderr tail: " + f.read()[-1500:].decode("utf-8", "replace"))
+        except (OSError, TypeError):
+            pass
+        return "\n".join(out)
 
     def tail(self):
         try:
@@ -238,7 +268,7 @@ class Ut:
             return ""
 
     def result(self, what, timeout=30):
-        return self.expect(lambda f: f["t"] == "mesh.result" and f["what"] == what, timeout)["code"]
+        return self.expect(lambda f: f["t"] == "mesh.result" and f["what"] == what, timeout, what="mesh.result " + what)["code"]
 
     def close(self):
         try:
@@ -383,6 +413,7 @@ def main():
 
         # ---- 2. the UT host
         ut = Ut(a, ut_home, ut_port)
+        ut.node_err_path = os.path.join(dk_home, "node.err")
         ev.step("ut-host-started", detail="asom-ut-ctl/1 hello_ack; keyStorage file")
         ut.send({"t": "net.list"})
         nets = ut.expect(lambda f: f["t"] == "net", 20)["list"]
@@ -414,7 +445,7 @@ def main():
             ut.send({"t": "pair.open"})
             if ut.result("pair.open") != "ok":
                 raise Fail("pair.open refused")
-            w = ut.expect(lambda f: f["t"] == "pair.window", 20)
+            w = ut.expect(lambda f: f["t"] == "pair.window", 20, what="pair.window")
             if w["windowMs"] != 120000:
                 raise Fail("the window is %s ms, not 120000" % w["windowMs"])
             return w
@@ -441,12 +472,12 @@ def main():
             ut.send({"t": "pair", "op": "confirm", "value": wrong})
             ut.result("pair.sas")
             time.sleep(0.3)
-        st = ut.expect(lambda f: f["t"] == "pair.state" and f["state"] in ("ABORTED", "DONE"), 40)
+        st = ut.expect(lambda f: f["t"] == "pair.state" and f["state"] in ("ABORTED", "DONE"), 40, what="the end of the WRONG-code ceremonies (pair.state ABORTED)")
         if st["state"] != "ABORTED":
             raise Fail("a wrong code ended in %s" % st["state"])
-        ut.expect(lambda f: f["t"] == "pair.state" and f["state"] == "CLOSED", 30)
+        ut.expect(lambda f: f["t"] == "pair.state" and f["state"] == "CLOSED", 30, what="pair.state CLOSED after the wrong codes")
         ut.send({"t": "peers", "op": "open"})
-        if ut.expect(lambda f: f["t"] == "peers", 10)["list"]:
+        if ut.expect(lambda f: f["t"] == "peers", 10, what="the peers list after the wrong codes")["list"]:
             raise Fail("a wrong code paired something on the UT side")
         ev.step("wrong-code-refused", detail="three wrong codes: ABORTED, window closed, nothing paired on the UT side")
         time.sleep(1.5)
@@ -461,12 +492,12 @@ def main():
         j.expect(r"Pair with it\?"); j.write("y\n")
         ut.send({"t": "pair", "op": "confirm", "value": sas})
         ut.result("pair.sas")
-        st = ut.expect(lambda f: f["t"] == "pair.state" and f["state"] in ("DONE", "ABORTED"), 40)
+        st = ut.expect(lambda f: f["t"] == "pair.state" and f["state"] in ("DONE", "ABORTED"), 40, what="the end of the RIGHT-code ceremony (pair.state DONE)")
         if st["state"] != "DONE":
             raise Fail("the right code ended in %s %s" % (st["state"], st["detail"]))
         code, _ = j.finish(60)
         ut.send({"t": "peers", "op": "open"})
-        peers = ut.expect(lambda f: f["t"] == "peers", 10)["list"]
+        peers = ut.expect(lambda f: f["t"] == "peers", 10, what="the peers list after the RIGHT code (the host answers it under the host lock a window close holds)")["list"]
         if len(peers) != 1:
             raise Fail("the UT side holds %d peers after pairing" % len(peers))
         ut_peer = peers[0]["peer"]
