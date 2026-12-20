@@ -68,8 +68,13 @@ class NodeFacadeTest {
             assertTrue(chunks.isNotEmpty())
             assertTrue(out.bytesOut > 0 && out.bytesIn > 0)
             // every network event has a row: S has PAIRING rows, DIAL rows and INFER_SENT rows; D has INFER_SERVED rows
+            // the pairing session's close row is written when that session finishes closing, which is asynchronous to the ceremony's DONE (hosted macOS run 50641196661 read the rows
+            // before it landed): wait for it, bounded, rather than racing it
+            val want = setOf(MeshKind.DIAL, MeshKind.SESSION, MeshKind.PAIRING, MeshKind.INFER_SENT)
+            val giveUpAt = System.nanoTime() + 10_000_000_000L
+            while (!s.rows!!.rows.mapNotNull { it.meshKind }.toSet().containsAll(want) && System.nanoTime() < giveUpAt) Thread.sleep(25)
             val kinds = s.rows!!.rows.mapNotNull { it.meshKind }.toSet()
-            assertTrue(kinds.containsAll(setOf(MeshKind.DIAL, MeshKind.SESSION, MeshKind.PAIRING, MeshKind.INFER_SENT)), "$kinds")
+            assertTrue(kinds.containsAll(want), "$kinds")
             assertTrue(s.rows!!.rows.all { it.egress == Egress.PEER })
             assertTrue(d.rows!!.rows.any { it.meshKind == MeshKind.INFER_SERVED })
             // the lender learned S's endpoints only through eligibility; revoke closes sessions and nothing dials again
