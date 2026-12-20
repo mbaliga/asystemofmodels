@@ -226,6 +226,9 @@ class MeshCli(private val env: NodeEnv, private val transport: ControlTransport?
         append(renderPeers(buildJsonObject { put("peers", r["peers"] ?: JsonArray(emptyList())) }))
         appendLine("advisor:     ${(r["advisor"] as? JsonObject)?.let { s(it, "state") + (s(it, "model").takeIf { m -> m != "null" }?.let { m -> " ($m)" } ?: "") }}")
         appendLine("trace:       ${s(r, "trace")}")
+        // cloud members: class, provider and the number of models; never a key or an endpoint
+        val cloud = (r["cloudMembers"] as? JsonArray).orEmpty().map { it as JsonObject }
+        appendLine("cloud:       " + if (cloud.isEmpty()) "no members (a provider key in this node's Keys makes one)" else cloud.joinToString("; ") { "${s(it, "provider")} (${s(it, "class")}, ${(it["models"] as? JsonArray)?.size ?: 0} models)" })
         if (System.getProperty("os.name").orEmpty().startsWith("Linux")) {
             val port = (r["port"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 11436
             appendLine(WeakHost.statusLine(WeakHost.check(nftJson(), port)))

@@ -109,20 +109,28 @@ def account_teardown(rest, closes):
     return ok, left
 
 
-def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=(), closes=()):
+def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=(), closes=(), mock=None):
     pk = list(read_pcap(pcap))
     out.emit("PASS" if pk else "FAIL", "pcap-non-vacuous", f"{len(pk)} IPv4 TCP/UDP packets on the bridge (BPF `ip and (tcp or udp)`; ARP, IPv6 ND/MLD and IGMP are outside the filter by construction, and IPv6 is disabled on the network)")
     foreign = [p for p in pk if p[1] != "tcp"]
     out.emit("PASS" if not foreign else "FAIL", "pcap-tcp-only", f"{len(pk) - len(foreign)} TCP packets, {len(foreign)} other" + (f"; first: {foreign[0][1]} {foreign[0][2]}:{foreign[0][3]} -> {foreign[0][4]}:{foreign[0][5]}" if foreign else ""))
     udp5353 = [p for p in pk if p[1] == "udp" and 5353 in (p[3], p[5])]
     out.emit("PASS" if not udp5353 else "FAIL", "pcap-no-mdns", f"{len(udp5353)} UDP packets on port 5353 (no mDNS in S3)")
-    tcp = [p for p in pk if p[1] == "tcp"]
+    tcp_all = [p for p in pk if p[1] == "tcp"]
+    # TEST ONLY mock provider (docs/s3/FLEET.md): the one non-node address on the bridge. Its flows are judged apart: only node A may talk to it, only on its own port. Everything else is judged as before.
+    is_mock = (lambda p: mock is not None and mock["ip"] in (p[2], p[4]))
+    tcp = [p for p in tcp_all if not is_mock(p)]
+    if mock is not None:
+        mp = [p for p in tcp_all if is_mock(p)]
+        bad = [p for p in mp if not ((p[2] == mock["ip"] and p[3] == mock["port"] and p[4] == mock["allowed"]) or (p[4] == mock["ip"] and p[5] == mock["port"] and p[2] == mock["allowed"]))]
+        out.emit("PASS" if not bad else "FAIL", "pcap-mock-provider-flows-only-A", f"{len(mp)} TCP packets to or from the TEST ONLY mock provider {mock['ip']}:{mock['port']}, {len(bad)} not between it and node A ({mock['allowed']})"
+                 + (f"; first: {bad[0][2]}:{bad[0][3]} -> {bad[0][4]}:{bad[0][5]}" if bad else ""))
     stray = [p for p in tcp if p[2] not in node_ips or p[4] not in node_ips]
     off_port = [p for p in tcp if port not in (p[3], p[5])]
-    out.emit("PASS" if not stray else "FAIL", "pcap-only-node-addresses", f"{len(tcp)} TCP packets, {len(stray)} with an endpoint outside the node addresses {sorted(node_ips)}")
+    out.emit("PASS" if not stray else "FAIL", "pcap-only-node-addresses", f"{len(tcp)} TCP packets" + (" (the mock provider's flows are judged by pcap-mock-provider-flows-only-A)" if mock is not None else "") + f", {len(stray)} with an endpoint outside the node addresses {sorted(node_ips)}")
     out.emit("PASS" if not off_port else "FAIL", "pcap-only-mesh-port", f"{len(off_port)} TCP packets whose neither end is the mesh port {port}")
     if idle:
-        n = [p for p in pk if idle[0] <= p[0] < idle[1]]
+        n = [p for p in pk if idle[0] <= p[0] < idle[1]]  # includes the mock's flows: no provider traffic is expected while idle
         # A node that moved to another address leaves a TCP connection that its peers' kernels keep retransmitting into (tcp_retries2 allows about 15 minutes): data segments toward the OLD
         # address, with the exponential back-off. That is the kernel answering a vanished peer, not a node initiating anything; they are counted and listed apart, never silently dropped.
         stale = [p for p in n if gone_ips and p[4] in gone_ips and p[6] & 0x18 == 0x18]
@@ -443,7 +451,9 @@ def run_all(run, report_path, key_file, evidence):
     cloud = {n["name"]: sum(1 for r in n["rows"] if r.get("egress") == "CLOUD") for n in nodes}
     others = {k: v for k, v in cloud.items() if k != "A"}
     out.emit("PASS" if not any(others.values()) else "FAIL", "cloud-rows-only-on-A", f"cloud rows per node {cloud}; B, C, D, E must hold 0")
-    out.emit("BLOCKED", "cloud-served-by-A", f"BLOCKED(node-defect: the desktop node does not wire cloud members (MeshBorrow KDoc, docs/s3/DESKTOP.md) and MeshHooks has no provider seam, so A cannot reach a mock provider without editing :node-core). A's cloud rows: {cloud.get('A')}")
+    mlog = read_mock_log(run)
+    override_banner_checks(out, nodes, meta)
+    cloud_served_checks(out, nodes, meta, mlog)
 
     # key leak, four parts
     key = None
@@ -452,13 +462,13 @@ def run_all(run, report_path, key_file, evidence):
     if not key:
         out.emit("FAIL", "key-leak", "no dummy key file was given (--key-file): the grep has no needle")
     else:
-        out.emit("BLOCKED", "key-leak-i-mock-provider-log", "BLOCKED(node-defect: no provider override, so the dummy key never reaches a mock provider's header log and the original positive control cannot run)")
+        key_leak_mock_log_check(out, meta, mlog, key)
         with tempfile.TemporaryDirectory() as t:
             os.makedirs(os.path.join(t, "x"))
             with open(os.path.join(t, "x", "planted.txt"), "w") as f:
                 f.write("planted copy: " + key)
             n, hits = grep_tree(t, [key])
-        out.emit("PASS" if hits else "FAIL", "key-leak-i-b-substitute-control", f"the same grep finds a planted copy of the key ({len(hits)} of {n} files). SUBSTITUTE control, labelled: it proves the grep works, not that A sent the key anywhere")
+        out.emit("PASS" if hits else "FAIL", "key-leak-i-b-grep-self-check", f"the same file grep finds a planted copy of the key ({len(hits)} of {n} files): it proves the grep of parts iii and iv can find a key; that A sent the key to the provider is part i above")
         planted_tap = tempfile.NamedTemporaryFile("w", delete=False)
         planted_tap.write('{"dir":"out","payloadB64":"%s"}\n' % base64.b64encode(("x" + key + "y").encode()).decode())
         planted_tap.close()
@@ -519,13 +529,101 @@ def run_all(run, report_path, key_file, evidence):
                     for a in me:
                         for b in tag2ips[r["peerNode"]]:
                             closes.append((r["ts"], frozenset((a, b)), r.get("sessionId") or (n["name"] + str(r["ts"]))))
-        pcap_checks(out, pp, ips, meta.get("meshPort", 11436), idle, gone, closes)
+        mp_meta = meta.get("mockProvider")
+        pcap_checks(out, pp, ips, meta.get("meshPort", 11436), idle, gone, closes,
+                    mock={"ip": mp_meta["ip"], "port": mp_meta["port"], "allowed": meta["nodes"][mp_meta.get("onlyNode", "A")]["ip"]} if mp_meta else None)
     else:
         out.emit("FAIL", "pcap-non-vacuous", "no bridge.pcap")
     print(f"fleet_assert: {sum(1 for s, _, _ in out.lines if s == 'PASS')} PASS, {out.fails} FAIL, {sum(1 for s, _, _ in out.lines if s == 'BLOCKED')} BLOCKED ({LABEL})")
     if out.fails:
         return 1
     return 3 if any(s == "BLOCKED" for s, _, _ in out.lines) else 0  # BLOCKED is not a pass: the job stays red until the node defect is fixed
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- cloud members (TEST ONLY mock provider)
+def read_mock_log(run):
+    """The mock provider's request log (one JSON line per request: headers, body size and hash, never the body). Empty when the run had no mock."""
+    p = os.path.join(run, "mock-provider", "headers.jsonl")
+    if not os.path.isfile(p):
+        return []
+    out = []
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    out.append({"unparsable": line[:80]})
+    return out
+
+
+def override_banner_checks(out, nodes, meta):
+    """The provider base-URL override is TEST ONLY and recorded: the node prints a labelled banner at start; only A has it, and only for the mock's literal address on the internal network."""
+    mp = meta.get("mockProvider")
+    if not mp:
+        out.emit("FAIL", "provider-override-test-only", "meta.json has no mockProvider record")
+        return
+    want = f"http://{mp['ip']}:{mp['port']}/v1"
+    seen = {}
+    for n in nodes:
+        p = os.path.join(n["dir"], "home", "logs", "node.err")
+        txt = open(p, encoding="utf-8", errors="replace").read() if os.path.isfile(p) else None
+        seen[n["name"]] = None if txt is None else [l for l in txt.splitlines() if "provider-override=" in l]
+    a_ok = bool(seen.get("A")) and all("TEST ONLY" in l and want in l for l in seen["A"])
+    others = {k: v for k, v in seen.items() if k != "A" and v}
+    unread = [k for k, v in seen.items() if v is None]
+    out.emit("PASS" if a_ok and not others and not unread else "FAIL", "provider-override-test-only",
+             f"TEST ONLY: A's node.err carries the labelled banner for {want} ({len(seen.get('A') or [])} line(s)); B-E carry none ({sorted(others)}); node.err unread: {unread}; production endpoints are the providers' https hosts and only a node started with ASOM_TESTKIT=1 accepts the variable")
+
+
+def cloud_served_checks(out, nodes, meta, mlog):
+    """cloud-served-by-A: requests for the cloud model placed on A are answered through A's cloud member by the mock provider; A's terminal rows are CLOUD (served class CLOUD, status 200, the provider and model),
+    each with an earlier cloud intent row of the same request; B, which holds no key, is refused and sends nothing; the mock saw every request from A and from nobody else."""
+    cm, mp = meta.get("cloud"), meta.get("mockProvider")
+    if not cm or not mp:
+        out.emit("FAIL", "cloud-served-by-A", "meta.json has no cloud scenario (the cloud requests did not run)")
+        return
+    A = by_name(nodes, "A")
+    prov, model = mp["provider"], mp["model"]
+    rows = A["rows"]
+    served = [r for r in rows if r.get("terminal") and r.get("egress") == "CLOUD" and r.get("servedClass") == "CLOUD" and r.get("status") == 200 and r.get("servedProvider") == prov and r.get("servedModel") == model]
+    intents = {r.get("requestId") for r in rows if r.get("egress") == "CLOUD" and r.get("phase") == "INTENT" and r.get("status") == 0}
+    no_intent = [r for r in served if r.get("requestId") not in intents]
+    exits = [c.get("exit") for c in cm.get("onA", [])]
+    a_ip = meta["nodes"]["A"]["ip"]
+    from_other = [m for m in mlog if m.get("client") != a_ip]
+    by_class = {}
+    for r in rows:
+        if r.get("terminal"):
+            by_class[r.get("servedClass")] = by_class.get(r.get("servedClass"), 0) + 1
+    ok = bool(exits) and all(e == 0 for e in exits) and len(served) >= len(exits) and not no_intent and len(mlog) >= len(served) and not from_other
+    out.emit("PASS" if ok else "FAIL", "cloud-served-by-A",
+             f"{len(exits)} requests for {model} placed on A, exits {exits}; A's terminal rows CLOUD/200/{prov}/{model}: {len(served)} (without an earlier cloud intent row: {len(no_intent)}); the TEST ONLY mock provider saw {len(mlog)} requests, {len(from_other)} from an address other than A; "
+             f"A's terminal rows by served class {dict(sorted((str(k), v) for k, v in by_class.items()))} (peer and cloud attempts in one router). NOT shown: a peer borrowing A's cloud model (no S3 frame carries a cloud member; docs/s3/DESKTOP.md)")
+    b = cm.get("onB") or {}
+    b_rows = by_name(nodes, "B")["rows"]
+    b_cloud = [r for r in b_rows if r.get("egress") == "CLOUD" or r.get("servedProvider") == prov]
+    # the verdict is the LEDGER's, not the CLI's exit code: `asom chat` exits 0 and prints nothing when the router refuses (status in the end frame only)
+    b_terms = [r for r in b_rows if r.get("terminal") and r.get("requestedModel") == model]
+    b_served = [r for r in b_terms if (r.get("status") or 0) < 400]
+    members_b = cm.get("membersOnB")
+    out.emit("PASS" if b_terms and not b_served and not b_cloud and not members_b and "canned" not in str(b.get("out", "")) else "FAIL", "cloud-refused-without-key-on-B",
+             f"the same request on B (no key): {len(b_terms)} terminal row(s) for {model}, {len(b_served)} served (0 required), statuses {sorted({r.get('status') for r in b_terms})}, codes {sorted({str(r.get('meshCode')) for r in b_terms})}; B has {len(b_cloud)} cloud rows and cloud members {members_b!r} (empty required): a key is not borrowed from a peer")
+    members = cm.get("membersOnA") or []
+    leaked = [m for m in members if set(m) - {"class", "provider", "kind", "models"}]
+    out.emit("PASS" if [m.get("provider") for m in members] == [prov] and all(m.get("class") == "cloud" for m in members) and not leaked else "FAIL", "cloud-member-listing-on-A",
+             f"A's `mesh status` lists cloud members {[(m.get('class'), m.get('provider'), len(m.get('models', []))) for m in members]}: class, provider, kind and model ids only (extra fields: {len(leaked)})")
+
+
+def key_leak_mock_log_check(out, meta, mlog, key):
+    """key-leak part i, the positive control: the dummy key reached the MOCK provider's request-header log (A's own key, as A's Authorization header), and every logged request carries exactly it."""
+    n = len(mlog)
+    auth = [m for m in mlog if (m.get("headers") or {}).get("authorization") == "Bearer " + key]
+    anywhere = [m for m in mlog if key in json.dumps(m)]
+    # the key must be in the Authorization header and in no other header or field of the log
+    elsewhere = [m for m in anywhere if json.dumps({k: v for k, v in (m.get("headers") or {}).items() if k != "authorization"}).find(key) >= 0 or any(key in str(v) for k, v in m.items() if k != "headers")]
+    out.emit("PASS" if n > 0 and len(auth) == n and not elsewhere else "FAIL", "key-leak-i-mock-provider-log",
+             f"POSITIVE CONTROL: the dummy key is in the Authorization header of {len(auth)} of {n} requests in the TEST ONLY mock provider's header log, and in no other header or field ({len(elsewhere)}); parts ii to iv show it is in no other place")
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- upload set
@@ -684,6 +782,73 @@ def selftest():
     # one kick on A and one on B are one strike EACH (per-node KickBook): 5 min after each kick, not 10 min after the later
     check("e-probe: separate nodes do not pool strikes", e_probe_due([k]) == k + 300_000 and e_probe_due([k + 27_000]) == k + 27_000 + 300_000)
     check("e-probe: the back-off is capped at 1 h", e_probe_due(list(range(1, 20))) == 19 + 3_600_000)
+
+    # ---- cloud members (TEST ONLY mock provider): the two checks that were BLOCKED are real, with their negative controls
+    import copy, io, contextlib
+
+    def judge(fn, *a):
+        o = Out()
+        with contextlib.redirect_stdout(io.StringIO()):
+            fn(o, *a)
+        return {n: st for st, n, _ in o.lines}
+
+    ck = "sk-fleet-DUMMY-selftest-cloud"
+    meta_c = {"nodes": {"A": {"ip": "172.30.0.11"}, "B": {"ip": "172.30.0.12"}}, "mockProvider": {"ip": "172.30.0.30", "port": 8080, "provider": "openrouter", "model": "llama-3.3-70b"},
+              "cloud": {"onA": [{"exit": 0}, {"exit": 0}], "onB": {"exit": 1}, "membersOnA": [{"class": "cloud", "provider": "openrouter", "kind": "openai-compat", "models": ["llama-3.3-70b"]}], "membersOnB": []}}
+
+    def crow(rid, phase, term=False, status=0):
+        r = {"requestId": rid, "egress": "CLOUD", "phase": phase, "status": status, "servedProvider": "openrouter", "servedModel": "llama-3.3-70b"}
+        if term:
+            r.update({"terminal": True, "servedClass": "CLOUD"})
+        return r
+
+    rows_ok = [crow("r1", "INTENT"), crow("r1", "OUTCOME", True, 200), crow("r2", "INTENT"), crow("r2", "OUTCOME", True, 200)]
+    b_refused = [{"requestId": "b1", "requestedModel": "llama-3.3-70b", "egress": "LOCAL", "phase": "OUTCOME", "terminal": True, "status": 503, "meshCode": "NO_PROVIDER_KEY"}]
+    nodes_c = [{"name": "A", "rows": rows_ok, "dir": "/nonexistent"}, {"name": "B", "rows": b_refused, "dir": "/nonexistent"}]
+    mlog_ok = [{"client": "172.30.0.11", "headers": {"authorization": "Bearer " + ck}, "path": "/v1/chat/completions"}] * 2
+    cres = judge(cloud_served_checks, nodes_c, meta_c, mlog_ok)
+    check("cloud: answered CLOUD rows on A, B refused, a member listing without key material pass", cres == {"cloud-served-by-A": "PASS", "cloud-refused-without-key-on-B": "PASS", "cloud-member-listing-on-A": "PASS"})
+    check("cloud: a terminal row that is not CLOUD fails cloud-served-by-A", judge(cloud_served_checks, [{"name": "A", "rows": [dict(r, servedClass="PEER") if r.get("terminal") else r for r in rows_ok], "dir": "x"}, nodes_c[1]], meta_c, mlog_ok)["cloud-served-by-A"] == "FAIL")
+    check("cloud: a terminal row with no earlier cloud intent row fails", judge(cloud_served_checks, [{"name": "A", "rows": [r for r in rows_ok if r["phase"] != "INTENT"], "dir": "x"}, nodes_c[1]], meta_c, mlog_ok)["cloud-served-by-A"] == "FAIL")
+    check("cloud: a request the mock never saw fails", judge(cloud_served_checks, nodes_c, meta_c, mlog_ok[:1])["cloud-served-by-A"] == "FAIL")
+    check("cloud: a mock request from another node's address fails", judge(cloud_served_checks, nodes_c, meta_c, [dict(mlog_ok[0], client="172.30.0.12")] * 2)["cloud-served-by-A"] == "FAIL")
+    check("cloud: a B request that was served, that left no row at all, or a cloud row on B, fails",
+          judge(cloud_served_checks, [nodes_c[0], {"name": "B", "rows": [dict(b_refused[0], status=200)], "dir": "x"}], meta_c, mlog_ok)["cloud-refused-without-key-on-B"] == "FAIL"
+          and judge(cloud_served_checks, [nodes_c[0], {"name": "B", "rows": [], "dir": "x"}], meta_c, mlog_ok)["cloud-refused-without-key-on-B"] == "FAIL"
+          and judge(cloud_served_checks, [nodes_c[0], {"name": "B", "rows": b_refused + [crow("x", "INTENT")], "dir": "x"}], meta_c, mlog_ok)["cloud-refused-without-key-on-B"] == "FAIL")
+    check("cloud: a member listing with an extra field (a key length, an endpoint) fails", judge(cloud_served_checks, nodes_c, dict(copy.deepcopy(meta_c), cloud=dict(meta_c["cloud"], membersOnA=[dict(meta_c["cloud"]["membersOnA"][0], keyLen=40)])), mlog_ok)["cloud-member-listing-on-A"] == "FAIL")
+    check("cloud: no cloud scenario in meta is a FAIL, not a BLOCKED and not a pass", judge(cloud_served_checks, nodes_c, {k: v for k, v in meta_c.items() if k != "cloud"}, mlog_ok) == {"cloud-served-by-A": "FAIL"})
+    check("key-leak-i: the key in every Authorization header of the mock log passes (the positive control)", judge(key_leak_mock_log_check, meta_c, mlog_ok, ck) == {"key-leak-i-mock-provider-log": "PASS"})
+    check("key-leak-i: an empty mock log, a different key and a key in another header all fail",
+          judge(key_leak_mock_log_check, meta_c, [], ck)["key-leak-i-mock-provider-log"] == "FAIL" and judge(key_leak_mock_log_check, meta_c, mlog_ok, "sk-other")["key-leak-i-mock-provider-log"] == "FAIL"
+          and judge(key_leak_mock_log_check, meta_c, [{"client": "x", "headers": {"authorization": "Bearer " + ck, "x-echo": ck}}], ck)["key-leak-i-mock-provider-log"] == "FAIL")
+    with tempfile.TemporaryDirectory() as d2:
+        os.makedirs(os.path.join(d2, "mock-provider"))
+        check("mock log: absent is empty", read_mock_log(d2) == [])
+        open(os.path.join(d2, "mock-provider", "headers.jsonl"), "w").write(json.dumps(mlog_ok[0]) + "\nnot json\n")
+        check("mock log: lines are parsed, a broken line is kept visible", len(read_mock_log(d2)) == 2 and "unparsable" in read_mock_log(d2)[1])
+        for nm, txt in (("A", "x\nprovider-override=TEST ONLY openrouter->http://172.30.0.30:8080/v1\n"), ("B", "nothing\n")):
+            os.makedirs(os.path.join(d2, nm, "home", "logs"))
+            open(os.path.join(d2, nm, "home", "logs", "node.err"), "w").write(txt)
+        nds = [{"name": "A", "dir": os.path.join(d2, "A"), "rows": []}, {"name": "B", "dir": os.path.join(d2, "B"), "rows": []}]
+        check("override banner: A has the labelled banner, B none: PASS", judge(override_banner_checks, nds, meta_c) == {"provider-override-test-only": "PASS"})
+        open(os.path.join(d2, "B", "home", "logs", "node.err"), "w").write("provider-override=TEST ONLY openrouter->http://172.30.0.30:8080/v1\n")
+        check("override banner: a banner on B fails", judge(override_banner_checks, nds, meta_c) == {"provider-override-test-only": "FAIL"})
+    mock = {"ip": "172.30.0.30", "port": 8080, "allowed": "172.30.0.11"}
+    pk_m = [(1000, "tcp", "172.30.0.11", 40000, "172.30.0.30", 8080), (1010, "tcp", "172.30.0.30", 8080, "172.30.0.11", 40000)] + good
+    with tempfile.TemporaryDirectory() as d3:
+        def run_mock(pk, mk=mock):
+            pth = os.path.join(d3, "m.pcap")
+            open(pth, "wb").write(_pcap(pk))
+            o = Out()
+            with contextlib.redirect_stdout(io.StringIO()):
+                pcap_checks(o, pth, ips, 11436, None, mock=mk)
+            return {n: st for st, n, _ in o.lines}
+        r_m = run_mock(pk_m)
+        check("pcap: the mock provider's flows with node A are judged apart and pass; the node-address check ignores them", r_m["pcap-mock-provider-flows-only-A"] == "PASS" and r_m["pcap-only-node-addresses"] == "PASS" and r_m["pcap-only-mesh-port"] == "PASS")
+        check("pcap: node B talking to the mock fails", run_mock(pk_m + [(1020, "tcp", "172.30.0.12", 40001, "172.30.0.30", 8080)])["pcap-mock-provider-flows-only-A"] == "FAIL")
+        check("pcap: A reaching the mock on another port fails", run_mock(pk_m + [(1020, "tcp", "172.30.0.11", 40002, "172.30.0.30", 22)])["pcap-mock-provider-flows-only-A"] == "FAIL")
+        check("pcap: without a mock, traffic to its address is a stray address", run_mock(pk_m, None)["pcap-only-node-addresses"] == "FAIL")
     if bad:
         print("FAIL fleet_assert selftest: " + "; ".join(bad))
         return 1

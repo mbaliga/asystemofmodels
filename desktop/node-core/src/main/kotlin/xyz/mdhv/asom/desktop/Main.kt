@@ -15,6 +15,9 @@ import xyz.mdhv.asom.desktop.mesh.MeshHooks
 import xyz.mdhv.asom.desktop.mesh.MeshService
 import xyz.mdhv.asom.desktop.mesh.QueueCountingEngine
 import xyz.mdhv.asom.desktop.mesh.SystemInteractiveConsole
+import xyz.mdhv.asom.desktop.provider.ProviderOverride
+import xyz.mdhv.asom.desktop.provider.ProviderOverrideRefused
+import xyz.mdhv.asom.desktop.provider.ProviderTable
 import xyz.mdhv.asom.desktop.vault.FileKeyVault
 
 /**
@@ -37,9 +40,21 @@ object NodeMain {
         args: List<String>,
         env: NodeEnv,
         lookup: HostLookup,
-        hooks: MeshHooks,
+        hooks0: MeshHooks,
         awaitShutdown: (NodeRuntime) -> Unit,
     ): Int {
+        // TEST ONLY: a provider base-URL override (ASOM_TEST_PROVIDER_URLS) is honoured only where the test kit is present, and then only for a literal loopback or fleet-internal
+        // address. Anywhere else the variable makes the node REFUSE to start (a cloud endpoint is never silently redirected).
+        var hooks = hooks0
+        env.vars[ProviderOverride.ENV]?.takeIf { it.isNotBlank() }?.let { spec ->
+            val kit = env.vars["ASOM_TESTKIT"] == "1" && xyz.mdhv.asom.mesh.net.LoopbackPolicy.allowed()
+            try {
+                hooks = hooks0.withProviderOverride(ProviderOverride.parse(spec, kit, ProviderTable.load().map { it.id }.toSet()))
+            } catch (e: ProviderOverrideRefused) {
+                env.err.println("asom-node: ${ProviderOverride.ENV} refused: ${e.message}")
+                return ExitCodes.REFUSED
+            }
+        }
         var modeName: String? = null
         var configPath: String? = null
         var interactive = false
@@ -138,6 +153,7 @@ object NodeMain {
             return ExitCodes.ERROR
         }
         env.err.println(NodeVersion.BANNER)
+        if (!hooks.providerOverride.isEmpty) env.err.println(hooks.providerOverride.banner())
         env.err.println("mode=${mode.cliName} host=${mode.label} fsm=${rt.fsm.state} listeners=none $controlLine")
         val ih = interactiveHandler
         if (console != null && ih != null) {

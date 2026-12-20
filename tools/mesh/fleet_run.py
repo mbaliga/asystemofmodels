@@ -13,7 +13,8 @@ What the run does (docs/s3/FLEET.md has the proof table):
           + the scripted slow lender). D's CPU quota is 1, so its engine has one thread. The staged llama.cpp build and the models are copied in.
   run     `docker network create --internal --ipv6=false --subnet 172.30.0.0/24 asomfleet` (no outside egress, no default route: the core `no-gw` fingerprint applies for the whole run),
           every node started by run-node.sh, then THROUGH THE REAL CLI UNDER A PTY (docker exec -it: the tty handoff is what is exercised): mesh enable, lan confirm eth0, full-mesh pairing A-D plus A-E
-          with a typed SAS (one wrong code refused first), grants, manifest share, lending on B-E, a dummy key on A, the advisor on A, MeshTrace on A and B; then asom-loadgen on A and B at once,
+          with a typed SAS (one wrong code refused first), grants, manifest share, lending on B-E, a dummy key on A, the advisor on A, MeshTrace on A and B, three cloud requests on A and one on B against
+          the TEST ONLY mock provider container (172.30.0.30, only A has its URL); then asom-loadgen on A and B at once,
           chaos on a clock (kill C, restart C, change B's address, revoke D on A), an idle window, and the collection of every export, log and tap into <out>. A tcpdump on the bridge
           (BPF `ip and (tcp or udp)`) runs for the whole time; ARP, IPv6 ND/MLD and IGMP are outside that filter, and IPv6 is off on the network.
 The assertions are tools/mesh/fleet_assert.py's, over <out>.
@@ -47,6 +48,9 @@ NODES = {
     "E": {"base": "ubuntu", "install": "tar", "ip": "172.30.0.15", "cpus": "1", "flags": "--scripted-lender --decode-tps 2 --ttft-ms 4000", "engine": "none", "what": "testkit slow lender (labelled): scripted engine, 2 tok/s, 4 s to first token"},
 }
 B_NEW_IP = "172.30.0.22"
+# TEST ONLY: the mock OpenAI-compatible provider (tools/mesh/fleet/mock_provider.py), one more container on the internal network; ONLY node A is given its URL (ASOM_TEST_PROVIDER_URLS,
+# honoured by the node only with ASOM_TESTKIT=1 and the loopback sentinel, and only for a literal address of this network). The provider id is the vault key name A's dummy key is stored under.
+MOCK = {"name": "asom-fleet-mock", "image": "asomfleet-mock:ci", "ip": "172.30.0.30", "port": 8080, "provider": "openrouter", "model": "llama-3.3-70b"}
 LABEL = "VIRTUALIZED - NOT DEVICE EVIDENCE"
 DUMMY_KEY = "sk-fleet-DUMMY-" + "".join(chr(97 + (b % 26)) for b in os.urandom(14)) + "-" + str(int(time.time()))
 VAULT_PASS = "fleet vault passphrase " + str(int.from_bytes(os.urandom(3), "big"))
@@ -129,6 +133,19 @@ def cmd_images(a):
         shutil.rmtree(ctx, ignore_errors=True)  # a build context is hard links or copies of every jar and model: do not keep five of them on a runner's disk
         iid = sh(["docker", "image", "inspect", "-f", "{{.Id}}", f"asomfleet-{n.lower()}:ci"]).stdout.strip()
         out[n] = {"image": f"asomfleet-{n.lower()}:ci", "id": iid, "base": BASES[spec["base"]], "install": spec["install"], "what": spec["what"]}
+    # the mock provider's image (TEST ONLY): the ubuntu base plus python3, the stdlib mock, no asom code
+    mctx = os.path.join(a.work, "ctx-mock")
+    shutil.rmtree(mctx, ignore_errors=True)
+    os.makedirs(mctx)
+    shutil.copy2(os.path.join(here, "fleet", "Dockerfile.mock"), os.path.join(mctx, "Dockerfile"))
+    shutil.copy2(os.path.join(here, "fleet", "mock_provider.py"), mctx)
+    margv = ["docker", "build", "-t", MOCK["image"], "--build-arg", f"BASE={BASES['ubuntu']}"]
+    if a.build_network:
+        margv += ["--network", a.build_network]
+    say("image mock: the TEST ONLY mock OpenAI-compatible provider (ubuntu + python3)")
+    sh(margv + [mctx], capture=False)
+    shutil.rmtree(mctx, ignore_errors=True)
+    out["mock"] = {"image": MOCK["image"], "id": sh(["docker", "image", "inspect", "-f", "{{.Id}}", MOCK["image"]]).stdout.strip(), "base": BASES["ubuntu"], "what": "TEST ONLY mock provider"}
     os.makedirs(a.work, exist_ok=True)
     with open(os.path.join(a.work, "images.json"), "w") as f:
         json.dump(out, f, indent=1)
@@ -276,6 +293,7 @@ def now_ms():
 def cmd_down(_a=None):
     for n in NODES:
         sh(["docker", "rm", "-f", ctr(n)], check=False)
+    sh(["docker", "rm", "-f", MOCK["name"]], check=False)
     sh(["docker", "network", "rm", NET], check=False)
 
 
@@ -297,6 +315,9 @@ def collect(out):
         sh(["docker", "cp", f"{c}:/home/fleet", os.path.join(d, "home")], check=False)
         sh(["docker", "cp", f"{c}:/tmp", os.path.join(d, "tmp")], check=False)
         shutil.copy2(os.path.join(d, "home", "tap", "frames.jsonl"), os.path.join(d, "frames.jsonl")) if os.path.isfile(os.path.join(d, "home", "tap", "frames.jsonl")) else None
+    md = os.path.join(out, "mock-provider")
+    os.makedirs(md, exist_ok=True)
+    sh(["docker", "cp", f"{MOCK['name']}:/var/log/mock/.", md], check=False)  # the mock's request-header log: the key-leak positive control (never part of the upload set)
     say("collected into " + out)
 
 
@@ -318,9 +339,13 @@ def cmd_run(a):
     meta["bridge"] = br
     time.sleep(2)
     try:
+        sh(["docker", "run", "-d", "--name", MOCK["name"], "--network", NET, "--ip", MOCK["ip"], "--cpus", "1", "--hostname", "fleet-mock", MOCK["image"]])
+        meta["mockProvider"] = {"label": "TEST ONLY mock OpenAI-compatible provider", "ip": MOCK["ip"], "port": MOCK["port"], "provider": MOCK["provider"], "model": MOCK["model"], "onlyNode": "A"}
         for n, spec in NODES.items():
             cap = ["--cap-add", "NET_ADMIN"] if n == "B" and a.ip_change == "readdress" else []  # B changes its own address in place (see ip_b)
-            sh(["docker", "run", "-d", "--name", ctr(n), "--network", NET, "--ip", spec["ip"], "--cpus", spec["cpus"], "--hostname", "fleet-" + n.lower()] + cap
+            # TEST ONLY: node A alone gets the provider base-URL override (a literal address of this internal network; the node refuses any other host)
+            prov = ["-e", f"ASOM_TEST_PROVIDER_URLS={MOCK['provider']}=http://{MOCK['ip']}:{MOCK['port']}/v1"] if n == "A" else []
+            sh(["docker", "run", "-d", "--name", ctr(n), "--network", NET, "--ip", spec["ip"], "--cpus", spec["cpus"], "--hostname", "fleet-" + n.lower()] + cap + prov
                + ["-e", f"NODE_NAME={n}", "-e", f"NODE_FLAGS={spec['flags']}", "-e", f"ENGINE={spec['engine']}", f"asomfleet-{n.lower()}:ci"])
         for n in NODES:
             wait_socket(n)
@@ -395,6 +420,19 @@ def cmd_run(a):
             asom_ok(n, "mesh", "trace", "on")
         say("dummy key on A, advisor requested on A (state: " + str(node_json("A", "mesh", "status").get("advisor")) + "), MeshTrace on A and B")
         time.sleep(15)
+
+        # --- cloud members (TEST ONLY mock provider): A holds the dummy key, so `openrouter` is one of A's cloud members; nobody else holds a key. Three requests on A for the cloud model
+        # (answered by the mock with A's key, over A's own egress), the same request on B (no key: it must be refused and must send nothing anywhere), and A's cloud members as `mesh status` shows them.
+        meta["cloud"] = {"model": MOCK["model"], "onA": [], "onB": None}
+        st = node_json("A", "mesh", "status")
+        meta["cloud"]["membersOnA"] = st.get("cloudMembers")
+        meta["cloud"]["membersOnB"] = node_json("B", "mesh", "status").get("cloudMembers")
+        for i in range(3):
+            r = plain("A", ["asom", "chat", MOCK["model"], f"say something short ({i})"], check=False, timeout=180)
+            meta["cloud"]["onA"].append({"exit": r.returncode, "out": (r.stdout or "")[-400:], "err": (r.stderr or "")[-300:]})
+        rb = plain("B", ["asom", "chat", MOCK["model"], "say something short (B)"], check=False, timeout=180)
+        meta["cloud"]["onB"] = {"exit": rb.returncode, "out": (rb.stdout or "")[-400:], "err": (rb.stderr or "")[-300:]}
+        say(f"cloud requests on A: exits {[c['exit'] for c in meta['cloud']['onA']]}; on B: exit {rb.returncode}")
 
         # --- load and chaos
         L = a.load_seconds

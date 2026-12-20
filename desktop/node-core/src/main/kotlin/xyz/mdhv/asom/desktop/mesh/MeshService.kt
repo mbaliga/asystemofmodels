@@ -73,7 +73,16 @@ class MeshHooks(
     val borrowLingerMs: Long = 3_000,
     /** Test seam for `--interactive`: a scripted console. Null in production: the node's own real terminal ([SystemInteractiveConsole]) or a refusal. */
     val console: (() -> InteractiveConsole?)? = null,
-)
+    /** TEST ONLY: provider id to a loopback or fleet-internal base URL ([xyz.mdhv.asom.desktop.provider.ProviderOverride]). Production passes none: the provider's real https host. */
+    val providerOverride: xyz.mdhv.asom.desktop.provider.ProviderOverride = xyz.mdhv.asom.desktop.provider.ProviderOverride.NONE,
+    /** Test seam: the provider drivers (null: the `:server` OpenAI-compatible and Anthropic drivers). */
+    val providerDrivers: ((xyz.mdhv.asom.catalogue.ProviderKind) -> xyz.mdhv.asom.server.driver.ProviderDriver)? = null,
+) {
+    /** The same hooks with a (validated, test-only) provider override; used by the node's start for `ASOM_TEST_PROVIDER_URLS`. */
+    fun withProviderOverride(o: xyz.mdhv.asom.desktop.provider.ProviderOverride) = MeshHooks(
+        interfaces, decorate, lenderEngine, heldShas, catalogue, clock, advisorEngineFactory, deviceName, localEngine, borrowLingerMs, console, o, providerDrivers,
+    )
+}
 
 class MeshRefused(val code: String, message: String) : IllegalStateException(message)
 
@@ -479,6 +488,13 @@ class MeshService(
         put("pairing", pairingHandle?.state)
         put("advisor", borrow.advisorStatus())
         put("trace", borrow.traceActive())
+        // cloud members: class, provider id, model ids. No key, no key length, no endpoint (local control result only)
+        put("cloudMembers", buildJsonArray {
+            for (m in borrow.providers.members()) add(buildJsonObject {
+                put("class", m.cls); put("provider", m.providerId); put("kind", m.kind)
+                put("models", JsonArray(m.models.map { JsonPrimitive(it) }))
+            })
+        })
     }
 
     override fun close() {

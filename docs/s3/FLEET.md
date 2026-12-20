@@ -99,7 +99,12 @@ Load: `asom-loadgen run --profile builtin:sustained` on A (seed 1) and B (seed 2
 | `b-reused-after-ip-change`, `b-endpoint-from-hello` | A placed on B after it moved, and A's dials to the new address were sourced from B's HELLO | that no other path (a stale endpoint) would have worked |
 | `e-kicked`, `e-probed-after-backoff` | a terminal row records `EVICTED_*` for E; a probe followed after the 5 min back-off | |
 | `d-no-attempts-after-revoke`, `d-shown-revoked-on-A`, `d-next-frame-refused` | after the revoke A placed nothing on D and served nothing for it; the frame tap of A shows no inbound `INFER_OFFER`/`INFER_BODY` after the revoke | |
-| `cloud-rows-only-on-A` | B, C, D, E hold no cloud row | that A's cloud path works (BLOCKED, below) |
+| `cloud-rows-only-on-A` | B, C, D, E hold no cloud row | that A's cloud path works (next rows) |
+| `cloud-served-by-A` | three requests for `llama-3.3-70b` placed on A (dummy key for `openrouter` in A's vault, base URL override to the TEST ONLY mock provider) are answered: A's terminal rows are `CLOUD`/200/`openrouter`/the model, each with an earlier cloud intent row of the same request; the mock saw each request, all from A's address | that a PEER borrows A's cloud model (NOT built: no S3 frame carries a cloud member, docs/s3/DESKTOP.md) |
+| `cloud-refused-without-key-on-B`, `cloud-member-listing-on-A` | the same request on B (no key) leaves a refused terminal row (503 `NO_PROVIDER_KEY`, egress `LOCAL`), no cloud row, no cloud member; A's `mesh status` lists class, provider, kind, model ids and nothing else | |
+| `provider-override-test-only` | A's `node.err` carries the labelled `provider-override=TEST ONLY` banner for the mock's literal address; B to E carry none | that a package refuses the variable (that is `ProviderSeamTest`) |
+| `pcap-mock-provider-flows-only-A` | the only non-node address on the bridge is the mock, talked to only by A, only on its port; the other pcap checks judge the node-to-node traffic as before (and any mock packet in the idle window fails `pcap-idle-window-silent`) | |
+| `key-leak-i-mock-provider-log` | POSITIVE CONTROL: the dummy key is in the `Authorization` header of EVERY request in the mock provider's header log (A's own key, A's own egress) and in no other header or field | |
 | `key-leak-ii/iii/iv` | the dummy key is in no decrypted frame of any node (the frame tap, with its own control), in no file of B-E (state, ledger, logs, /tmp), and not in A's ledger, trace, logs, home or the CLI and control outputs | that the key was ever USED (BLOCKED, below). The bridge pcap is NOT used for this claim: inter-node traffic is TLS 1.3 |
 | `advice-codes`, `advice-grammar` | at least 20 non-`none` advice codes over the run, all in the closed set, details in the `m=;want=;applied=;why=` form | rules (1)-(6) (NOTE: enforced by `AdviceBounds` and its property tests; the trace holds digests, not the plans) |
 | `pcap-*` | only TCP, only between node addresses, only on the mesh port, no UDP and no mDNS, and no packet at all in the idle window | **flow shape only**: anything about content. Content claims come from the frame tap |
@@ -155,7 +160,7 @@ These come from eight shortened rehearsals of the fleet on this machine and are 
 | ERR-S3-FL-2 | images "committed" | `docker build` from `fleet/Dockerfile` | the same image, reproducibly; bases are pinned by digest |
 | ERR-S3-FL-3 | ".deb and tarball with the native engine" | the packages carry no native library in S3; the staged llama.cpp build is copied into the image and found by `-Dasom.engine.lib.dir` on the CI command line | `build-app-image.sh` bundles jars and a runtime only; the node finds the engine by that property (`EngineWiring`) |
 | ERR-S3-FL-4 | `apt-get install -y ./asom_*.deb` | `/tmp/pkg/asom-desktop_*.deb` | the package is named `asom-desktop`; the path is absolute so apt treats it as a file |
-| ERR-S3-FL-5 | A's provider override to a mock provider; the key-leak positive control from its header log | not built; the lines say `BLOCKED(node-defect)` and a SUBSTITUTE control (a planted key found by the same grep, labelled) runs instead | `MeshBorrow` wires no cloud members and `MeshHooks` has no provider seam; both are `:node-core`, which this package may not edit |
+| ERR-S3-FL-5 | A's provider override to a mock provider; the key-leak positive control from its header log | BUILT (owner directive 2026-12-08, item 3): `tools/mesh/fleet/mock_provider.py` in its own container (`Dockerfile.mock`, the pinned ubuntu base plus python3) at 172.30.0.30:8080 on the internal network; A alone gets `ASOM_TEST_PROVIDER_URLS` (TEST ONLY, honoured only with the test kit, literal loopback or fleet-internal addresses only); `cloud-served-by-A` and `key-leak-i-mock-provider-log` are real checks. The earlier SUBSTITUTE control stays as `key-leak-i-b-grep-self-check` | the desktop node now has a provider seam (`ProviderSeam`, docs/s3/DESKTOP.md "Cloud members"). NOT RUN in Docker here (no Docker daemon): the five-node run is CI-only |
 | ERR-S3-FL-6 | "replay mismatches 0" | the hash chain and line shapes are verified; the re-plan is `UNAVAILABLE` | the trace holds digests of the router's inputs, and the node has no inputs export |
 | ERR-S3-FL-7 | loadgen on the Windows and macOS legs | consoles drive those legs; `asom-loadgen` exits 69 there | no control transport on those hosts in S3 |
 | ERR-S3-FL-8 | those legs on the runner's private IPv4 with per-port firewall rules the gate finds | loopback test launchers; rules printed and added as a labelled rehearsal | the test launchers use loopback and answer the Windows gate Open; a real-interface test launcher for each host is not built (not an owned path) |
@@ -265,10 +270,29 @@ fleet_assert: 33 PASS, 0 FAIL, 4 BLOCKED (VIRTUALIZED - NOT DEVICE EVIDENCE)
 
 Run 8's report, in numbers: 1 616 requests from A and B (A 789, B 801, plus D's post-revoke probe 26 in the report), 883 answered 2xx; egress `local` 1 524 and `peer` 92 (A's requests could only go to peers; B served most of its own); `failovers` `peer-unavailable` 390; kicks `EVICTED_SLOW` (A) and `EVICTED_TTFT` (B); declines `PEER_BUSY` 422, `PEER_UNAVAILABLE` 14, `PEER_UNREACHABLE` 1; peer p50 303 ms, p95 7 304 ms; attempts joined 531, one requester orphan (a B to C attempt, on a session that was not judged); sessions closed by both 39, judged 37; the idle window held 0 rows on every node and 0 packets.
 
+## 7b. Reduced local cloud scenario (RUN in the authoring session, Linux x86_64, no Docker)
+
+`tools/mesh/cloud_local.py` starts two REAL node processes from the Linux testkit (`./gradlew -p desktop :node:testkitInstall`; as root they run through `setpriv --reuid=65534`), the TEST ONLY mock provider on 127.0.0.1, drives the nodes through their consoles and then calls the SAME `fleet_assert.py` functions the fleet runs. A has the override (and the testkit variable) and a dummy key typed into its console; B has neither and lends `stories15m` (scripted engine). It is VIRTUALIZED - NOT DEVICE EVIDENCE and not the fleet: loopback interfaces, two nodes, no packaged install, no pcap. Real output of the last run:
+
+```
+PASS cloud-answers-on-A: exits [0, 0], answer text from the mock: True
+PASS peer-and-cloud-in-tandem-on-A: stories15m answered by the lending peer (exit 0, scripted engine text True)
+PASS     provider-override-test-only: TEST ONLY: A's node.err carries the labelled banner for http://127.0.0.1:39279/v1 (1 line(s)); B-E carry none ([]); node.err unread: []; ...
+PASS     cloud-served-by-A: 2 requests for llama-3.3-70b placed on A, exits [0, 0]; A's terminal rows CLOUD/200/openrouter/llama-3.3-70b: 2 (without an earlier cloud intent row: 0); the TEST ONLY mock provider saw 2 requests, 0 from an address other than A; A's terminal rows by served class {'CLOUD': 2, 'PEER': 1} (peer and cloud attempts in one router). ...
+PASS     cloud-refused-without-key-on-B: the same request on B (no key): 1 terminal row(s) for llama-3.3-70b, 0 served (0 required), statuses [503], codes ['NO_PROVIDER_KEY']; B has 0 cloud rows and cloud members [] (empty required): ...
+PASS     cloud-member-listing-on-A: A's `mesh status` lists cloud members [('cloud', 'openrouter', 2)]: class, provider, kind and model ids only (extra fields: 0)
+PASS     key-leak-i-mock-provider-log: POSITIVE CONTROL: the dummy key is in the Authorization header of 2 of 2 requests in the TEST ONLY mock provider's header log, and in no other header or field (0); ...
+PASS     key-leak-nodes-of-A-and-B: 21 files of both node homes, 0 contain the dummy key
+PASS     key-leak-grep-self-check: the same grep finds a planted copy of the key
+```
+
+What this proves: the desktop node answers a cloud model through its own member with its own key, rows and echo class are `CLOUD`, the key reaches the provider's header log and no node file. What it does not: the Docker topology, the bridge capture, the frame tap over five nodes (the unit test `ProviderSeamTest` scans the frames of a two-node pair), hosted-CI behaviour, or a real provider.
+
 ## 8. What this does not close
 
 - The hosted jobs have not run. Acceptance 3 (linux-fleet green with every line PASS) is **not met even in the rehearsal**: it ends with 4 BLOCKED lines (two node defects, two scenario limits) and one SKIP, and no hosted run exists.
-- Cloud service by A, and the original key-leak positive control, wait for a provider seam in `:node-core` (BLOCKED(node-defect)).
+- Cloud service by A and the key-leak positive control are PASS-capable now (the provider seam, the mock provider container and the real checks are built), but the five-node Docker fleet was NOT re-run after that change (no Docker daemon in the authoring session); what ran is the reduced local scenario below. The lines above in section 7 are the earlier rehearsal's output and still show the old BLOCKED text.
+- A peer borrowing another node's cloud model is NOT built (contract: no cloud member in STATE, manifest or frames); the fleet shows cloud and peer attempts in A's one router, not a borrowed cloud.
 - "B's next HELLO carries the new endpoint" and "B reused after the address change" were not exercised (Finding 5).
 - Windows and macOS: BLOCKED(node-defect) for the load generator; the console legs are unrun and do not use the runner's private address or the real gate.
 - Every device row of `docs/DEVICE_CHECKLIST_S3.md` is NEEDS-DEVICE-VALIDATION. A hosted or Docker result never closes one.

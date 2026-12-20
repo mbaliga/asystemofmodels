@@ -19,6 +19,7 @@ import xyz.mdhv.asom.contract.CostBasis
 import xyz.mdhv.asom.contract.Egress
 import xyz.mdhv.asom.contract.RouteRecord
 import xyz.mdhv.asom.desktop.ledger.JsonlLedgerSink
+import xyz.mdhv.asom.desktop.provider.ProviderSeam
 import xyz.mdhv.asom.inference.LocalEngine
 import xyz.mdhv.asom.mesh.node.ReasonToken
 import xyz.mdhv.asom.mesh.node.Clock
@@ -67,9 +68,9 @@ import xyz.mdhv.asom.meshrouter.TraceSink
  * Borrowing: a local caller's request goes through [MeshPipeline] (plan, advise within bounds, place with reservations, fail over before commit, interrupt in
  * band after commit) with three executors: this machine's engine, a paired peer (over [xyz.mdhv.asom.mesh.node.MeshNode]) and the cloud tier.
  *
- * CLOUD MEMBERS ARE NOT WIRED in this stage: the cloud executor is honest about it (it fails every attempt without sending anything), and the frozen cloud view
- * has no provider with a key, so the planner never plans a cloud attempt. The key vault exists and is tested; `CloudExecutorImpl` is internal to `:server`, and the
- * drivers behind it are not reachable from the desktop node yet (listed in docs/s3/DESKTOP.md).
+ * CLOUD MEMBERS (owner directive 2026-12-08, item 3): the providers this node holds a key for in its own vault are members of its own router ([providers], a
+ * [ProviderSeam]); a cloud attempt runs through the `:server` drivers with that key, after the pipeline's durable intent row. Cloud members are local to this
+ * node's router: no frame, state or manifest carries them, so a peer cannot borrow them and no key can travel (docs/s3/DESKTOP.md "Cloud members").
  *
  * Peer files are known only through the lender's banded STATE `held` list (catalogue file hashes) mapped through the requester's catalogue; the priors are the
  * DECLARED class priors (origin DECLARED). A requester does not fetch manifests in this stage.
@@ -93,6 +94,9 @@ class MeshBorrow(
     @Volatile private var pipelineRef: MeshPipeline? = null
     private val stateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, StateDoc>>()
 
+    /** This node's cloud members: the providers it holds a key for in its OWN vault (never the wire, never node.json), executed through the `:server` drivers. */
+    val providers = ProviderSeam(svc.vault, hooks.catalogue, hooks.providerOverride, hooks.providerDrivers ?: ProviderSeam.DEFAULT_DRIVERS, clock = { clock.nowMs() })
+
     private val pipeline: MeshPipeline
         @Synchronized get() = pipelineRef ?: build().also { pipelineRef = it }
 
@@ -102,7 +106,7 @@ class MeshBorrow(
         snapshots = { snapshot() },
         local = LocalExec(),
         peer = MeshNodePeerExecutor(requireNotNull(svc.nodeOrNull()) { "mesh node is not open" }, { pkg, pin -> PeerAlias.of(svc.stateFile.aliasKey(), pkg, pin.nodeId) }, { clock.nowMs() }),
-        cloud = NoCloud,
+        cloud = providers.executor(),
         ledger = svc.ledgerSink,
         apps = { pkg -> AppPolicy(pkg, meshAllowed = true, cloudBanned = false, deviceOnly = false, allowMeshOnMetered = true, neverCloudWhenDevicesCanAnswer = false) },
         clock = clock,
@@ -175,7 +179,7 @@ class MeshBorrow(
         val n = svc.nodeOrNull()
         val routable = svc.peers().filter { it.status == PeerStatus.PAIRED.name && it.route && it.outboundAllowed }
         val peers = routable.mapNotNull { p -> runCatching { peerView(p.pin, now) }.getOrNull() }
-        val cloud = FrozenCloudView(catalogue(), emptySet(), emptyMap(), emptyMap())
+        val cloud = providers.frozenCloud()
         return MeshSnapshot(
             nowMonoMs = now, wallNowMs = now, meshGlobalOn = true, self = selfView(now), peers = peers, cloud = cloud, tracker = emptyMap(), caps = emptyMap(), appEwmaOut = emptyMap(),
             config = xyz.mdhv.asom.meshrouter.MeshConfig(), requesterTieKey = n?.pin?.nodeId?.let { tieKey(it) },
@@ -215,10 +219,6 @@ class MeshBorrow(
                 ExecResult.Failed("LOCAL_ENGINE_ERROR", 503, contentLeft = false, breaker = false)
             }
         }
-    }
-
-    private object NoCloud : CloudExecutor {
-        override suspend fun execute(ctx: AttemptCtx): ExecResult = ExecResult.Failed("NO_PROVIDER_KEY", 503, contentLeft = false, breaker = false)
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------------ infer

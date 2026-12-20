@@ -43,6 +43,14 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+// The provider table of the desktop node (ProviderSeam): the committed fixture catalogue, as a resource. The owner's CATALOGUE_URL is OWNER-FILL, so the fixture is the table.
+tasks.processResources {
+    from(file("$projectDir/../../fixtures/catalogue.v1.json")) {
+        into("xyz/mdhv/asom/desktop/provider")
+        rename { "providers.v1.json" }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
     // loopback is allowed only with the sentinel class on the class path AND this flag (D-S3-6); this task has the sentinel (testFixtures)
