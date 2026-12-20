@@ -369,6 +369,19 @@ class PipelineTest {
         assertLedgerLaws(r, res, res.headers)
     }
 
+    @Test fun `k1 on a lender whose session then proves dead is a transport failure, not a 5 minute kick`() = runBlocking {
+        // Hosted run 50456970804: B moved to another address, A's session to it looked established, the offer got no first byte, k1 fired, and the attempt ended only when the session was
+        // lost (PEER_PEER_UNREACHABLE). A 300 s kick then kept B, reachable again 58 s later, out of every plan until the load had ended.
+        val cfg = MeshConfig(kickTtftFloorMs = 150)
+        val n = java.util.concurrent.atomic.AtomicInteger()
+        val r = rig(peers("peer-a", "peer-b", prefill = 2_000_000, ttft0 = 10), cfg = cfg, watchTickMs = 10, behaviour = { _, _ -> if (n.getAndIncrement() == 0) FakePeers.Behaviour.HangUntilCancelled(lostStatus = "PEER_PEER_UNREACHABLE") else FakePeers.Behaviour.Serve() })
+        val res = r.pipe.handle(req())
+        val first = r.peerEx.calls.first()
+        assertEquals(200, res.status, "the request is placed again and served")
+        assertEquals(0, r.pipe.kicks.strikes(first), "a lender whose session died is not kicked: the breaker owns transport failures")
+        assertEquals(null, r.pipe.kicks.view(first, r.clock.nowMs()))
+    }
+
     // ------------------------------------------------------------------------------------------------------------------------ spread
 
     @Test fun `a burst over three equal nodes spreads, no node takes more than 60 percent, and every reservation is released`() = runBlocking {

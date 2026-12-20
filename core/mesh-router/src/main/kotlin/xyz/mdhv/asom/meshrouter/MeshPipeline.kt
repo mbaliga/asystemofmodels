@@ -316,7 +316,10 @@ class MeshPipeline(
                     if (a.tier == Tier.PEER) {
                         onPeerOutcome(a.nodeId!!, result.status)
                         observedAt[a.nodeId] = snap.nowMonoMs
-                        kickBox[0]?.let { noteKick(a, it.kind, ended) }
+                        // A TTFT kick says "this lender is slow". When the attempt then ended because the SESSION was lost with it open (`PEER_UNREACHABLE`, spelled `PEER_PEER_UNREACHABLE` when the session layer reports it: the transport died, as when the lender's
+                        // address moved under a session that looked established), nothing says the lender is slow: that is a transport failure, which the breaker owns (k4), and a 5 minute kick
+                        // would keep a lender that is back on its new address out of every plan (hosted run 50456970804: B kicked at +39 s, reachable again at +97 s, never planned again).
+                        if (!result.status.endsWith("PEER_UNREACHABLE")) kickBox[0]?.let { noteKick(a, it.kind, ended) }
                     }
                     if (a.tier == Tier.CLOUD) cloudFailed++
                     if (meshActive && a.tier == Tier.CLOUD) {

@@ -147,6 +147,7 @@ class MeshNode(
 
     private val listener = MeshListener(interfaces, confirmations, config.port, onRefused = { sessionNode.inboundRefused.refused() }) { ch -> onInbound(ch) }
     private val dialer = MeshDialer(registry, { eligibleLocal() }, DialRowsNoop, gate)
+    private val dialBackoff = DialBackoff()
 
     val executor = PeerExecutor(this)
 
@@ -367,7 +368,14 @@ class MeshNode(
         if (!enabled) return SessionResult(null, "NODE_DISABLED")
         liveSession(peer)?.let { return SessionResult(it, "connected") }
         var last = "NO_ENDPOINT"
-        for (ep in order(endpoints.endpoints(peer))) {
+        val book = order(endpoints.endpoints(peer))
+        val fingerprint = book.joinToString(",") { "${it.addr}:${it.port}:${it.source.wire}" }
+        // Dial back-off: a peer whose every endpoint just failed is not dialled again by each request that wants it (hosted run 50456970804: 244 dials in 60 s toward the address B had left,
+        // one per request). The wait doubles from 2 s to the 30 s cap of the peer transport breaker; it ends at once on a success, on a different endpoint book (a HELLO announced a
+        // new address: that is the whole point of learning it) and for an owner act. Nothing is sent and no row is written while it holds: no network event takes place.
+        if (reason != ReasonToken.USER_ACTION && dialBackoff.blocked(peer.nodeId, fingerprint, clock.nowMs())) return SessionResult(null, "DIAL_BACKOFF")
+        var dialled = false
+        for (ep in book) {
             val source = EndpointSource.entries.first { it.wire == ep.source.wire }
             val path = if (ep.via == Via.OVERLAY.wire) DialPath.OVERLAY else DialPath.LAN
             val refused = dialer.preflight(reason, peer, ep.addr, ep.port, source, path)
@@ -376,12 +384,14 @@ class MeshNode(
                 continue
             }
             val dest = if (ep.addr.contains(':')) "[${ep.addr}]:${ep.port}" else "${ep.addr}:${ep.port}"
+            dialled = true
             val report = try {
                 sessionNode.dial(peer, dest, source.wire, Dialer { connectTls(peer, ep.addr, ep.port, path, ChainMode.ExpectPaired(peer)) })
             } catch (_: LedgerUnavailableException) {
                 return SessionResult(null, "LEDGER_UNAVAILABLE")
             }
             if (report.connection != null) {
+                dialBackoff.succeeded(peer.nodeId)
                 val s = sessionNode.openDialed(report, peer)
                 adopt(s)
                 awaitEstablished(s)
@@ -389,6 +399,7 @@ class MeshNode(
             }
             last = report.code
         }
+        if (dialled) dialBackoff.failed(peer.nodeId, fingerprint, clock.nowMs())
         return SessionResult(null, last)
     }
 
@@ -556,4 +567,32 @@ internal object DialRowsNoop : xyz.mdhv.asom.mesh.transport.DialRows {
     override fun intent(peer: Pin, destAddr: String, source: EndpointSource, path: DialPath) = Unit
 
     override fun outcome(peer: Pin, destAddr: String, code: String, handshakeBytes: Long?) = Unit
+}
+
+/**
+ * The per-peer back-off of [MeshNode.sessionTo] after a round of dials in which no endpoint connected. It holds only while the endpoint book is the one that failed (`fingerprint`),
+ * so a HELLO that announces a new address lifts it at once. Thread-safe; time is passed in.
+ */
+internal class DialBackoff(private val baseMs: Long = 2_000, private val capMs: Long = 30_000) {
+    private class State(var failures: Int, var untilMs: Long, var fingerprint: String)
+
+    private val peers = HashMap<String, State>()
+
+    @Synchronized fun blocked(nodeId: String, fingerprint: String, nowMs: Long): Boolean {
+        val st = peers[nodeId] ?: return false
+        if (st.fingerprint != fingerprint) {
+            peers.remove(nodeId)
+            return false
+        }
+        return nowMs < st.untilMs
+    }
+
+    @Synchronized fun failed(nodeId: String, fingerprint: String, nowMs: Long) {
+        val st = peers[nodeId]?.takeIf { it.fingerprint == fingerprint } ?: State(0, 0, fingerprint)
+        st.failures++
+        st.untilMs = nowMs + minOf(capMs, baseMs shl minOf(st.failures - 1, 20))
+        peers[nodeId] = st
+    }
+
+    @Synchronized fun succeeded(nodeId: String) { peers.remove(nodeId) }
 }

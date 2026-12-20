@@ -106,6 +106,54 @@ class NodeFacadeTest {
     }
 
     @Test
+    fun `a peer whose every endpoint just failed is not dialled again by each request, and a new address lifts the wait`() {
+        // Hosted run 50456970804: B moved, A kept dialling its old address once per request (244 dials in 60 s). The wait doubles from 2 s; a HELLO's new address, an owner act and a success end it.
+        val d = NodeKit.build("lender-gone")
+        val s = NodeKit.build("requester-dials")
+        try {
+            val (ok, hs) = pair(d, s)
+            assertTrue(ok, "ceremony: ${hs.state} ${hs.detail}")
+            val dPin = Pin.fromNodeId(d.nik.pin)!!
+            assertTrue(s.node.setRoute(dPin, true) === xyz.mdhv.asom.mesh.trust.RegistryResult.Updated)
+            d.node.close() // D leaves: every address S holds for it now refuses
+            fun dials() = s.rows!!.rows.count { it.meshKind == MeshKind.DIAL && it.phase == xyz.mdhv.asom.contract.Phase.INTENT }
+            val first = s.node.sessionTo(dPin, ReasonToken.LOCAL_CALLER_REQUEST)
+            assertNull(first.session)
+            val afterFirst = dials()
+            assertTrue(afterFirst >= 1, "the first request dials")
+            repeat(50) { assertEquals("DIAL_BACKOFF", s.node.sessionTo(dPin, ReasonToken.LOCAL_CALLER_REQUEST).code) }
+            assertEquals(afterFirst, dials(), "50 further requests inside the wait dialled nothing and wrote no row")
+            // a HELLO announced another address: the book is different, so the wait does not apply
+            s.node.learnEndpoints(dPin, listOf(xyz.mdhv.asom.mesh.wire.Endpoint("127.0.0.1", 1, xyz.mdhv.asom.mesh.wire.Via.LAN)))
+            assertNull(s.node.sessionTo(dPin, ReasonToken.LOCAL_CALLER_REQUEST).session)
+            assertTrue(dials() > afterFirst, "the new address was dialled at once")
+            // an owner act is never held back
+            val before = dials()
+            s.node.sessionTo(dPin, ReasonToken.USER_ACTION)
+            assertTrue(dials() > before, "USER_ACTION dials inside the wait")
+        } finally {
+            s.node.close(); d.node.close()
+        }
+    }
+
+    @Test
+    fun `the dial back-off doubles to its cap, ends on success and on another endpoint book`() {
+        val b = DialBackoff(baseMs = 2_000, capMs = 30_000)
+        assertTrue(!b.blocked("p", "x", 0))
+        b.failed("p", "x", 0)
+        assertTrue(b.blocked("p", "x", 1_999)); assertTrue(!b.blocked("p", "x", 2_000))
+        b.failed("p", "x", 2_000)
+        assertTrue(b.blocked("p", "x", 5_999)); assertTrue(!b.blocked("p", "x", 6_000))
+        repeat(10) { b.failed("p", "x", 100_000) }
+        assertTrue(b.blocked("p", "x", 129_999)); assertTrue(!b.blocked("p", "x", 130_000), "capped at 30 s")
+        assertTrue(!b.blocked("p", "y", 100_001), "another endpoint book is not held back")
+        b.failed("p", "y", 0); b.succeeded("p")
+        assertTrue(!b.blocked("p", "y", 1), "a success clears it")
+        b.failed("q", "x", 0)
+        assertTrue(!b.blocked("p", "x", 1), "peers do not share a wait")
+    }
+
+    @Test
     fun `an unknown peer cannot open a session and is counted`() {
         val d = NodeKit.build("lender3")
         val stranger = NodeKit.build("stranger")

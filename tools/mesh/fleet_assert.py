@@ -88,7 +88,28 @@ def read_pcap(path):
             yield ts, "other-%d" % proto, src, 0, dst, 0, 0
 
 
-def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=()):
+TEARDOWN_SLACK_MS = 3_000
+TEARDOWN_PACKETS_PER_SESSION = 16  # GOAWAY segment, its ACK, close_notify, FIN/ACK both ways, RST: 6 to 8 on the wire, 16 leaves room for a retransmitted one
+
+
+def account_teardown(rest, closes):
+    """Split [rest] (packets, as read_pcap yields them) into (accounted, unaccounted). A packet is accounted when a SESSION close or GOAWAY row of the SAME node pair, written
+    by either end within TEARDOWN_SLACK_MS of it, exists and that session has not used up TEARDOWN_PACKETS_PER_SESSION. [closes] is a list of (ts_ms, frozenset({ip_x, ip_y}), session_id).
+    A session that closes in the idle window (the node's own idle rule, rows on both nodes) legitimately puts its own teardown on the wire; anything else is not explained by a row."""
+    used = {}
+    ok, left = [], []
+    for p in sorted(rest, key=lambda q: q[0]):
+        pair = frozenset((p[2], p[4]))
+        hit = next((c for c in closes if c[1] == pair and abs(c[0] - p[0]) <= TEARDOWN_SLACK_MS and used.get(c[2], 0) < TEARDOWN_PACKETS_PER_SESSION), None)
+        if hit:
+            used[hit[2]] = used.get(hit[2], 0) + 1
+            ok.append(p)
+        else:
+            left.append(p)
+    return ok, left
+
+
+def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=(), closes=()):
     pk = list(read_pcap(pcap))
     out.emit("PASS" if pk else "FAIL", "pcap-non-vacuous", f"{len(pk)} IPv4 TCP/UDP packets on the bridge (BPF `ip and (tcp or udp)`; ARP, IPv6 ND/MLD and IGMP are outside the filter by construction, and IPv6 is disabled on the network)")
     foreign = [p for p in pk if p[1] != "tcp"]
@@ -105,8 +126,16 @@ def pcap_checks(out, pcap, node_ips, port, idle, gone_ips=()):
         # A node that moved to another address leaves a TCP connection that its peers' kernels keep retransmitting into (tcp_retries2 allows about 15 minutes): data segments toward the OLD
         # address, with the exponential back-off. That is the kernel answering a vanished peer, not a node initiating anything; they are counted and listed apart, never silently dropped.
         stale = [p for p in n if gone_ips and p[4] in gone_ips and p[6] & 0x18 == 0x18]
-        rest = [p for p in n if p not in stale]
-        out.emit("PASS" if not rest else "FAIL", "pcap-idle-window-silent", f"{len(rest)} TCP/UDP packets in the idle window of {(idle[1] - idle[0]) // 1000} s (mesh enabled, A-E lending, no caller)")
+        rest0 = [p for p in n if p not in stale]
+        # A session the node closes by its own idle rule INSIDE the window writes its teardown (GOAWAY, close_notify, FIN/RST, ACKs); the SESSION close and GOAWAY:idle rows of both nodes are the
+        # evidence, and a packet is explained only by a row of the same node pair within TEARDOWN_SLACK_MS (run 50456970804: 35 packets = 15 kernel retransmissions + 20 teardown packets of 7 idle closes
+        # at +36 to +39 s and +163 to +169 s; the earlier 45 s window ended before the first idle close and so never saw one).
+        torn, rest = account_teardown(rest0, closes)
+        fmt = lambda p: f"+{(p[0] - idle[0]) / 1000:.1f}s {p[2]}:{p[3]}>{p[4]}:{p[5]} flags=0x{p[6]:02x}"
+        out.emit("PASS" if not rest else "FAIL", "pcap-idle-window-silent", f"{len(rest)} TCP/UDP packets in the idle window of {(idle[1] - idle[0]) // 1000} s (mesh enabled, A-E lending, no caller) that no SESSION close or GOAWAY row of the same node pair explains"
+                 + (f"; first: {'; '.join(fmt(p) for p in rest[:12])}" if rest else ""))
+        if torn:
+            out.emit("NOTE", "pcap-idle-session-teardown", f"{len(torn)} packets in the idle window are the teardown of {len({c[2] for c in closes if any(c[1] == frozenset((p[2], p[4])) and abs(c[0] - p[0]) <= TEARDOWN_SLACK_MS for p in torn)})} sessions the nodes closed by their own idle rule (rows SESSION close / GOAWAY:idle within {TEARDOWN_SLACK_MS // 1000} s on the same node pair, at most {TEARDOWN_PACKETS_PER_SESSION} packets per session)")
         if stale:
             out.emit("NOTE", "pcap-idle-kernel-retransmissions", f"{len(stale)} data segments in the idle window toward {sorted(gone_ips)} (the address B left); they are one stale connection's TCP retransmissions with back-off, sent by the kernel of the peer that still held it")
     flows = {}
@@ -338,7 +367,19 @@ def run_all(run, report_path, key_file, evidence):
                 if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME" and r.get("peerNode") == tags["B"] and (r.get("ts") or 0) > t_ip:
                     k = (r.get("status"), r.get("meshCode"))
                     a_out[k] = a_out.get(k, 0) + 1
-            diag = f"A's DIAL outcomes toward B after the move (destAddr, code, source): {sorted(by_dial.items(), key=str)}; A's placement intents on B after the move: {len(a_intents)}; their outcomes (status, code): {sorted(a_out.items(), key=str)}"
+            # a kick (S3_PLAN 4.4, 5 min back-off) keeps a lender out of every plan until it ends; the trace names the kicked node by its full id (not its tag), so list every kick of A after the move
+            kicks = []
+            try:
+                with open(os.path.join(A["dir"], "trace.jsonl"), encoding="utf-8") as f:
+                    for line in f:
+                        if '"kick"' in line:
+                            k = json.loads(line)
+                            if k.get("kind") == "kick" or k.get("t", 0) > t_ip:
+                                kicks.append(f"{str(k.get('node'))[:6]} {k.get('kind')} at +{(k.get('t', 0) - t_ip) // 1000}s until +{(int(k.get('until', 0)) - t_ip) // 1000}s")
+            except (OSError, ValueError, TypeError):
+                kicks = ["trace unreadable"]
+            diag = (f"A's DIAL outcomes toward B after the move (destAddr, code, source): {sorted(by_dial.items(), key=str)}; A's placement intents on B after the move: {len(a_intents)}; their outcomes (status, code): {sorted(a_out.items(), key=str)}; "
+                    f"A's kicks (node prefix, kind, time relative to the move): {kicks[-6:]}; the load ended at +{(load_end - t_ip) // 1000}s")
             out.emit("FAIL", "b-reused-after-ip-change", f"B dialled A {len(b_dials)} times after the move but A placed {len(served)} served attempts on B; {diag}")
             out.emit("FAIL", "b-endpoint-from-hello", f"A connected to the new address {len(a_dials)} times (address sources {src}); {diag}")
     else:
@@ -469,7 +510,16 @@ def run_all(run, report_path, key_file, evidence):
     pp = os.path.join(run, "bridge.pcap")
     if os.path.isfile(pp):
         gone = {meta["nodes"]["B"]["ip"]} if meta.get("chaos", {}).get("ipChangeBMs") else set()
-        pcap_checks(out, pp, ips, meta.get("meshPort", 11436), idle, gone)
+        tag2ips = {v["tag"]: {v["ip"]} | ({meta.get("bNewIp")} if k == "B" else set()) for k, v in meta["nodes"].items()}
+        closes = []
+        for n in nodes:
+            for r in n["rows"]:
+                if r.get("meshKind") in ("SESSION", "CONTROL") and (r.get("meshCode") == "close" or str(r.get("meshCode", "")).startswith("GOAWAY")) and r.get("peerNode") in tag2ips and (r.get("ts") or 0):
+                    me = tag2ips.get(tags.get(n["name"]), set())
+                    for a in me:
+                        for b in tag2ips[r["peerNode"]]:
+                            closes.append((r["ts"], frozenset((a, b)), r.get("sessionId") or (n["name"] + str(r["ts"]))))
+        pcap_checks(out, pp, ips, meta.get("meshPort", 11436), idle, gone, closes)
     else:
         out.emit("FAIL", "pcap-non-vacuous", "no bridge.pcap")
     print(f"fleet_assert: {sum(1 for s, _, _ in out.lines if s == 'PASS')} PASS, {out.fails} FAIL, {sum(1 for s, _, _ in out.lines if s == 'BLOCKED')} BLOCKED ({LABEL})")
@@ -565,6 +615,15 @@ def selftest():
                 pcap_checks(o, p, ips, 11436, idle)
             return {n: s for s, n, _ in o.lines}
 
+        def run_pcap_closes(pk, idle, closes):
+            p = os.path.join(d, "z.pcap")
+            open(p, "wb").write(_pcap(pk))
+            o = Out()
+            import io, contextlib
+            with contextlib.redirect_stdout(io.StringIO()):
+                pcap_checks(o, p, ips, 11436, idle, (), closes)
+            return {name: st for st, name, _ in o.lines}
+
         def run_pcap_gone(pk, idle):
             p = os.path.join(d, "y.pcap")
             open(p, "wb").write(_pcap_flags(pk))
@@ -579,6 +638,12 @@ def selftest():
         check("pcap: a UDP 5353 packet fails the no-mDNS and TCP-only checks", run_pcap(good + [(1020, "udp", "172.30.0.11", 5353, "224.0.0.251", 5353)])["pcap-no-mdns"] == "FAIL")
         r2 = run_pcap_gone(good + [(5500, "tcp", "172.30.0.11", 11436, "172.30.0.99", 55222)], (5000, 6000))
         check("pcap: a retransmission toward an address that left is a NOTE, not a failure", r2.get("pcap-idle-window-silent") == "PASS" and r2.get("pcap-idle-kernel-retransmissions") == "NOTE")
+        tcl = [(5500, frozenset(("172.30.0.11", "172.30.0.12")), "s1")]
+        pk = [(5490 + i * 10, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436) for i in range(5)]
+        check("pcap: the teardown of a session that a close row explains passes and is a NOTE", run_pcap_closes(pk, (5000, 6000), tcl).get("pcap-idle-window-silent") == "PASS" and run_pcap_closes(pk, (5000, 6000), tcl).get("pcap-idle-session-teardown") == "NOTE")
+        check("pcap: a packet far from every close row fails", run_pcap_closes(pk + [(15000, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436)], (5000, 20000), tcl).get("pcap-idle-window-silent") == "FAIL")
+        check("pcap: a packet of ANOTHER node pair is not explained by the close", run_pcap_closes([(5500, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436)], (5000, 6000), [(5500, frozenset(("172.30.0.13", "172.30.0.12")), "s2")]).get("pcap-idle-window-silent") == "FAIL")
+        check("pcap: more than the per-session budget fails", run_pcap_closes([(5500 + i, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436) for i in range(TEARDOWN_PACKETS_PER_SESSION + 1)], (5000, 6000), tcl).get("pcap-idle-window-silent") == "FAIL")
         check("pcap: a packet in the idle window fails it", run_pcap(good + [(5500, "tcp", "172.30.0.11", 40000, "172.30.0.12", 11436)], (5000, 6000))["pcap-idle-window-silent"] == "FAIL")
         check("pcap: a foreign address fails", run_pcap(good + [(1030, "tcp", "172.30.0.11", 40000, "8.8.8.8", 11436)])["pcap-only-node-addresses"] == "FAIL")
         check("pcap: a packet off the mesh port fails", run_pcap(good + [(1040, "tcp", "172.30.0.11", 40000, "172.30.0.12", 22)])["pcap-only-mesh-port"] == "FAIL")

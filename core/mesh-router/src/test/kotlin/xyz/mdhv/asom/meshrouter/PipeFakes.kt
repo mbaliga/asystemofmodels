@@ -52,7 +52,8 @@ class FakePeers(
         class FailBeforeContent(val status: String = "PEER_UNREACHABLE") : Behaviour
         class FailAfterContent(val status: String = "PEER_LOST", val lost: Boolean = true, val chunksFirst: List<String> = emptyList()) : Behaviour
         data object LedgerDown : Behaviour
-        class HangUntilCancelled(val firstByteAfterMs: Long = Long.MAX_VALUE) : Behaviour
+        /** [lostStatus]: after the cancel the session turns out to be dead (the lender's address moved), so the attempt ends as a lost peer, not as a cancelled one. */
+        class HangUntilCancelled(val firstByteAfterMs: Long = Long.MAX_VALUE, val lostStatus: String? = null) : Behaviour
     }
 
     val calls = CopyOnWriteArrayList<String>()
@@ -96,6 +97,10 @@ class FakePeers(
                 ledger.events += "content:${ctx.attemptId}"
                 var waited = 0L
                 while (!ctx.cancel.isCancelled && waited < 5_000) { delay(5); waited += 5; if (waited >= b.firstByteAfterMs) ctx.progress.firstByte(1) }
+                if (b.lostStatus != null) {
+                    ledger.append(peerRow(ctx, Phase.OUTCOME, 599, node, "PEER_UNREACHABLE"))
+                    return ExecResult.Failed(b.lostStatus, 502, contentLeft = true, outcomeObserved = false, peer = info)
+                }
                 ledger.append(peerRow(ctx, Phase.OUTCOME, 499, node, "CANCELLED"))
                 return ExecResult.Failed(if (ctx.cancel.isCancelled) "PEER_CANCELLED" else "OFFER_TIMEOUT", 502, contentLeft = true, peer = info, breaker = false)
             }
