@@ -194,23 +194,57 @@ public final class AppleLeaf: @unchecked Sendable {
     public func current(nowEpochSec: Int64) throws -> (identity: SecIdentity, node: SecCertificate) {
         try lock.withLock {
             if let c = cached, c.notAfter - nowEpochSec > Issuer.renewBeforeExpirySec { return (c.identity, c.node) }
-            let leafKey = P256.Signing.PrivateKey()
+            let label = service + ".leaf"
             let nodeDer = try Issuer.nodeCertificate(nik: nik, serial: randomSerial(), createdEpochSec: nowEpochSec)
-            let leafDer = try Issuer.leafCertificate(nik: nik, leafSpki: SpkiP256.encode(leafKey.publicKey), serial: randomSerial(), nowEpochSec: nowEpochSec)
+            #if os(macOS)
+            // TEST/CI tier: the leaf key is CREATED inside the CI file keychain (see ciPermanentKey), never imported into it as a reference.
+            var ciKey: P256.Signing.PublicKey?
+            if case .ciFileKeychain = tier { ciKey = try AppleLeaf.ciPermanentKey(label: label, tier: tier) }
+            #else
+            let ciKey: P256.Signing.PublicKey? = nil
+            #endif
+            let leafKey: P256.Signing.PrivateKey? = ciKey == nil ? P256.Signing.PrivateKey() : nil
+            guard let leafPub = ciKey ?? leafKey?.publicKey else { throw IdentityError.keyUnusable }
+            let leafDer = try Issuer.leafCertificate(nik: nik, leafSpki: SpkiP256.encode(leafPub), serial: randomSerial(), nowEpochSec: nowEpochSec)
             guard let node = SecCertificateCreateWithData(nil, Data(nodeDer) as CFData), let leaf = SecCertificateCreateWithData(nil, Data(leafDer) as CFData) else { throw IdentityError.certificate }
-            let identity = try AppleLeaf.makeIdentity(key: leafKey, cert: leaf, label: service + ".leaf", tier: tier)
+            let identity = try AppleLeaf.makeIdentity(key: leafKey, cert: leaf, label: label, tier: tier)
             cached = (identity, node, nowEpochSec + CertTemplates.leafLifetimeSec)
             return (identity, node)
         }
     }
 
     /// Adds the key and the certificate to the Keychain (this device only) and asks for the identity that pairs them.
-    private static func makeIdentity(key: P256.Signing.PrivateKey, cert: SecCertificate, label: String, tier: KeychainTier) throws -> SecIdentity {
-        let attrs: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPrivate, kSecAttrKeySizeInBits: 256]
+    #if os(macOS)
+    /// TEST/CI tier only. Hosted run 155695523351 showed `SecItemAdd` of a `SecKey` REFERENCE (`kSecValueRef`, a key made with `SecKeyCreateWithData`) fails in an unsigned
+    /// process in every variant (-34018 plain; -25304 with the data-protection keychain off or the CI keychain named) while generic-password adds into that same keychain
+    /// succeed. So the CI tier never adds a key: it asks Security to CREATE a permanent P-256 key directly inside the CI file keychain (legacy file keychains accept that
+    /// unsigned) and returns its public half. `makeIdentity` then adds only the certificate and the identity query pairs the two. UNVERIFIED on a runner until the next CI run.
+    static func ciPermanentKey(label: String, tier: KeychainTier) throws -> P256.Signing.PublicKey {
+        guard let kc = try tier.target(forAdd: true)[kSecUseKeychain] else { throw IdentityError.keyUnusable }
+        let tag = Data(label.utf8)
+        let params: [CFString: Any] = [
+            kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256, kSecAttrIsPermanent: true, kSecUseKeychain: kc, kSecAttrLabel: label, kSecAttrApplicationTag: tag,
+        ]
         var err: Unmanaged<CFError>?
-        guard let secKey = SecKeyCreateWithData(key.x963Representation as CFData, attrs as CFDictionary, &err) else { throw IdentityError.keyUnusable }
+        guard let priv = SecKeyCreateRandomKey(params as CFDictionary, &err) else {
+            let code = err.map { CFErrorGetCode($0.takeRetainedValue()) } ?? Int(errSecParam)
+            throw IdentityError.keychain(Int32(truncatingIfNeeded: code))
+        }
+        guard let pub = SecKeyCopyPublicKey(priv), let raw = SecKeyCopyExternalRepresentation(pub, nil) as Data?, let key = try? P256.Signing.PublicKey(x963Representation: raw) else { throw IdentityError.keyUnusable }
+        return key
+    }
+    #endif
+
+    private static func makeIdentity(key: P256.Signing.PrivateKey?, cert: SecCertificate, label: String, tier: KeychainTier) throws -> SecIdentity {
         let search = try tier.target(forAdd: false)
-        for cls in [kSecClassKey, kSecClassCertificate] { SecItemDelete([kSecClass: cls, kSecAttrLabel: label].merging(search) { a, _ in a } as CFDictionary) }
+        var secKeyToAdd: SecKey?
+        if let key {
+            let attrs: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPrivate, kSecAttrKeySizeInBits: 256]
+            var err: Unmanaged<CFError>?
+            guard let k = SecKeyCreateWithData(key.x963Representation as CFData, attrs as CFDictionary, &err) else { throw IdentityError.keyUnusable }
+            secKeyToAdd = k
+        }
+        for cls in (key == nil ? [kSecClassCertificate] : [kSecClassKey, kSecClassCertificate]) { SecItemDelete([kSecClass: cls, kSecAttrLabel: label].merging(search) { a, _ in a } as CFDictionary) }
         // iOS (and a macOS process that carries a keychain-access-groups entitlement) uses the data-protection keychain: `kSecAttrAccessible` and `kSecAttrSynchronizable`
         // belong to it. An unsigned macOS process (swift test, the CI integration run) gets errSecMissingEntitlement (-34018) from SecItemAdd for them. The 2026-12-12 triage
         // dropped the two attributes and relied on the default file keychain; hosted run 155171793922 showed that SecItemAdd of the key STILL answers -34018 with a
@@ -222,9 +256,12 @@ public final class AppleLeaf: @unchecked Sendable {
         let tierAttrs: [CFString: Any] = [kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, kSecAttrSynchronizable: kCFBooleanFalse as Any]
         #endif
         let addTarget = try tier.target(forAdd: true)
-        let addKey: [CFString: Any] = [kSecClass: kSecClassKey, kSecValueRef: secKey, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }.merging(addTarget) { a, _ in a }
-        var st = SecItemAdd(addKey as CFDictionary, nil)
-        guard st == errSecSuccess else { throw IdentityError.keychain(st) }
+        var st: OSStatus = errSecSuccess
+        if let secKeyToAdd {  // nil in the CI tier: the key was created permanent in the CI keychain (ciPermanentKey)
+            let addKey: [CFString: Any] = [kSecClass: kSecClassKey, kSecValueRef: secKeyToAdd, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }.merging(addTarget) { a, _ in a }
+            st = SecItemAdd(addKey as CFDictionary, nil)
+            guard st == errSecSuccess else { throw IdentityError.keychain(st) }
+        }
         let addCert: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }.merging(addTarget) { a, _ in a }
         st = SecItemAdd(addCert as CFDictionary, nil)
         guard st == errSecSuccess else { throw IdentityError.keychain(st) }
@@ -260,10 +297,57 @@ public enum KeychainDiagnostics {
             lines.append("generic-password add [\(name)]: \(gst)")
             SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: gp, kSecAttrAccount: gp] as CFDictionary)
         }
+        lines += probeCreatedKeyAndPkcs12(tier: tier)
         return lines
         #else
         return ["tier: " + tier.label + " (probe is macOS-only)"]
         #endif
     }
+
+    #if os(macOS)
+    /// A THROWAWAY P-256 key and self-signed certificate (CN=asom-probe-throwaway) as a PKCS#12 (password `probe`, made with openssl -legacy). It protects nothing: it exists only so the
+    /// PKCS#12 import variants below have something to import. Never used for a real identity.
+    private static let throwawayP12 = "MIIDkgIBAzCCA1gGCSqGSIb3DQEHAaCCA0kEggNFMIIDQTCCAjcGCSqGSIb3DQEHBqCCAigwggIkAgEAMIICHQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQI482/2iBKhkMCAggAgIIB8D1Atz0JLiXZbNsOValqLzH3mhcCZvgUhu+2AIrL3guj+pT/dfjqRBY6s3Tk2Ox8XSQv+8akQfeUsKRofktoh4q/yUFmXNMocZgu2n/73uT1HMo5raLNWdo884Jy4Cz4d4oUEB/yz7NukHW/H+nar6ZG4vtfJFZeIwprstQjmI+U/R9BMjqIw8WCziSjnMs2LPl2LWcetWwIW1h3a36jzAipTrvryp2qh6l/yyWUMKJLQf0N677IDRzh3zSMv9UqGtGpv4cAtcvF4LBO+LGq2M0iZYEDG4PaTc0z4CzdN4JS4JqQfAcZgJSXupVj4UVRJCso55x6AQ+ccAlzT9q9ayvwNk69F5D9QePFgS4V8P/5u4TsuYq1THeznpQCkBD778ARFT2dg049DTfFDAaUzxy0sgDxfhZv1UK83KQpbMfQZZWOFReBDalxMbKE6uq4KD0fGq24RxQmXyM5vwdtdKc1fE3jKXx0MoKGSuCvEP6e0LR4pV2xSncAQ4OAvvggl6J6F4fTOJGHXf4yAfND8Nq63gsu9H6OJ/lzWIasU6IH+nCHKQUZNiAc2f92ZTniXLHmYcCdBiCE63/c3R9p/Qq7kdPrRbw7m8iDlPymTjiI4nuZjQK54hWm7DD/qMFbIQFNKdyNxe2D87wJOyuZmEAwggECBgkqhkiG9w0BBwGggfQEgfEwge4wgesGCyqGSIb3DQEMCgECoIG0MIGxMBwGCiqGSIb3DQEMAQMwDgQIoXr0tfI63WQCAggABIGQ3mWEDNyhhAY50YjI4ELJYmn0i9EDW422fRyrTr5xl6Sprmi11HSQSiIgyRwa0xxsp1gavDAuBzxJnOzYv7g3Mgfy/UbaSFdX8OdafQax8q4rRGLcs/XN2WeojJboP3EbaBpJlc41kaC+UKdFaCIheWRmq5VraQ3Mest8hJtmEJqwgZpIedYws9AjdZaBhfCBMSUwIwYJKoZIhvcNAQkVMRYEFKnhTq6yhIQ4oUymhCd0EiMDwIy0MDEwITAJBgUrDgMCGgUABBSyY3MoTiJkpo+B/tBYPy+xoibAmQQId2l5XAUZVasCAggA"
+
+    /// Variants for the CI tier decision: (a) the key CREATED permanent in the explicit keychain (the route `AppleLeaf.ciPermanentKey` takes) and its lookup, (b) a PKCS#12 import
+    /// with `kSecImportToMemoryOnly` (no keychain write at all), (c) a PKCS#12 import into the explicit keychain.
+    static func probeCreatedKeyAndPkcs12(tier: KeychainTier) -> [String] {
+        var lines: [String] = []
+        func msg(_ st: OSStatus) -> String { "\(st) " + (SecCopyErrorMessageString(st, nil) as String? ?? "") }
+        if tier != .platform, let kc = try? tier.target(forAdd: true)[kSecUseKeychain] {
+            let label = "xyz.mdhv.asom.mesh.probe." + UUID().uuidString
+            let params: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256, kSecAttrIsPermanent: true, kSecUseKeychain: kc, kSecAttrLabel: label,
+                                           kSecAttrApplicationTag: Data(label.utf8)]
+            var err: Unmanaged<CFError>?
+            if let k = SecKeyCreateRandomKey(params as CFDictionary, &err) {
+                lines.append("SecKeyCreateRandomKey permanent [explicit keychain]: ok, public key " + (SecKeyCopyPublicKey(k) == nil ? "MISSING" : "present"))
+                var out: CFTypeRef?
+                let q: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrLabel: label, kSecReturnRef: true, kSecMatchLimit: kSecMatchLimitOne, kSecMatchSearchList: [kc] as CFArray]
+                lines.append("  find that key by label with kSecMatchSearchList: " + msg(SecItemCopyMatching(q as CFDictionary, &out)))
+                SecItemDelete([kSecClass: kSecClassKey, kSecAttrLabel: label, kSecMatchSearchList: [kc] as CFArray] as CFDictionary)
+            } else {
+                let code = err.map { CFErrorGetCode($0.takeRetainedValue()) } ?? -1
+                lines.append("SecKeyCreateRandomKey permanent [explicit keychain]: failed, CFError code \(code)")
+            }
+        }
+        guard let der = Data(base64Encoded: throwawayP12) else { return lines + ["pkcs12 probe: embedded blob did not decode"] }
+        if #available(macOS 15.0, *) {
+            let memOnly: [CFString: Any] = [kSecImportExportPassphrase: "probe", kSecImportToMemoryOnly: true]
+            var items: CFArray?
+            let mst = SecPKCS12Import(der as CFData, memOnly as CFDictionary, &items)
+            var detail = ""
+            if mst == errSecSuccess, let first = (items as? [[String: Any]])?.first { detail = first[kSecImportItemIdentity as String] == nil ? " (no identity returned)" : " (identity returned)" }
+            lines.append("PKCS12 import [memory only]: " + msg(mst) + detail)
+        } else {
+            lines.append("PKCS12 import [memory only]: needs macOS 15")
+        }
+        if tier != .platform, let kc = try? tier.target(forAdd: true)[kSecUseKeychain] {
+            var items2: CFArray?
+            let kst = SecPKCS12Import(der as CFData, [kSecImportExportPassphrase: "probe", kSecImportExportKeychain: kc] as CFDictionary, &items2)
+            lines.append("PKCS12 import [explicit keychain]: " + msg(kst))
+        }
+        return lines
+    }
+    #endif
 }
 #endif
