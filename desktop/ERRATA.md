@@ -93,6 +93,7 @@ implements, the CONSERVATIVE reading was taken and is recorded here. Nothing was
 | 2026-12-17 | 2de30e2a | f7045241 | engine: linux-aarch64 C++ runtime isolation; core: PeerExecutor SessionClosedForSend, accepted peer attempt counts as contentLeft Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-18 | f7045241 | 603e3333 | core: mesh-router AWAIT_TIMEOUT after accepted offer counts as content left Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-19 | 603e3333 | 292ed397 | core/mesh: fair session lock (CANCEL no longer starved); core/mesh dead-path session close after 90 s silence Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-20 | 292ed397 | 4383df86 | core/mesh: per-peer dial back-off in MeshNode.sessionTo; core/mesh-router: no kick for PEER_UNREACHABLE Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-DL2-13 (orchestrator, first hosted run 2026-09-30): three defects only a hosted run could show
 
