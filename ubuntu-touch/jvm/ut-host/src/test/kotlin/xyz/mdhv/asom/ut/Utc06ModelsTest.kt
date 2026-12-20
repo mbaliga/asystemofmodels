@@ -257,15 +257,22 @@ class Utc06ModelsTest {
                 while (true) received += frames.poll() ?: break
             }
 
+            // Frames are counted per type as they arrive, and an await is satisfied by the n-th occurrence overall. A frame that arrives while an
+            // earlier step is waiting for another type (e.g. the cancel's own download.done landing before the sync() `rows` reply, when the cancel is
+            // handled before the gated body read is reached) is therefore not lost to the later await for it.
+            val arrived = HashMap<String, Int>()
+            val awaited = HashMap<String, Int>()
+
             fun await(type: String, n: Int) {
-                var seen = 0
+                val target = (awaited[type] ?: 0) + n
+                awaited[type] = target
                 val end = System.nanoTime() + 20_000_000_000L
-                while (seen < n) {
+                while ((arrived[type] ?: 0) < target) {
                     val left = (end - System.nanoTime()) / 1_000_000
                     assertTrue(left > 0, "${v.id}: timed out waiting for $n x $type; received ${received.map { frameType(it) }}")
                     val f = frames.poll(left, TimeUnit.MILLISECONDS) ?: continue
                     received += f
-                    if (frameType(f) == type) seen++
+                    frameType(f).let { arrived[it] = (arrived[it] ?: 0) + 1 }
                 }
             }
 
@@ -401,6 +408,17 @@ class Utc06ModelsTest {
             ),
             minimumVectors = 38, vectors = vectors.size,
         )
+    }
+
+    /** UTC06-015 repeated: its cancel can be handled before or after the gated body read, and both orders must pass (LOOP_N raises the count). */
+    @Test
+    fun resumeVectorIsOrderIndependent() {
+        val n = (System.getenv("LOOP_N") ?: "25").toInt()
+        val v = UtcVectors.load("UTC06-models.json", "UTC06").first { it.id == "UTC06-015" }
+        var fail = 0
+        for (i in 1..n) try { runSession(v, Laws("UTC06")) } catch (e: AssertionError) { fail++; println("UTC06-015 loop failure $i ${e.message?.take(200)}") }
+        println("LOOPRESULT fail=$fail of $n")
+        assertEquals(0, fail)
     }
 
     @Test
