@@ -33,10 +33,24 @@ if ! kill -0 "$bp" 2>/dev/null; then
 fi
 
 set +e
-TEST_RUNNER_ASOM_MESH_BRIDGE="$bridge" xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination "id=$udid" -derivedDataPath build/dd \
-  -only-testing:AsomMobileUITests/MeshE2EUITests -test-timeouts-enabled YES -maximum-test-execution-time-allowance 2700 \
-  -resultBundlePath "out/$kind.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "out/$kind.log"
-xc=${PIPESTATUS[0]}
+run_xcodebuild() {
+  rm -rf "out/$kind.xcresult"
+  TEST_RUNNER_ASOM_MESH_BRIDGE="$bridge" xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination "id=$udid" -derivedDataPath build/dd \
+    -only-testing:AsomMobileUITests/MeshE2EUITests -test-timeouts-enabled YES -maximum-test-execution-time-allowance 2700 \
+    -resultBundlePath "out/$kind.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "out/$kind.log"
+  return "${PIPESTATUS[0]}"
+}
+run_xcodebuild
+xc=$?
+# ONE bounded retry, and only for the known simulator infrastructure error on the very first launch of the app ("Failed to get background assertion ... Timed out while
+# acquiring background assertion": the freshly erased simulator was still starting system apps, hosted run 156261590467 showed 'Waiting on System App' for minutes) while
+# the scenario had not yet taken a single step (the bridge saw no pairing request). Any assertion failure, and any failure after the scenario began, is never retried.
+if [ "$xc" -ne 0 ] && grep -q 'Timed out while acquiring background assertion' "out/$kind.log" && ! ls "$bridge"/*.want-uri.* >/dev/null 2>&1; then
+  echo "WARNING: simulator infrastructure error on the first app launch before any scenario step; retrying the test run once (first log kept as out/$kind.attempt1.log)"
+  cp "out/$kind.log" "out/$kind.attempt1.log"
+  run_xcodebuild
+  xc=$?
+fi
 if [ "$xc" -ne 0 ]; then kill "$bp" 2>/dev/null; fi
 wait "$bp"
 bc=$?

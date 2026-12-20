@@ -185,7 +185,7 @@ final class MeshE2EUITests: XCTestCase {
         flip("mesh.switch")
         tap("mesh.consent.yes")
         XCTAssertTrue(any("mesh.link.field").waitForExistence(timeout: 20), "turning on must show the pairing section")
-        XCTAssertFalse(any("mesh.message").exists, "the identity key and the ledger opened without an error")
+        XCTAssertFalse(any("mesh.message").exists, "the identity key and the ledger opened without an error; the app said: \(label("mesh.message"))")
         attach("devices-on")
 
         // 3. a wrong code on the lender: refused, nothing paired; then the right code pairs; then a second lender

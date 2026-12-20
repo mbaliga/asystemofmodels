@@ -119,7 +119,8 @@ final class MeshController: ObservableObject {
             keyTier = "key held on this device only"
             return c
         } catch {
-            message = "Could not start: the identity key or the ledger could not be opened, so nothing was created."
+            // The reason is shown (an error code or case name; never key material) so a failed first run names its cause instead of only the symptom.
+            message = "Could not start: the identity key or the ledger could not be opened, so nothing was created. Reason: \(String(describing: error))"
             return nil
         }
     }
