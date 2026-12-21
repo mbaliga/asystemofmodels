@@ -4,7 +4,8 @@
 // Trust: the verify block hands the presented chain to `PeerChainVerifier` and to nothing else. SecTrust is never evaluated, the system roots are never consulted
 // and a certificate the OS would call valid is not thereby trusted. TLS 1.3 only (min = max), no session resumption, no tickets, no false start, no 0-RTT (the
 // client never sends early data), ALPN `asom-mesh/1` checked inside the verify block and again from the ready connection's metadata, and no SNI is sent because
-// the peer is dialled by IP literal (RFC 6066 forbids a literal address as a server name); a server_name in the metadata is a refusal.
+// the peer is dialled by IP literal (RFC 6066 forbids a literal address as a server name); a server_name in the metadata is a refusal unless it is only the dialled literal
+// echoed back by Network.framework (`ServerNamePolicy`; hosted run 156308391157 showed the framework reports it).
 // Cellular is prohibited on the connection's parameters, and the peer path (lan or overlay) is read from the connected interface, never guessed.
 //
 // Evidence level: COMPILED BY CI ONLY (macos-26). Written on a Linux builder with no Network.framework; UNVERIFIED until a hosted run has been seen.
@@ -38,12 +39,13 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         var rejection: ChainReject?
         var alpnOk = false
         var sawServerName = false
+        var serverName = "nil"
         var verifyRan = false
         var chainLen = -1
         var lastError = ""
         func set(_ f: () -> Void) { lock.withLock(f) }
-        func snapshot() -> (verifyRan: Bool, chainLen: Int, alpnOk: Bool, sawServerName: Bool, rejection: ChainReject?, pin: Pin?, lastError: String) {
-            lock.withLock { (verifyRan, chainLen, alpnOk, sawServerName, rejection, pin, lastError) }
+        func snapshot() -> (verifyRan: Bool, chainLen: Int, alpnOk: Bool, sawServerName: Bool, serverName: String, rejection: ChainReject?, pin: Pin?, lastError: String) {
+            lock.withLock { (verifyRan, chainLen, alpnOk, sawServerName, serverName, rejection, pin, lastError) }
         }
     }
 
@@ -91,6 +93,7 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         if let id = sec_identity_create_with_certificates(local.identity, [local.node] as CFArray) { sec_protocol_options_set_local_identity(sec, id) }
         let registry = self.registry
         let clock = self.clock
+        let dialedAddress = endpoint.addr
         sec_protocol_options_set_verify_block(sec, { metadata, _, complete in
             var chain: [[UInt8]] = []
             sec_protocol_metadata_access_peer_certificate_chain(metadata) { cert in
@@ -99,9 +102,10 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             }
             var alpn: String?
             if let p = sec_protocol_metadata_get_negotiated_protocol(metadata) { alpn = String(cString: p) }
-            let sawName = sec_protocol_metadata_get_server_name(metadata) != nil
-            verdicts.set { verdicts.verifyRan = true; verdicts.chainLen = chain.count; verdicts.alpnOk = alpn == NetworkPeerDialer.alpn; verdicts.sawServerName = sawName }
-            guard alpn == NetworkPeerDialer.alpn, !sawName else { complete(false); return }
+            let reportedName = sec_protocol_metadata_get_server_name(metadata).map { String(cString: $0) }
+            let nameOk = ServerNamePolicy.acceptable(reported: reportedName, dialedAddress: dialedAddress)
+            verdicts.set { verdicts.verifyRan = true; verdicts.chainLen = chain.count; verdicts.alpnOk = alpn == NetworkPeerDialer.alpn; verdicts.sawServerName = !nameOk; verdicts.serverName = reportedName ?? "nil" }
+            guard alpn == NetworkPeerDialer.alpn, nameOk else { complete(false); return }
             // SecTrust is NOT consulted. The one trust path is verifyPeerChain.
             switch PeerChainVerifier.verify(chain: chain, mode: expect, nowEpochSec: clock() / 1000, registry: { registry.statusLookup($0) }, pairingWindowOpen: { false }) {
             case let .accepted(pin, _):
@@ -146,7 +150,7 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             conn.cancel()
             if case let .failed(code) = outcome.value {
                 let d = verdicts.snapshot()
-                throw DialFailure(code, detail: "NWError \(d.lastError); verifyBlockRan=\(d.verifyRan) chainLen=\(d.chainLen) alpnOk=\(d.alpnOk) sawServerName=\(d.sawServerName) rejection=\(String(describing: d.rejection)) pin=\(d.pin != nil)")
+                throw DialFailure(code, detail: "NWError \(d.lastError); verifyBlockRan=\(d.verifyRan) chainLen=\(d.chainLen) alpnOk=\(d.alpnOk) sawServerName=\(d.sawServerName) reportedServerName=\(d.serverName) rejection=\(String(describing: d.rejection)) pin=\(d.pin != nil)")
             }
             throw DialFailure("refused")
         }
