@@ -3,7 +3,9 @@ package xyz.mdhv.asom.desktop.mesh
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlinx.coroutines.launch
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -217,5 +219,32 @@ class MeshServiceTest {
         assertTrue("already running" in (e.message ?: ""), e.message)
         a.close()
         MeshKit.machine("after", null, dir = a.dir).close()
+    }
+
+    @Test
+    fun `a mesh ledger row is written on the caller's thread, so a saturated IO pool cannot hold it back`() {
+        // Fleet run 50791826804: every HELLO_ACK waited 16 to 24 s for its ledger row. The mesh sink went through runBlocking and Dispatchers.IO (64 threads shared with the engine and
+        // the API), so a row that needed a free slot while the slots were all held by callers waiting for rows never got one. Here the whole pool is held, and the row must still land.
+        val m = MeshKit.machine("io-pool", null)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(256)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+        val jobs = (1..256).map {
+            scope.launch { started.countDown(); release.await() }
+        }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "asom-test-session-thread").also { t -> t.isDaemon = true } }
+        try {
+            // 64 of the 256 hold a pool thread; the rest queue behind them: the pool has no free slot
+            Thread.sleep(500)
+            val row = xyz.mdhv.asom.contract.RouteRecord(ts = 1L, callerPkg = "peer:test", requestedModel = "", egress = xyz.mdhv.asom.contract.Egress.PEER, latencyMs = 0, status = 200)
+            val f = pool.submit { m.svc.ledgerSink.append(row) }
+            f.get(10, TimeUnit.SECONDS)
+            assertTrue(Files.readAllLines(m.ledgerFile).any { "peer:test" in it }, "the row is in the ledger")
+        } finally {
+            release.countDown()
+            jobs.forEach { j -> j.cancel() }
+            pool.shutdownNow()
+            m.close()
+        }
     }
 }

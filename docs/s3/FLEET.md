@@ -296,3 +296,22 @@ What this proves: the desktop node answers a cloud model through its own member 
 - "B's next HELLO carries the new endpoint" and "B reused after the address change" were not exercised (Finding 5).
 - Windows and macOS: BLOCKED(node-defect) for the load generator; the console legs are unrun and do not use the runner's private address or the real gate.
 - Every device row of `docs/DEVICE_CHECKLIST_S3.md` is NEEDS-DEVICE-VALIDATION. A hosted or Docker result never closes one.
+
+## Fleet stall of run 50791826804 (hosted CI 2026-12-21, head 0f4a109): evidence, what is and is not established
+
+The run did not fail checks, it hung. Facts from its artifact (`fleet-run-UNSIGNED-not-for-release`) and log:
+
+- Every node was slow from the first second of the load, not only after a chaos step. On C, which has no load of its own, 40 of 40 inbound `HELLO`s were answered by `HELLO_ACK` 9 to 24 s after the session row (a healthy run answers in 6 ms: run 5f9711a, A at -104 ms). A answered B's and C's dials the same way. A requester waits at most 6 s for the ack (`awaitEstablished`), closes the session and dials again, so one request made a dozen sessions (12 sessions A to B in 4 s), the handshake limiter then refused (`DIAL not-tls`, 599), A never obtained any peer's state (2 `STATE` rows against 27 `STATE_REQ`) and answered 404 `MODEL_UNKNOWN` after 20 to 46 s. B's own local requests (190 ms in the engine) waited 20 s in front of the engine for the peer attempts.
+- The acks leave on a 500 ms grid (`...449`, `...949`), several at the same millisecond: they wait for something that is released in batches. The node's housekeeping period is 500 ms.
+- `docker kill asom-fleet-c` answered "PID is zombie and can not be killed": the JVM had stopped writing at the kill instant (C's ledger ends at +195.037 s) but its process could not be reaped for 10 s, which is what a process with a thread in uninterruptible disk wait does on exit.
+- The sustained load then queued (A: 1 398 requests, queue 1 456 s) and its drain outlived the 1 200 s wait.
+
+What it is not: commit e83f923 changed `PairingChannel.sendIfOpen`, the `PairingCoordinator` send path and the join counter in `MeshService`. None is on the HELLO or request path, `joins` is a counter updated in short critical sections that no other lock is taken inside (no lock order cycle), and the same stall had been seen before that commit (the 2026-12-17/18 B-hello timeouts above).
+
+What is **not established**: the thing the acks wait for. The one primitive on the HELLO-to-ack path that every session shares is the ledger: each row is written and `force`d under one monitor, and (before this change) every mesh row went through `runBlocking` and `withContext(Dispatchers.IO)`, a pool of 64 threads shared with the engine and the API. A slow disk (the zombie exit points that way) or an exhausted pool would both produce serialised, batch-released acks; the evidence cannot tell them apart, and there is no thread dump in the artifact.
+
+Changes made for this:
+
+- `MeshService` writes mesh rows on the caller's own thread (`JsonlLedgerSink.appendBlocking`), so no row can wait for a free slot of a pool that is full of callers waiting for rows. Test: `MeshServiceTest` "a mesh ledger row is written on the caller's thread" holds the whole IO pool and requires the row to land; it times out without the change. This removes one candidate; it is not claimed to be the cause.
+- `JsonlLedgerSink` counts appends of 500 ms or more (waiting for the writer plus write and force) and prints one line, numbers only, at most every 10 s, to the node's own error stream (`node.err`): `asom-ledger: slow append N ms (waited for the writer W ms, write+force F ms, thread T)`. The next stall shows whether the disk or the writer is slow.
+- `fleet_run.py` fails fast and says where the nodes were: the intro bursts time out at 120 s (not 180), the load wait at L+300 s (not L+600), and on any stall (intro, `docker kill`, B-hello, load wait) it first takes, from every node, a thread dump (`jcmd Thread.print`, else SIGQUIT into `node.out`) with each task's kernel state and wait channel, and the host's load, pressure stall counters, disk, per-container I/O and processes in state D. Two reference samples are taken at load +30 s and +150 s. Everything lands in `diag/` and `nodes/X/node.err.tail` of the upload set (`fleet_assert.py --summaries`; key-shaped lines are dropped). No assertion changed.

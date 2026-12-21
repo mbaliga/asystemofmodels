@@ -14,6 +14,8 @@ What each family can and cannot show (docs/s3/FLEET.md, "What each check proves"
   * file greps: that the dummy key is in no file of the nodes that must not hold it. A grep proves only what its positive control proves it can find.
 """
 import base64
+import contextlib
+import io
 import json
 import os
 import re
@@ -643,6 +645,31 @@ def key_leak_mock_log_check(out, meta, mlog, key):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- upload set
+KEY_SHAPE = re.compile(r"sk-[A-Za-z0-9_\-]{8,}")
+
+
+def upload_stall_evidence(run, out, nodes):
+    """What a stalled run needs in the artifact: the thread dumps and host views fleet_run.py took (diag/: stack frames, kernel task states and pressure counters, never a request or a row),
+    and the last lines of each node's own error log (the node's slow-ledger-append line is there). A line shaped like a key is dropped from the log tails, as the leak checks demand."""
+    dd = os.path.join(run, "diag")
+    if os.path.isdir(dd):
+        od = os.path.join(out, "diag")
+        os.makedirs(od, exist_ok=True)
+        for f in sorted(os.listdir(dd)):
+            src = os.path.join(dd, f)
+            if os.path.isfile(src) and f.endswith(".txt"):
+                with open(src, "rb") as a, open(os.path.join(od, f), "wb") as b:
+                    b.write(a.read(4_000_000))
+    for n in nodes:
+        for rel in ("home/logs/node.err",):
+            src = os.path.join(n["dir"], rel)
+            if os.path.isfile(src):
+                with open(src, "r", encoding="utf-8", errors="replace") as f:
+                    tail = [l for l in f.readlines()[-300:] if not KEY_SHAPE.search(l)]
+                with open(os.path.join(out, "nodes", n["name"], "node.err.tail"), "w", encoding="utf-8") as f:
+                    f.writelines(tail)
+
+
 def summaries(run, out):
     """The upload set of the fleet job: the per-node exports as the nodes wrote them (ledger, trace, identity, status, loadgen results; they hold no content and no key), a frame-tap SUMMARY
     (counts by node, direction and frame name: no frame body, no payload) and a capture SUMMARY (packets per node pair and per direction). Never a home directory, a frame body or a transcript."""
@@ -668,6 +695,7 @@ def summaries(run, out):
         tap[n["name"]] = dict(sorted(c.items()))
     with open(os.path.join(out, "frame-tap-summary.json"), "w") as f:
         json.dump({"label": LABEL, "note": "counts only: no frame body, no payload", "nodes": tap}, f, indent=1)
+    upload_stall_evidence(run, out, nodes)
     pp = os.path.join(run, "bridge.pcap")
     lines = [f"capture summary ({LABEL}); flow shape only, the payload is TLS 1.3", "BPF: ip and (tcp or udp)"]
     if os.path.isfile(pp):
@@ -885,6 +913,22 @@ def selftest():
         check("pcap: node B talking to the mock fails", run_mock(pk_m + [(1020, "tcp", "172.30.0.12", 40001, "172.30.0.30", 8080)])["pcap-mock-provider-flows-only-A"] == "FAIL")
         check("pcap: A reaching the mock on another port fails", run_mock(pk_m + [(1020, "tcp", "172.30.0.11", 40002, "172.30.0.30", 22)])["pcap-mock-provider-flows-only-A"] == "FAIL")
         check("pcap: without a mock, traffic to its address is a stray address", run_mock(pk_m, None)["pcap-only-node-addresses"] == "FAIL")
+    with tempfile.TemporaryDirectory() as d:
+        run = os.path.join(d, "run")
+        os.makedirs(os.path.join(run, "diag"))
+        os.makedirs(os.path.join(run, "nodes", "A", "home", "logs"))
+        with open(os.path.join(run, "meta.json"), "w") as f:
+            json.dump({"nodes": {"A": {"tag": "t"}}}, f)
+        with open(os.path.join(run, "diag", "threads-A-intro-timeout.txt"), "w") as f:
+            f.write("node A jvm pid 1\n\"asom-mesh-worker\" waiting on <0x1>\n")
+        with open(os.path.join(run, "nodes", "A", "home", "logs", "node.err"), "w") as f:
+            f.write("asom-ledger: slow append 16000 ms\nleaked sk-fleet-DUMMY-abcdefgh-1\n")
+        up = os.path.join(d, "up")
+        with contextlib.redirect_stdout(io.StringIO()):
+            summaries(run, up)
+        check("upload set: the thread dumps of a stalled run are uploaded", os.path.isfile(os.path.join(up, "diag", "threads-A-intro-timeout.txt")))
+        tail = open(os.path.join(up, "nodes", "A", "node.err.tail")).read() if os.path.isfile(os.path.join(up, "nodes", "A", "node.err.tail")) else ""
+        check("upload set: the node's error-log tail is uploaded with the slow-append line and without a key-shaped line", "slow append" in tail and "sk-" not in tail)
     if bad:
         print("FAIL fleet_assert selftest: " + "; ".join(bad))
         return 1

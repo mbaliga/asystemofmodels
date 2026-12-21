@@ -4,7 +4,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -122,7 +121,7 @@ class MeshService(
     private val shaOf: (String) -> String = { id -> (baseEnginePort as? LocalEnginePort)?.shaOf(id) ?: runCatching { hooks.catalogue().model(id)?.files?.firstOrNull()?.sha256 }.getOrNull() ?: "0".repeat(64) }
     val ledgerSink = MeshLedgerSink { r ->
         try {
-            runBlocking { ledger.append(r) }
+            ledger.appendBlocking(r)
         } catch (e: Exception) {
             throw LedgerWriteException("the desktop ledger did not take the row", e)
         }

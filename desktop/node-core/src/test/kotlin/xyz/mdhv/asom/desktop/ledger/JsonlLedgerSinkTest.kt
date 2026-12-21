@@ -231,4 +231,25 @@ class JsonlLedgerSinkTest {
         }
         assertTrue(out.size() == 0 && err.size() == 0, "the ledger must never print a row (T17(c))")
     }
+
+    @Test
+    fun `an append that waits behind a slow writer is counted as slow and is not lost`() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val ch = object : DurableChannel by RecordingChannel() {
+            override fun force() { gate.await() }
+        }
+        val sink = JsonlLedgerSink(ch)
+        val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+        sink.onSlow = { lines += it }
+        val first = Thread { sink.appendLine("{\"n\":1}") }.also { it.isDaemon = true; it.start() }
+        Thread.sleep(50)
+        val second = Thread { sink.appendLine("{\"n\":2}") }.also { it.isDaemon = true; it.start() }
+        Thread.sleep(JsonlLedgerSink.SLOW_APPEND_MS + 200)
+        gate.countDown()
+        first.join(5_000)
+        second.join(5_000)
+        assertTrue(sink.slowAppends >= 2, "both the writer and the waiter took longer than the threshold: ${sink.slowAppends}")
+        assertEquals(1, lines.size, "one line per 10 s, numbers only: $lines")
+        assertTrue(lines.single().startsWith("asom-ledger: slow append ") && "{" !in lines.single(), lines.single())
+    }
 }

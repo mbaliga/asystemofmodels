@@ -181,9 +181,56 @@ class JsonlLedgerSink internal constructor(
         withContext(Dispatchers.IO) { appendLine(line) }
     }
 
+    /**
+     * The same append for a caller that is already a plain thread (the mesh sessions' read and tick threads): it runs on the caller's own thread. Going through
+     * [append] from `runBlocking` makes every mesh row hop onto `Dispatchers.IO`, a pool of 64 shared with the engine and the API; a row that needs a free slot
+     * while 64 callers sit blocked in `runBlocking` waiting for rows never gets one (fleet run 50791826804: every HELLO_ACK waited 16 to 24 s for its row).
+     */
+    fun appendBlocking(record: RouteRecord) = appendLine(JSON.encodeToString(RouteRecord.serializer(), record))
+
+    /** How many appends took [SLOW_APPEND_MS] or longer, counting the wait for the one writer; read by tests and by the node's slow-append line. */
+    val slowAppends: Int get() = slowCount.get()
+
+    private val slowCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Where the slow-append line goes; the node points it at its own error stream (no source but NodeEnv touches the process streams). Default: nowhere. */
+    @Volatile var onSlow: (String) -> Unit = {}
+    @Volatile private var lastSlowLogNs = 0L
+
     /** Appends one row. [line] must not contain a line break. Returns only after the bytes were forced to the file. */
-    @Synchronized
     fun appendLine(line: String) {
+        val t0 = System.nanoTime()
+        var waitedMs = 0L
+        var forceMs = 0L
+        try {
+            synchronized(this) {
+                val got = System.nanoTime()
+                waitedMs = (got - t0) / 1_000_000
+                try {
+                    appendLocked(line)
+                } finally {
+                    forceMs = (System.nanoTime() - got) / 1_000_000
+                }
+            }
+        } finally {
+            val total = waitedMs + forceMs
+            if (total >= SLOW_APPEND_MS) noteSlow(total, waitedMs, forceMs)
+        }
+    }
+
+    /**
+     * One line to [onSlow] (never the row: numbers only, T17(c)) at most every 10 s, so a disk or a writer that stalls is visible in the node's own log: [waitedMs] is the
+     * time spent waiting for the other appenders, [forceMs] the time inside this append (write and force).
+     */
+    private fun noteSlow(totalMs: Long, waitedMs: Long, forceMs: Long) {
+        slowCount.incrementAndGet()
+        val now = System.nanoTime()
+        if (lastSlowLogNs != 0L && now - lastSlowLogNs < 10_000_000_000L) return
+        lastSlowLogNs = now
+        onSlow("asom-ledger: slow append ${totalMs} ms (waited for the writer ${waitedMs} ms, write+force ${forceMs} ms, thread ${Thread.currentThread().name})")
+    }
+
+    private fun appendLocked(line: String) {
         require('\n' !in line && '\r' !in line) { "a ledger row is one line" }
         poisoned?.let { throw LedgerUnavailableException("ledger unavailable after an earlier unrecoverable failure", it) }
         val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
@@ -217,6 +264,9 @@ class JsonlLedgerSink internal constructor(
 
     companion object {
         private const val SCAN_CHUNK = 64L * 1024
+
+        /** An append (wait for the writer plus write and force) at or above this is counted and logged as slow. */
+        const val SLOW_APPEND_MS = 500L
 
         /** Explicit defaults so every row carries every field, in a fixed order. */
         val JSON = Json { encodeDefaults = true; explicitNulls = true }

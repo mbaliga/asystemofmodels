@@ -71,6 +71,81 @@ def say(msg):
     print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------- stall diagnostics
+# Hosted fleet run 50791826804 hung: every request on A, B, C, D and E took 20 s or more, a `docker kill` found the container's main process a zombie, and the run only ended when a
+# 1200 s wait expired, with no verdicts and nothing that said where the nodes were stuck. What a stuck node needs to show is its threads (what each waits on), the kernel's view of those
+# threads (a thread in state D waits for the disk, not for a lock) and the host's pressure (io, cpu, memory). Thread dumps hold stack frames only: no request, row, key or payload.
+DIAG = {"dir": None}
+_DIAG_LOCK = threading.Lock()
+_DIAG_DONE = set()
+JVM_FINDER = "for p in /proc/[0-9]*; do if grep -qa FleetNodeLaunche[r] $p/cmdline 2>/dev/null; then echo ${p#/proc/}; break; fi; done"
+
+
+def host_diag(label):
+    """The host's own view at a stall: load, pressure stall information (io, cpu, memory), disk, containers' CPU and memory, and every process in uninterruptible sleep (state D)."""
+    d = DIAG["dir"]
+    if not d:
+        return
+    os.makedirs(d, exist_ok=True)
+    cmds = [
+        ["sh", "-c", "date -u +%FT%TZ; cat /proc/loadavg; for f in cpu io memory; do echo \"-- pressure $f\"; cat /proc/pressure/$f 2>&1; done; echo '-- meminfo'; head -n 6 /proc/meminfo; echo '-- df'; df -h / /tmp 2>&1; echo '-- state D'; ps -eo pid,stat,wchan:28,etime,comm 2>&1 | awk 'NR==1 || $2 ~ /^D/'"],
+        ["docker", "stats", "--no-stream", "--format", "{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}} blk={{.BlockIO}} pids={{.PIDs}}"],
+    ]
+    text = ""
+    for c in cmds:
+        try:
+            r = subprocess.run(c, capture_output=True, text=True, timeout=60)
+            text += (r.stdout or "") + (r.stderr or "")
+        except Exception as e:  # a diagnostic never fails the run
+            text += f"{c[0]}: {e}\n"
+    with open(os.path.join(d, f"host-{label}.txt"), "w") as f:
+        f.write(text)
+
+
+def thread_dump(n, label):
+    """What node [n]'s JVM threads are doing: its `jcmd Thread.print` when the runtime ships one, else SIGQUIT (the JVM prints the dump to its stdout, which is the node.out log), plus every
+    task's kernel state and wait channel. Written to diag/threads-<node>-<label>.txt; never raises."""
+    d = DIAG["dir"]
+    if not d:
+        return
+    try:
+        os.makedirs(d, exist_ok=True)
+        c = ctr(n)
+        pid = (sh(["docker", "exec", "-u", "root", c, "sh", "-c", JVM_FINDER], check=False, timeout=30).stdout or "").strip()
+        text = f"node {n} container {c} jvm pid {pid or 'NOT FOUND'}\n"
+        if pid:
+            before = (sh(["docker", "exec", "-u", "root", c, "sh", "-c", "wc -c < /home/fleet/logs/node.out"], check=False, timeout=30).stdout or "0").strip() or "0"
+            jc = sh(["docker", "exec", "-u", "fleet", c, "sh", "-c", f"if [ -x /opt/asom/current/lib/runtime/bin/jcmd ]; then /opt/asom/current/lib/runtime/bin/jcmd {pid} Thread.print; else exit 127; fi"], check=False, timeout=90)
+            if jc.returncode == 0 and jc.stdout.strip():
+                text += "-- jcmd Thread.print\n" + jc.stdout
+            else:
+                sh(["docker", "exec", "-u", "root", c, "kill", "-QUIT", pid], check=False, timeout=30)
+                time.sleep(3)
+                dump = sh(["docker", "exec", "-u", "root", c, "sh", "-c", f"tail -c +{int(before) + 1} /home/fleet/logs/node.out | head -c 400000"], check=False, timeout=60)
+                text += "-- SIGQUIT dump from node.out\n" + (dump.stdout or dump.stderr or "")
+            st = sh(["docker", "exec", "-u", "root", c, "sh", "-c",
+                     f"echo '-- kernel state and wait channel per task (D = waiting for the disk)'; for t in /proc/{pid}/task/*; do echo \"$(cat $t/comm) $(awk '/^State/{{print $2}}' $t/status) $(cat $t/wchan 2>/dev/null)\"; done | sort | uniq -c | sort -rn | head -n 60"], check=False, timeout=60)
+            text += st.stdout or st.stderr or ""
+        with open(os.path.join(d, f"threads-{n}-{label}.txt"), "w") as f:
+            f.write(text)
+    except Exception as e:
+        say(f"thread dump of {n} ({label}) failed: {e}")
+
+
+def diag_all(label, once=True):
+    """Host view plus a thread dump of every node, in parallel, bounded. [once]: a label is dumped at most once per run (the first stall is the evidence; a dozen echoes are noise)."""
+    with _DIAG_LOCK:
+        if once and label in _DIAG_DONE:
+            return
+        _DIAG_DONE.add(label)
+    say(f"stall diagnostics '{label}': host view and thread dumps of every node into {DIAG['dir']}")
+    ts = [threading.Thread(target=host_diag, args=(label,))] + [threading.Thread(target=thread_dump, args=(n, label)) for n in NODES]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(180)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------- images
 def link_tree(src, dst):
     shutil.copytree(src, dst, copy_function=lambda s, d, **kw: (os.link(s, d) if _same_dev(s, d) else shutil.copy2(s, d)), dirs_exist_ok=True)
@@ -324,6 +399,7 @@ def collect(out):
 def cmd_run(a):
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
+    DIAG["dir"] = os.path.join(out, "diag")
     if a.key_file:
         fd = os.open(a.key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
@@ -444,11 +520,23 @@ def cmd_run(a):
             loads[n] = subprocess.Popen(["docker", "exec", "-u", "fleet", ctr(n), "asom-loadgen", "run", "--profile", "builtin:sustained", "--duration", str(L), "--seed", str(seed), "--node-name", n,
                                          "--no-export", "--out", f"/home/fleet/out/{n}"], stdout=open(os.path.join(out, "transcripts", f"loadgen-{n}.txt"), "wb"), stderr=subprocess.STDOUT)
         say(f"load started on A and B: builtin:sustained for {L} s")
+        # A reference sample while the load is young, stalled or not: a healthy run's dump is what a stalled one is read against (cheap, taken once, off the main thread)
+        for after, label in ((30, "load30s"), (150, "load150s")):
+            threading.Thread(target=lambda after=after, label=label: (time.sleep(after), diag_all(label)), daemon=True).start()
         # A learns a lender's endpoint only from that lender's own HELLO, and a lender that never requests never sends one (found in the Docker rehearsal: A reached 2 or 3 of its 4 lenders,
         # varying from run to run, and never the scripted one). While A's load keeps A's listener open, C, D and E each make ONE short request for the one model only A holds: that needs a peer,
         # so each dials A and its HELLO carries its endpoint. (The sustained load itself is not touched; these requests are answered by "no peer" and are not part of any count.)
         time.sleep(15)
-        intro = [threading.Thread(target=lambda n=n: plain(n, ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "9", "--model", "smollm2-360m-instruct-q8", "--node-name", n + "-intro", "--no-export", "--out", f"/home/fleet/out/{n}-intro"], check=False, timeout=180)) for n in "CDE"]
+        def intro_burst(n):
+            # a 6 s burst ends in seconds on a healthy fleet (runs 5f9711a and 318df37); 120 s is generous. A timeout is a stall: dump every node's threads BEFORE anything is killed
+            try:
+                plain(n, ["asom-loadgen", "run", "--profile", "builtin:burst", "--duration", "6", "--concurrency", "1", "--seed", "9", "--model", "smollm2-360m-instruct-q8", "--node-name", n + "-intro", "--no-export", "--out", f"/home/fleet/out/{n}-intro"], check=False, timeout=120)
+            except subprocess.TimeoutExpired:
+                say(f"{n}'s intro burst did not finish in 120 s: the fleet is stalled")
+                meta.setdefault("stalls", []).append({"at": "intro-" + n, "ms": now_ms()})
+                diag_all("intro-timeout")
+
+        intro = [threading.Thread(target=intro_burst, args=(n,)) for n in "CDE"]
         for t in intro:
             t.start()
         for t in intro:
@@ -501,7 +589,12 @@ def cmd_run(a):
             say(f"{n} drained: ledger at {last} lines, steady for {still} polls")
 
         def kill_c():
-            sh(["docker", "kill", ctr("C")])
+            r = sh(["docker", "kill", ctr("C")], check=False)
+            if r.returncode != 0:
+                # "cannot kill container: PID is zombie" (run 50791826804): the main process is stuck in exit. Show where its threads were, and the host's disk and memory pressure, then fail the step as before
+                meta.setdefault("stalls", []).append({"at": "killC", "ms": now_ms(), "err": (r.stderr or r.stdout or "")[-300:]})
+                diag_all("killC-failed")
+                raise RuntimeError(f"docker kill {ctr('C')} -> exit {r.returncode}: {(r.stderr or r.stdout or '')[-300:]}")
 
         def start_c():
             sh(["docker", "start", ctr("C")])
@@ -559,6 +652,8 @@ def cmd_run(a):
                 ss = sh(["docker", "exec", "-u", "root", ctr("B"), "sh", "-c", "ss -tn state established 2>/dev/null | wc -l; ss -tnp 2>/dev/null | grep -c asom || true"], check=False, timeout=30)
                 say(f"B established TCP connections / asom ones at the timeout: {(ss.stdout or ss.stderr)[-80:]!r}")
                 chaos["bHelloTimeoutAtMs"] = now_ms()
+                meta.setdefault("stalls", []).append({"at": "bHello", "ms": now_ms()})
+                diag_all("bHello-timeout")
                 raise
 
         def revoke_d():
@@ -576,7 +671,18 @@ def cmd_run(a):
                                capture_output=True, text=True, timeout=300)
         meta["dProbeAfterRevokeExit"] = probe.returncode
         for n, p in loads.items():
-            p.wait(timeout=L + 600)
+            try:
+                # The load runs L seconds and then finishes the requests still queued: ending takes minutes on a slow fleet, an hour on a stalled one (A had 1400 queued requests of 25 s each in run
+                # 50791826804). 300 s past L is room for a slow run; beyond it the run is stalled, and it fails here with the evidence, not 1200 s later with none.
+                p.wait(timeout=L + 300)
+            except subprocess.TimeoutExpired:
+                say(f"{n}'s sustained load did not finish within {L + 300} s: the fleet is stalled")
+                meta.setdefault("stalls", []).append({"at": "load-wait-" + n, "ms": now_ms()})
+                meta["chaos"] = chaos
+                diag_all("load-wait-timeout")
+                for m in loads:
+                    signal_load(m, "KILL")
+                raise RuntimeError(f"{n}'s sustained load did not finish within {L + 300} s (see diag/ in the upload)")
         meta["loadEndMs"] = now_ms()
         meta["chaos"] = chaos
         say("load finished; settling 20 s, then the idle window")

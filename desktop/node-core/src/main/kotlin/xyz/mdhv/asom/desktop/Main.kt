@@ -123,7 +123,7 @@ object NodeMain {
                 // a host without a control socket yet (Windows, macOS in this stage) has no CLI transport: with no console either, no mesh runtime is created
                 controlLine = "control-socket=NOT_YET_IMPLEMENTED(DL2)"
             } else {
-                val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE))
+                val ledger = JsonlLedgerSink.open(paths.ledgerDir.resolve(LEDGER_FILE)).also { it.onSlow = { line -> env.err.println(line) } }
                 rt.closers += ledger
                 val serving = QueueCountingEngine(hooks.localEngine ?: wiring.engine)
                 val vault = platform.keyVault(paths) ?: FileKeyVault(paths.dataDir.resolve("keys.vault"))
