@@ -190,7 +190,12 @@ class MeshControlHandler(
                 if (typed == null) { svc.cancelPairing(); break }
                 svc.approvePairing(typed, true)
                 asked++
+                // A wrong code that is not the last allowed one leaves the handle in AWAIT_TYPED_CODE (a legitimate re-prompt); the last one finishes the ceremony. On a loaded
+                // node the finishing step can take longer than a fixed 150 ms, and re-prompting then blocks in readLine on a ceremony that has already ended (hosted iOS e2e, run
+                // 50791826833: a 4th prompt after three wrong codes). So wait, bounded, for the handle to finish or leave the typed-code state before deciding to ask again.
+                val settle = System.currentTimeMillis() + 2_000
                 Thread.sleep(150)
+                while (!h.finished && h.state == "AWAIT_TYPED_CODE" && System.currentTimeMillis() < settle) Thread.sleep(50)
                 if (asked > 3) break
             } else {
                 Thread.sleep(50)
