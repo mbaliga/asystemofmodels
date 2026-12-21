@@ -25,6 +25,15 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
     private let registry: PeerRegistry
     private let clock: @Sendable () -> Int64
     private let queue = DispatchQueue(label: "asom.mesh.nw", qos: .userInitiated)
+    private let diagLock = NSLock()
+    private var diagSink: (@Sendable (String) -> Void)?
+
+    /// TEST/CI evidence only: a local closure told why an ESTABLISHED connection ended (the Network.framework error behind a bare "connection lost": a receive error, an EOF, a send
+    /// error, or a late state change). It never leaves the process, and production code never sets it.
+    public var closeDiagnostics: (@Sendable (String) -> Void)? {
+        get { diagLock.withLock { diagSink } }
+        set { diagLock.withLock { diagSink = newValue } }
+    }
 
     /// `leaf` supplies the local identity and node certificate (see `AppleLeaf.current`); `clock` is epoch milliseconds.
     public init(registry: PeerRegistry, leaf: @escaping @Sendable (Int64) throws -> (identity: SecIdentity, node: SecCertificate), clock: @escaping @Sendable () -> Int64) {
@@ -54,13 +63,14 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         private let lock = NSLock()
         private var closed = false
         var onClose: (@Sendable () -> Void)?
+        var diag: (@Sendable (String) -> Void)?
 
         init(_ c: NWConnection) { connection = c }
 
         func write(_ bytes: [UInt8]) throws {
             if lock.withLock({ closed }) { throw DialFailure("refused") }
             connection.send(content: Data(bytes), completion: .contentProcessed { [weak self] error in
-                if error != nil { self?.close(); self?.onClose?() }
+                if let error { self?.diag?("send completed with error: \(error)"); self?.close(); self?.onClose?() }
             })
         }
 
@@ -132,15 +142,19 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         let conn = NWConnection(host: host, port: port, using: params)
         let peer = NWPeerConnection(conn)
         peer.onClose = onClose
+        let diag = self.closeDiagnostics
+        peer.diag = diag
+        let dialStart = Date()
+        let late: @Sendable (String) -> Void = { text in diag?("\(text) (\(Int(Date().timeIntervalSince(dialStart) * 1000)) ms after dial start)") }
 
         let ready = DispatchSemaphore(value: 0)
         let outcome = OutcomeBox()
         conn.stateUpdateHandler = { state in
             switch state {
             case .ready: outcome.finish(.ready, ready)
-            case let .failed(e): verdicts.set { verdicts.lastError = "failed: \(e)" }; outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready); onClose()
-            case let .waiting(e): verdicts.set { verdicts.lastError = "waiting: \(e)" }; outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready)
-            case .cancelled: outcome.finish(.failed("refused"), ready)
+            case let .failed(e): verdicts.set { verdicts.lastError = "failed: \(e)" }; late("state failed: \(e)"); outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready); onClose()
+            case let .waiting(e): verdicts.set { verdicts.lastError = "waiting: \(e)" }; late("state waiting: \(e)"); outcome.finish(.failed(NetworkPeerDialer.map(e, verdicts)), ready)
+            case .cancelled: late("state cancelled"); outcome.finish(.failed("refused"), ready)
             default: break
             }
         }
@@ -180,7 +194,7 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
             if p.usesInterfaceType(.cellular) { path = nil }
         }
         guard let peerPath = path else { conn.cancel(); throw DialFailure("local-network-denied") }
-        NetworkPeerDialer.receiveLoop(conn, onReceive, onClose)
+        NetworkPeerDialer.receiveLoop(conn, onReceive, onClose, late)
         return DialedConnection(connection: peer, presentedPin: pin, peerPath: peerPath)
     }
 
@@ -222,14 +236,15 @@ public final class NetworkPeerDialer: PeerDialer, @unchecked Sendable {
         }
     }
 
-    private static func receiveLoop(_ c: NWConnection, _ onReceive: @escaping @Sendable ([UInt8]) -> Void, _ onClose: @escaping @Sendable () -> Void) {
+    private static func receiveLoop(_ c: NWConnection, _ onReceive: @escaping @Sendable ([UInt8]) -> Void, _ onClose: @escaping @Sendable () -> Void, _ diag: @escaping @Sendable (String) -> Void) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
             if let d = data, !d.isEmpty { onReceive([UInt8](d)) }
             if error != nil || isComplete {
+                diag("receive ended: error=\(error.map { "\($0)" } ?? "nil") isComplete=\(isComplete) bytes=\(data?.count ?? 0)")
                 onClose()
                 return
             }
-            receiveLoop(c, onReceive, onClose)
+            receiveLoop(c, onReceive, onClose, diag)
         }
     }
 

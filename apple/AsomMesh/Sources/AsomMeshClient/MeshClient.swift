@@ -166,6 +166,7 @@ public final class MeshClient: @unchecked Sendable {
         var resultCont: CheckedContinuation<Result<Pin, MeshClientError>, Never>?
         var result: Result<Pin, MeshClientError>?
         var sasSent = false
+        var lostBeforeSession = false
 
         func emit(_ ev: PairingUiEvent) {
             lock.lock()
@@ -182,11 +183,21 @@ public final class MeshClient: @unchecked Sendable {
             s?.receive(bytes)
         }
 
+        /// A close that arrives before the session exists is kept (and replayed by `takeEarlyLoss`), never dropped: a ceremony on a connection that is already gone must end at once.
         func lost() {
             lock.lock()
             let s = session
+            if s == nil { lostBeforeSession = true }
             lock.unlock()
             s?.connectionLost()
+        }
+
+        func takeEarlyLoss() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            let l = lostBeforeSession
+            lostBeforeSession = false
+            return l
         }
 
         func set(_ r: Result<Pin, MeshClientError>) {
@@ -269,6 +280,7 @@ public final class MeshClient: @unchecked Sendable {
                 self.names[payload.pinD.nodeId] = payload.name
                 session.start(presentedPin: d.presentedPin, freshNonceS: self.random(32))
                 for b in early { session.receive(b) }
+                if box.takeEarlyLoss() { session.connectionLost() }
             }
             return
         }

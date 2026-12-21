@@ -82,10 +82,16 @@ final class FakeNetwork: PeerDialer, @unchecked Sendable {
     private(set) var dials: [String] = []
     var dialFailure: DialFailure?
     var pairingPipe: PairingPipe?
+    /// A pairing connection that has already closed (and never answers) by the time `dial` returns: the transport's close callback runs before the client has a session.
+    var pairingClosedDuringDial = false
 
     func dial(endpoint: QrEndpoint, expect: ChainMode, policy: AddressPolicy, overlay: Bool, onReceive: @escaping @Sendable ([UInt8]) -> Void, onClose: @escaping @Sendable () -> Void) throws -> DialedConnection {
         lock.withLock { dials.append(endpoint.description) }
         if let f = dialFailure { throw f }
+        if case let .expectPairing(p) = expect, pairingClosedDuringDial {
+            onClose()
+            return DialedConnection(connection: SilentConnection(), presentedPin: p, peerPath: .lan)
+        }
         if case .expectPairing = expect, let pipe = pairingPipe {
             pipe.onReceive = onReceive
             return DialedConnection(connection: pipe, presentedPin: pipe.d.pinD, peerPath: .lan)
@@ -331,6 +337,28 @@ final class MeshClientTests: XCTestCase {
         XCTAssertEqual(dial.last?.status, 599)
     }
 
+    /// A close that arrives while the dial is still returning (before the client has built its session) must end the ceremony, not vanish: before the fix `pair` never returned.
+    func testAPairingConnectionThatClosesBeforeTheSessionExistsFailsAsConnectionLost() async throws {
+        let net = FakeNetwork()
+        net.pairingClosedDuringDial = true
+        let pinD = testPin(0xD1)
+        let me = RequesterIdentity(nodeId: testPin(0x51).nodeId, name: "Test iPhone", platform: .ios, keyTier: .secureEnclave, sw: "asom-ios/0.0.1")
+        let clock = TestClock()
+        let client = MeshClient(config: .init(identity: me, appPairingId: "a", localAliasKey: [1]), registry: PeerRegistry(InMemoryPeerStore()), endpoints: EndpointBook(),
+                                node: NodeLedger(nodeTag: "x", sink: MemorySink(), clock: { clock.now() }), dialer: net, foreground: { true }, clock: { clock.now() },
+                                random: { n in [UInt8](repeating: 0xA5, count: n) })
+        let payload = QrPayload(pinD: pinD, endpoints: [Endpoints.parse("192.168.1.40:11436")!], secret: [UInt8](repeating: 0x42, count: 32), expirySec: 1_790_000_120, name: "Dell tower")
+        let outcome: Result<PairingTicket, Error> = await withTaskGroup(of: Result<PairingTicket, Error>?.self) { g in
+            g.addTask { do { return .success(try await client.pair(uri: QrUri.encode(payload))) } catch { return .failure(error) } }
+            g.addTask { try? await Task.sleep(nanoseconds: 3_000_000_000); return nil }
+            let first = await g.next()!
+            g.cancelAll()
+            return first ?? .failure(MeshClientError.dialFailed("pair never returned"))
+        }
+        guard case let .failure(e) = outcome else { return XCTFail("a pairing on a closed connection produced a ticket") }
+        XCTAssertEqual(e as? MeshClientError, .pairingFailed(.connectionLost))
+    }
+
     func testPairingEndToEndThroughTheClient() async throws {
         let net = FakeNetwork()
         let pinD = testPin(0xD1)
@@ -362,6 +390,12 @@ final class MeshClientTests: XCTestCase {
 }
 
 extension RequesterIdentity { var pinValueForTests: Pin { Pin.fromNodeId(nodeId)! } }
+
+/// A connection that takes every write and never answers.
+final class SilentConnection: PeerConnection, @unchecked Sendable {
+    func write(_ bytes: [UInt8]) throws {}
+    func close() {}
+}
 
 /// A pairing-mode pipe in front of a FakeD: bytes written by the client go to D, D's replies come back on another queue.
 final class PairingPipe: PeerConnection, @unchecked Sendable {

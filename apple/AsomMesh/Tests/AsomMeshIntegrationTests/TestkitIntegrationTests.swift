@@ -36,7 +36,9 @@ final class JvmNode: @unchecked Sendable {
         process.arguments = args + ["--dir", dir]
         process.standardOutput = out
         process.standardInput = inp
-        process.standardError = FileHandle.nullDevice
+        // The lender's stderr (uncaught exceptions, JVM warnings) is evidence for a failed ceremony: keep it in the node's own directory, never discard it.
+        FileManager.default.createFile(atPath: dir + "/stderr.txt", contents: nil)
+        process.standardError = FileHandle(forWritingAtPath: dir + "/stderr.txt") ?? FileHandle.nullDevice
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard !d.isEmpty, let s = String(data: d, encoding: .utf8) else { return }
@@ -55,6 +57,16 @@ final class JvmNode: @unchecked Sendable {
     }
 
     var all: [String] { lock.withLock { lines } }
+
+    /// What the JVM side saw, for a failure message: its stdout (REFUSAL / PAIRSTATE / PAIRING lines), its stderr, and the head of its ledger and frame tap.
+    func diagnostics() -> String {
+        func head(_ path: String, _ n: Int, _ width: Int) -> String {
+            guard let d = FileManager.default.contents(atPath: path) else { return "(absent)" }
+            return String(decoding: d, as: UTF8.self).split(separator: "\n").prefix(n).map { String($0.prefix(width)) }.joined(separator: "\n    ")
+        }
+        return "lender alive=\(process.isRunning)\n  lender stdout: " + all.joined(separator: " | ") + "\n  lender stderr: " + head(dir + "/stderr.txt", 20, 300)
+            + "\n  lender ledger:\n    " + head(dir + "/ledger.jsonl", 24, 260) + "\n  lender frames:\n    " + head(dir + "/frames.jsonl", 16, 200)
+    }
     func send(_ line: String) { inp.fileHandleForWriting.write(Data((line + "\n").utf8)) }
     func kill() { if process.isRunning { process.terminate() } }
     deinit { kill() }
@@ -74,6 +86,21 @@ struct ITNik: NikSigner {
     func signRaw(_ message: [UInt8]) throws -> [UInt8] { Array(try key.signature(for: Data(message)).rawRepresentation) }
 }
 
+/// A pairing call that failed, with everything both sides can say about why: the Swift error, why the Network.framework connection ended, and what the JVM lender logged.
+struct ITPairFailure: Error, CustomStringConvertible {
+    let error: String
+    let swiftClose: [String]
+    let lender: String
+    var description: String { "pairing failed: \(error)\n  swift connection events: \(swiftClose.isEmpty ? "(none)" : swiftClose.joined(separator: " | "))\n  \(lender)" }
+}
+
+final class ITCloseLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    func add(_ s: String) { lock.withLock { lines.append(s) } }
+    var all: [String] { lock.withLock { lines } }
+}
+
 /// The testkit lender printed no QR line within the wait. A failure, never a skip: the integration evidence would otherwise be vacuous.
 struct LenderStartFailure: Error, CustomStringConvertible {
     let output: String
@@ -85,6 +112,15 @@ final class TestkitIntegrationTests: XCTestCase {
     private var report: String?
     private var loopbackPolicy: AddressPolicy!
     private var mode = "testkit loopback, test-only"
+    private let closeLog = ITCloseLog()
+
+    /// `client.pair`, with the evidence of both sides attached to a failure (the bare `pairingFailed(connectionLost)` says only that the connection ended).
+    private func pairDiagnosed(_ client: MeshClient, _ qr: String, _ lender: JvmNode) async throws -> PairingTicket {
+        do { return try await client.pair(uri: qr) } catch {
+            try? await Task.sleep(nanoseconds: 300_000_000)  // let the JVM's refusal line and the last Network.framework event land
+            throw ITPairFailure(error: "\(error)", swiftClose: closeLog.all, lender: lender.diagnostics())
+        }
+    }
 
     override func setUpWithError() throws {
         guard let t = ProcessInfo.processInfo.environment["ASOM_TESTKIT_DIR"], !t.isEmpty else { throw XCTSkip("ASOM_TESTKIT_DIR is not set: the JVM testkit is only unpacked on the CI runner") }
@@ -127,7 +163,10 @@ final class TestkitIntegrationTests: XCTestCase {
         let registry = PeerRegistry(FileRegistryStore(path: dir + "/peers.json"))
         let clock: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
         let ledger = NodeLedger(nodeTag: nik.pin.nodeTag, sink: try JsonlSink(path: dir + "/mesh-ledger.jsonl"), clock: clock)
-        let dialer = RecordingDialer(NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock), leaf: leaf, clock: clock, note: { [self] in note($0) })
+        let nw = NetworkPeerDialer(registry: registry, leaf: { try leaf.current(nowEpochSec: $0) }, clock: clock)
+        let log = closeLog
+        nw.closeDiagnostics = { log.add($0) }
+        let dialer = RecordingDialer(nw, leaf: leaf, clock: clock, note: { [self] in note($0) })
         let me = RequesterIdentity(nodeId: nik.pin.nodeId, name: "CI Mac (requester)", platform: .macos, keyTier: nik.keyTier, sw: "asom-apple/0.1.0")
         let client = MeshClient(config: .init(identity: me, appPairingId: "it", localAliasKey: AppleSecrets.randomBytes(32)), registry: registry, endpoints: EndpointBook(path: dir + "/endpoints.json", policy: loopbackPolicy),
                                 node: ledger, dialer: dialer, order: order, foreground: foreground, clock: clock, random: { AppleSecrets.randomBytes($0) }, policy: loopbackPolicy)
@@ -161,7 +200,7 @@ final class TestkitIntegrationTests: XCTestCase {
             let (lender, qr) = try startLender(port: 21436)
             defer { lender.kill() }
             let (client, registry, _, _) = try newClient()
-            let ticket = try await client.pair(uri: qr)
+            let ticket = try await pairDiagnosed(client, qr, lender)
             ticket.approve()
             for _ in 0..<3 { lender.send("000000"); try await Task.sleep(nanoseconds: 300_000_000) }  // three wrong codes end the ceremony on D
             let r = await ticket.result()
@@ -173,7 +212,7 @@ final class TestkitIntegrationTests: XCTestCase {
         let (lender, qr) = try startLender(port: 21437)
         defer { lender.kill() }
         let (client, registry, dir, _) = try newClient()
-        let ticket = try await client.pair(uri: qr)
+        let ticket = try await pairDiagnosed(client, qr, lender)
         note("pair | sas shown by swift=\(ticket.sas)")
         lender.send(digits(ticket.sas))
         ticket.approve()
@@ -224,7 +263,7 @@ final class TestkitIntegrationTests: XCTestCase {
         defer { a.kill(); b.kill() }
         let (client, _, _, _) = try newClient()
         for (lender, qr) in [(a, qrA), (b, qrB)] {
-            let t = try await client.pair(uri: qr)
+            let t = try await pairDiagnosed(client, qr, lender)
             lender.send(digits(t.sas))
             t.approve()
             _ = try await t.result().get()
@@ -244,7 +283,7 @@ final class TestkitIntegrationTests: XCTestCase {
         let (c, qrC) = try startLender(["--fail-after-tokens", "3", "--decode-tps", "20"], port: 21440)
         defer { c.kill() }
         let (client2, _, _, _) = try newClient()
-        let t = try await client2.pair(uri: qrC)
+        let t = try await pairDiagnosed(client2, qrC, c)
         c.send(digits(t.sas))
         t.approve()
         _ = try await t.result().get()
@@ -265,7 +304,7 @@ final class TestkitIntegrationTests: XCTestCase {
         defer { lender.kill() }
         let fg = ForegroundFlag(true)
         let (client, _, dir, _) = try newClient(foreground: { fg.value })
-        let t = try await client.pair(uri: qr)
+        let t = try await pairDiagnosed(client, qr, lender)
         lender.send(digits(t.sas))
         t.approve()
         _ = try await t.result().get()
