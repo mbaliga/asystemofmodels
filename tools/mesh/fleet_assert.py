@@ -266,6 +266,42 @@ def e_probe_due(kick_ts, backoff_ms=300_000, cap_ms=3_600_000):
     return max(kick_ts) + d
 
 
+def revoke_checks(out, A, tags, ch, meta):
+    t_rev = ch.get("revokeDMs")
+    if t_rev:
+        after = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
+        out.emit("PASS" if not after else "FAIL", "d-no-attempts-after-revoke", f"{len(after)} placement intents on D more than 2 s after A revoked it")
+        peers = meta.get("peersOnAAfterRevoke", "")
+        d_line = next((l for l in peers.splitlines() if f"tag={tags['D']}" in l), "")
+        out.emit("PASS" if "status=REVOKED" in d_line else "FAIL", "d-shown-revoked-on-A", f"`asom peers` on A right after the revoke: {d_line.strip()[:160]!r}")
+        revrows = [r for r in A["rows"] if r.get("meshKind") == "REVOCATION"]
+        out.emit("NOTE", "d-revocation-rows", f"{len(revrows)} REVOCATION rows on A (a REVOKE_NOTICE is sent only while a session to D is open; none open is a legitimate 0)")
+        served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SERVED" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
+        # The tap line is {"dir","type","name","stream","len","payloadB64"}: it carries NO peer identity, and B, C and E stay PAIRED with inbound=infer on A, so an inbound
+        # INFER_OFFER/INFER_BODY after the revoke is usually theirs (hosted run 50652915160: 4 such frames; A's ledger shows 0 rows for D and 3 served outcomes for B). The frame count
+        # is therefore reported, not judged. What the contract promises about a revoked peer is judged from A's own ledger, which names the peer: A served D nothing after the
+        # grace (any INFER_SERVED row naming D, intent or outcome), and A closed D's open session promptly: a GOAWAY:revoked and a SESSION close row for D within 5 s of the revoke.
+        fp = os.path.join(A["dir"], "frames.jsonl")
+        off = meta.get("aFramesBeforeRevoke", 0)
+        offers = 0
+        if os.path.isfile(fp):
+            with open(fp, "rb") as f:
+                for i, line in enumerate(f):
+                    if i >= off and b'"dir":"in"' in line and (b'"name":"INFER_OFFER"' in line or b'"name":"INFER_BODY"' in line):
+                        offers += 1
+        others = sum(1 for r in A["rows"] if r.get("meshKind") == "INFER_SERVED" and r.get("peerNode") != tags["D"] and (r.get("ts") or 0) > t_rev)
+        out.emit("PASS" if not served else "FAIL", "d-next-frame-refused", f"after the revoke A served {len(served)} attempts for D (INFER_SERVED rows naming D); the tap shows {offers} inbound INFER_OFFER/INFER_BODY frames from any peer (it names none) and A wrote {others} INFER_SERVED rows for the other peers in the same time (D ran {meta.get('dProbeAfterRevokeExit')!r} as its probe exit)")
+        d_open = any(r.get("peerNode") == tags["D"] and t_rev - 10_000 <= (r.get("ts") or 0) <= t_rev for r in A["rows"])
+        goaway = [r for r in A["rows"] if r.get("peerNode") == tags["D"] and r.get("meshKind") == "CONTROL" and r.get("meshCode") == "GOAWAY:revoked" and t_rev - 1000 <= (r.get("ts") or 0) <= t_rev + 5000]
+        closed = [r for r in A["rows"] if r.get("peerNode") == tags["D"] and r.get("meshKind") == "SESSION" and r.get("meshCode") == "close" and t_rev - 1000 <= (r.get("ts") or 0) <= t_rev + 5000]
+        if not d_open:
+            out.emit("NOTE", "d-session-closed-on-revoke", "no row for D in the 10 s before the revoke: no session was open, so there was nothing to close")
+        else:
+            out.emit("PASS" if goaway and closed else "FAIL", "d-session-closed-on-revoke", f"D had rows on A in the 10 s before the revoke; A wrote {len(goaway)} GOAWAY:revoked and {len(closed)} SESSION close rows for D within 5 s of it" + (f" (first at +{min(r['ts'] for r in goaway + closed) - t_rev} ms)" if goaway or closed else ""))
+    else:
+        out.emit("FAIL", "d-no-attempts-after-revoke", "no revoke time in meta.json")
+
+
 def run_all(run, report_path, key_file, evidence):
     out = Out(evidence)
     meta, nodes = load(run)
@@ -425,27 +461,7 @@ def run_all(run, report_path, key_file, evidence):
         out.emit("FAIL", "e-kicked", f"E was placed on {len(placed_on_e)} times and no terminal row records an EVICTED_* kick of it")
 
     # D: revoked at +80%: no new attempts, and its next frames are refused
-    t_rev = ch.get("revokeDMs")
-    if t_rev:
-        after = [r for r in A["rows"] if r.get("meshKind") == "INFER_SENT" and r.get("phase") == "INTENT" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
-        out.emit("PASS" if not after else "FAIL", "d-no-attempts-after-revoke", f"{len(after)} placement intents on D more than 2 s after A revoked it")
-        peers = meta.get("peersOnAAfterRevoke", "")
-        d_line = next((l for l in peers.splitlines() if f"tag={tags['D']}" in l), "")
-        out.emit("PASS" if "status=REVOKED" in d_line else "FAIL", "d-shown-revoked-on-A", f"`asom peers` on A right after the revoke: {d_line.strip()[:160]!r}")
-        revrows = [r for r in A["rows"] if r.get("meshKind") == "REVOCATION"]
-        out.emit("NOTE", "d-revocation-rows", f"{len(revrows)} REVOCATION rows on A (a REVOKE_NOTICE is sent only while a session to D is open; none open is a legitimate 0)")
-        served = [r for r in A["rows"] if r.get("meshKind") == "INFER_SERVED" and r.get("peerNode") == tags["D"] and (r.get("ts") or 0) > t_rev + 2000]
-        fp = os.path.join(A["dir"], "frames.jsonl")
-        off = meta.get("aFramesBeforeRevoke", 0)
-        offers = 0
-        if os.path.isfile(fp):
-            with open(fp, "rb") as f:
-                for i, line in enumerate(f):
-                    if i >= off and b'"dir":"in"' in line and (b'"name":"INFER_OFFER"' in line or b'"name":"INFER_BODY"' in line):
-                        offers += 1
-        out.emit("PASS" if not served and not offers else "FAIL", "d-next-frame-refused", f"after the revoke A served {len(served)} attempts for D and its frame tap shows {offers} inbound INFER_OFFER/INFER_BODY frames (D ran {meta.get('dProbeAfterRevokeExit')!r} as its probe exit)")
-    else:
-        out.emit("FAIL", "d-no-attempts-after-revoke", "no revoke time in meta.json")
+    revoke_checks(out, A, tags, ch, meta)
 
     # cloud
     cloud = {n["name"]: sum(1 for r in n["rows"] if r.get("egress") == "CLOUD") for n in nodes}
@@ -791,6 +807,26 @@ def selftest():
         with contextlib.redirect_stdout(io.StringIO()):
             fn(o, *a)
         return {n: st for st, n, _ in o.lines}
+
+    # ---- revoke: the frame tap names no peer, so the check judges A's ledger (served nothing for D, closed D's session) and reports the frame count
+    tg = {"D": "tagD", "B": "tagB"}
+    t0 = 1_000_000
+    meta_r = {"peersOnAAfterRevoke": "peer - D (x)  tag=tagD  status=REVOKED  inbound=  route=true\n"}
+
+    def a_rows(extra):
+        base = [{"ts": t0 - 500, "meshKind": "CONTROL", "meshCode": "STATE", "peerNode": "tagD"}, {"ts": t0 + 1100, "meshKind": "CONTROL", "meshCode": "GOAWAY:revoked", "peerNode": "tagD"},
+                {"ts": t0 + 1110, "meshKind": "SESSION", "meshCode": "close", "peerNode": "tagD"}]
+        return {"rows": base + extra, "dir": "/nonexistent"}
+
+    # B (still paired) is served after the revoke: the tap would show its offer frames, which are not D's
+    b_served = [{"ts": t0 + 5000, "meshKind": "INFER_SERVED", "phase": "INTENT", "peerNode": "tagB"}, {"ts": t0 + 5100, "meshKind": "INFER_SERVED", "phase": "OUTCOME", "peerNode": "tagB", "status": 200}]
+    rres = judge(revoke_checks, a_rows(b_served), tg, {"revokeDMs": t0}, meta_r)
+    check("revoke: A served only B after the revoke and closed D's session promptly passes (frames of other peers are not D's)", rres["d-next-frame-refused"] == "PASS" and rres["d-session-closed-on-revoke"] == "PASS")
+    d_served = [{"ts": t0 + 5000, "meshKind": "INFER_SERVED", "phase": "INTENT", "peerNode": "tagD"}]
+    check("revoke: an INFER_SERVED row naming D after the grace fails d-next-frame-refused", judge(revoke_checks, a_rows(d_served), tg, {"revokeDMs": t0}, meta_r)["d-next-frame-refused"] == "FAIL")
+    late = a_rows([])
+    late["rows"] = [dict(r, ts=r["ts"] + 20_000) if r.get("meshCode") in ("GOAWAY:revoked", "close") else r for r in late["rows"]]
+    check("revoke: a session left open 20 s after the revoke fails d-session-closed-on-revoke", judge(revoke_checks, late, tg, {"revokeDMs": t0}, meta_r)["d-session-closed-on-revoke"] == "FAIL")
 
     ck = "sk-fleet-DUMMY-selftest-cloud"
     meta_c = {"nodes": {"A": {"ip": "172.30.0.11"}, "B": {"ip": "172.30.0.12"}}, "mockProvider": {"ip": "172.30.0.30", "port": 8080, "provider": "openrouter", "model": "llama-3.3-70b"},

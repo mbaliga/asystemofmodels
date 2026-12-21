@@ -259,7 +259,16 @@ def law_l18(nodes):
             elif term and term.get("servedClass") == "CLOUD":
                 cases += 1
                 serving = [r for r in rs if r.get("meshKind") is None and r.get("egress") == "CLOUD" and r.get("phase") == "OUTCOME" and not r.get("terminal") and ok2xx(r)]
-                if len(serving) != 1:
+                if not serving:
+                    # A cloud attempt that SERVED has no separate outcome row: the terminal row is that attempt's outcome (MeshPipeline.terminalServed; only a FAILED cloud attempt
+                    # appends its own outcome row, and contract.md 4.11 makes the attempt row the outcome of the intent). The request is A's own, there is no lender, so the complete
+                    # record is the cloud INTENT row of the terminal's own attempt plus the terminal row, naming the same provider, model and attemptIndex.
+                    intents = [r for r in rs if r.get("meshKind") is None and r.get("egress") == "CLOUD" and r.get("phase") == "INTENT" and not r.get("terminal") and term.get("attemptId") and r.get("attemptId") == term.get("attemptId")]
+                    if not ok2xx(term) or len(intents) != 1:
+                        viol.append(f"{n['name']}: request {req} is CLOUD-served with 0 serving outcome rows and {len(intents)} cloud intent rows of the terminal's attempt (terminal status={term.get('status')} attemptId={term.get('attemptId')})")
+                    elif (term.get("servedProvider"), term.get("servedModel"), term.get("attemptIndex")) != (intents[0].get("servedProvider"), intents[0].get("servedModel"), intents[0].get("attemptIndex")):
+                        viol.append(f"{n['name']}: request {req} terminal provider/model/attemptIndex differ from its cloud intent row")
+                elif len(serving) != 1:
                     viol.append(f"{n['name']}: request {req} is CLOUD-served with {len(serving)} serving outcome rows")
                 elif (term.get("servedProvider"), term.get("servedModel")) != (serving[0].get("servedProvider"), serving[0].get("servedModel")):
                     viol.append(f"{n['name']}: request {req} terminal provider/model differ from the cloud outcome row")
@@ -481,6 +490,39 @@ def selftest():
     print(f"{'PASS' if caught else 'FAIL'} negative control: orphan (lender rows of one attempt removed): requesterOrphans={j['requesterOrphans']}")
     if not caught:
         problems.append("orphan")
+    # L-L18 on a request A served itself through its own cloud member (hosted fleet run 50652915160): intent + terminal is the complete record, there is no lender and no outcome row
+    def cloud_node(drop=None, tweak=None):
+        def row(**kw):
+            d = {"ts": 1, "status": 0, "bytesIn": 0, "bytesOut": 0, "egress": "CLOUD", "servedProvider": "openrouter", "servedModel": "m", "requestId": "q1", "attemptId": "c1", "attemptIndex": 0}
+            d.update(kw)
+            return d
+        rows = [row(phase="INTENT"), row(phase="OUTCOME", terminal=True, servedClass="CLOUD", status=200)]
+        if drop is not None:
+            del rows[drop]
+        if tweak:
+            tweak(rows)
+        return [{"name": "A", "tag": "ta", "rows": rows}]
+    ok_l18 = law_l18(cloud_node())
+    print(f"{'PASS' if ok_l18['violationCount'] == 0 and ok_l18['cases'] >= 1 else 'FAIL'} control: a request served by A's own cloud member (cloud intent row + CLOUD terminal row, no outcome row) is not an L-L18 violation: {ok_l18['violations']}")
+    if ok_l18["violationCount"] or not ok_l18["cases"]:
+        problems.append("own-cloud request judged as a violation")
+    for name, nd in (("no cloud intent row", cloud_node(drop=0)), ("terminal names another model", cloud_node(tweak=lambda rs: rs[1].update(servedModel="other"))),
+                     ("terminal is not 2xx", cloud_node(tweak=lambda rs: rs[1].update(status=502)))):
+        r = law_l18(nd)
+        print(f"{'PASS' if r['violationCount'] else 'FAIL'} negative control: CLOUD-served request, {name}: L-L18 violations={r['violationCount']}")
+        if not r["violationCount"]:
+            problems.append("cloud " + name)
+    # a PEER-served request with no serving outcome row must still fail: the cloud allowance does not reach peers
+    def m_peer_no_outcome(nodes):
+        rows = node(nodes, "borrower")["rows"]
+        t = first_index(rows, terminal=True, servedClass="PEER")
+        req = rows[t]["requestId"]
+        rows[:] = [r for r in rows if not (r.get("requestId") == req and r.get("meshKind") == "INFER_SENT" and r.get("phase") == "OUTCOME")]
+    r = mutate(m_peer_no_outcome)
+    caught = r["laws"]["L-L18"]["violationCount"] > res["laws"]["L-L18"]["violationCount"]
+    print(f"{'PASS' if caught else 'FAIL'} negative control: PEER-served request whose serving outcome rows are removed: L-L18 violations={r['laws']['L-L18']['violationCount']} (capture: {res['laws']['L-L18']['violationCount']})")
+    if not caught:
+        problems.append("peer-served with no outcome row")
     # L-L16 on a session that ended with no GOAWAY from either side (a requester that closed a wedged lender, a lost path): frames the lender never read owe no row, a phantom received row still does
     def abortive_pair(extra_sent=0, extra_recv=0):
         def row(**kw):

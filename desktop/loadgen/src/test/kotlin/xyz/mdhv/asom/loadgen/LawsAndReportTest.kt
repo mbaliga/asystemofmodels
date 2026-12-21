@@ -39,6 +39,25 @@ class LawsAndReportTest {
         Report0.line("loadgen laws on the captured two-process run: L-L14 ${Laws.l14(n).cases} cases, L-L16 ${l16.cases}, L-L17 ${Laws.l17(n).cases}, L-L18 ${Laws.l18(n).cases}; 0 real violations; attempts joined ${j.attemptsJoined}")
     }
 
+    private fun cloudNode(vararg rows: Map<String, Any>): List<NodeData> {
+        fun js(m: Map<String, Any>) = JsonObject(m.mapValues { (_, v) -> if (v is Number) JsonPrimitive(v) else if (v is Boolean) JsonPrimitive(v) else JsonPrimitive(v.toString()) })
+        return listOf(NodeData("A", "ta", rows.mapIndexed { i, m -> Row(i, js(m)) }))
+    }
+
+    @Test fun aRequestServedByTheNodesOwnCloudMemberNeedsNoSeparateOutcomeRowButAPeerServedOneStillDoes() {
+        val intent = mapOf("requestId" to "q1", "attemptId" to "c1", "attemptIndex" to 0, "egress" to "CLOUD", "phase" to "INTENT", "status" to 0, "servedProvider" to "openrouter", "servedModel" to "m")
+        val terminal = intent + mapOf("phase" to "OUTCOME", "terminal" to true, "servedClass" to "CLOUD", "status" to 200)
+        // the router writes only the terminal row for a cloud attempt that served (a failed one appends its own outcome row): intent + terminal is the whole record
+        val ok = Laws.l18(cloudNode(intent, terminal))
+        assertTrue(ok.ok && ok.cases >= 1, ok.violations.toString())
+        assertFalse(Laws.l18(cloudNode(terminal)).ok, "no cloud intent row")
+        assertFalse(Laws.l18(cloudNode(intent, terminal + mapOf("servedModel" to "other"))).ok, "terminal names another model")
+        assertFalse(Laws.l18(cloudNode(intent, terminal + mapOf("status" to 502))).ok, "terminal is not 2xx")
+        // the allowance does not reach peers: a PEER-served terminal row with no serving outcome row still fails
+        val peerTerminal = mapOf("requestId" to "q2", "attemptId" to "p1", "attemptIndex" to 0, "egress" to "PEER", "phase" to "OUTCOME", "terminal" to true, "servedClass" to "PEER", "status" to 200, "servedProvider" to "peer:tb", "peerNode" to "tb")
+        assertFalse(Laws.l18(cloudNode(peerTerminal)).ok, "peer-served without a serving outcome row")
+    }
+
     @Test fun negativeControlsEachBreakExactlyTheirLaw() {
         val base = captured()
         val was = violations(base)

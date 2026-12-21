@@ -235,7 +235,12 @@ object Laws {
                 } else if (t != null && t.servedClass == "CLOUD") {
                     cases++
                     val served = rows.filter { it.kind == null && it.egress == "CLOUD" && it.phase == "OUTCOME" && !it.terminal && is2xx(it) }
-                    if (served.size != 1) v += "${n.name}: request $req terminal row is CLOUD-served but has ${served.size} serving outcome rows"
+                    if (served.isEmpty()) {
+                        // a cloud attempt that served has no separate outcome row: the terminal row is its outcome (only a failed attempt appends one); the intent row of the terminal's own attempt completes the record
+                        val intents = rows.filter { it.kind == null && it.egress == "CLOUD" && it.phase == "INTENT" && !it.terminal && t.attemptId != null && it.attemptId == t.attemptId }
+                        if (!is2xx(t) || intents.size != 1) v += "${n.name}: request $req terminal row is CLOUD-served with 0 serving outcome rows and ${intents.size} cloud intent rows of the terminal's attempt (terminal status=${t.status} attemptId=${t.attemptId})"
+                        else if (t.servedProvider != intents.single().servedProvider || t.servedModel != intents.single().servedModel || t.attemptIndex != intents.single().attemptIndex) v += "${n.name}: request $req terminal provider/model/attemptIndex differ from its cloud intent row"
+                    } else if (served.size != 1) v += "${n.name}: request $req terminal row is CLOUD-served but has ${served.size} serving outcome rows"
                     else if (t.servedProvider != served.single().servedProvider || t.servedModel != served.single().servedModel) v += "${n.name}: request $req terminal provider/model differ from the cloud outcome row"
                 }
                 // the terminal row is the request's own record and carries its own attempt id; only attempt rows are indexed
