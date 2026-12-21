@@ -74,6 +74,19 @@ final class MeshE2EUITests: XCTestCase {
 
     private func label(_ identifier: String) -> String { any(identifier).label }
 
+    /// What the pairing section shows right now, for a failure message: which of the stage elements exist, and the accessibility tree and a screenshot as attachments.
+    /// (Hosted run 156745305619 timed out here with nothing to say what the app showed.)
+    private func pairingState(_ name: String) -> String {
+        let ids = ["mesh.link.field", "mesh.connect.title", "mesh.pair.dialing", "mesh.sas", "mesh.sas.approve", "mesh.pair.waiting", "mesh.pair.failed", "mesh.pair.done", "mesh.message"]
+        let present = ids.filter { any($0).exists }
+        let d = XCTAttachment(string: app.debugDescription)
+        d.name = name + "-tree"
+        d.lifetime = .keepAlways
+        add(d)
+        attach(name)
+        return "elements present: \(present); bridge files: \(((try? FileManager.default.contentsOfDirectory(atPath: bridge)) ?? []).sorted()); bridge.failed: \(read("bridge.failed") ?? "none")"
+    }
+
     /// A SwiftUI Toggle is one element for the whole row; its switch is at the trailing edge.
     private func flip(_ identifier: String) {
         let el = any(identifier)
@@ -145,7 +158,8 @@ final class MeshE2EUITests: XCTestCase {
         put("\(x).sas.\(n)", (wrong ? "WRONG:" : "") + code)
         tap("mesh.sas.approve")
         if wrong {
-            XCTAssertTrue(any("mesh.pair.failed").waitForExistence(timeout: 90), "a wrong code must end the pairing")
+            let ended = any("mesh.pair.failed").waitForExistence(timeout: 90)
+            XCTAssertTrue(ended, "a wrong code must end the pairing; " + (ended ? "" : pairingState("pair-\(x)-\(n)-not-ended")))
             XCTAssertTrue(label("mesh.pair.failed").contains("Nothing was paired"), label("mesh.pair.failed"))
             _ = waitForFile("\(x).refused.\(n)", timeout: 60)
             XCTAssertFalse(any("mesh.p0.name").exists, "nothing is paired after a wrong code")

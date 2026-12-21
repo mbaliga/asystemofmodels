@@ -25,6 +25,47 @@ class Args(unittest.TestCase):
         self.assertIn('--jvm-opt="-D', sh)
 
 
+class FakeNode:
+    """Stands in for mesh_two_process.Node: a console that prints the code prompt `prompts` times and then `exit=<code>` once the last prompt was answered (the stale re-prompt
+    of MeshControlHandler.pairShow: a fourth prompt after three wrong codes, which blocks until a line arrives)."""
+    def __init__(self, prompts):
+        self.prompts, self.sent, self.queue = prompts, [], ["P"]
+
+    def expect(self, pattern, timeout=60):
+        import re
+        item = self.queue.pop(0) if self.queue else (_ for _ in ()).throw(b.m.Fail("blocked in readLine: nothing printed"))
+        text = "Type the code shown on the other device: " if item == "P" else "exit=1"
+        return re.search(pattern, text), text
+
+    def send(self, line):
+        self.sent.append(line)
+        self.queue.append("P" if len(self.sent) < self.prompts else "X")
+
+
+class CodePrompts(unittest.TestCase):
+    def test_a_fourth_prompt_after_three_wrong_codes_is_answered_with_a_wrong_code(self):
+        n = FakeNode(prompts=4)
+        mt = b.answer_code_prompts(n, "123456", wrong=True)
+        self.assertEqual(mt.group(1), "1")
+        self.assertEqual(n.sent, ["123457"] * 4)
+        self.assertNotIn("123456", n.sent)
+
+    def test_exit_after_three_is_not_over_answered(self):
+        n = FakeNode(prompts=3)
+        b.answer_code_prompts(n, "000000", wrong=True)
+        self.assertEqual(n.sent, ["000001"] * 3)
+
+    def test_right_code_is_sent_once_when_the_node_accepts_it(self):
+        n = FakeNode(prompts=1)
+        b.answer_code_prompts(n, "654321", wrong=False)
+        self.assertEqual(n.sent, ["654321"])
+
+    def test_a_ceremony_that_never_ends_fails_instead_of_looping(self):
+        n = FakeNode(prompts=99)
+        with self.assertRaises(b.m.Fail):
+            b.answer_code_prompts(n, "123456", wrong=True)
+
+
 class Engine(unittest.TestCase):
     def test_real_status_line_is_recognised(self):
         self.assertTrue(b.has_engine("mesh:        enabled   node qwe4yc6qx2fxce4w   host foreground\nlending:     OFF   engine true\nlistener:    closed   port 11436\n"))

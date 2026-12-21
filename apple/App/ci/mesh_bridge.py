@@ -67,6 +67,25 @@ def has_engine(status):
     return re.search(r'\bengine"?\s*[:=]?\s*true\b', status) is not None
 
 
+def answer_code_prompts(n, shown, wrong, max_sends=6):
+    """Answer the lender's "Type the code shown on the other device: " prompts until the verb prints `exit=<n>`; returns that match.
+
+    Why not "send exactly three wrong codes": MeshControlHandler.pairShow re-prompts while the pairing handle still reads AWAIT_TYPED_CODE, and it looks 150 ms after each code. With the
+    real network and engine (hosted run 156745305619, iPhone and iPad) the third wrong code had not yet aborted the ceremony 150 ms later, so the node printed a FOURTH prompt and blocked
+    in readLine; the bridge had sent three codes, waited 120 s for exit= and failed, and the app (still "Waiting for the other device") never reached mesh.pair.failed. A wrong run keeps
+    answering with a wrong code (never the right one); a right run repeats the right code if the node asks again before it saw the approval. Bounded by `max_sends`."""
+    bad = f"{(int(shown) + 1) % 1000000:06d}"
+    sends = 0
+    while True:
+        mt, _ = n.expect(r"Type the code shown on the other device: |exit=(-?\d+)", 120)
+        if mt.group(1) is not None:
+            return mt
+        if sends >= max_sends:
+            raise m.Fail(f"the lender asked for the code {sends + 1} times; the ceremony never ended")
+        n.send(bad if wrong else shown)
+        sends += 1
+
+
 class Bridge:
     def __init__(self, a):
         self.a = a
@@ -130,14 +149,7 @@ class Bridge:
         shown = re.sub(r"\D", "", content.split(":", 1)[1] if wrong else content)
         if len(shown) != 6:
             raise m.Fail(f"{x}: the code from the app is not six digits: {content!r}")
-        codes = [f"{(int(shown) + 1) % 1000000:06d}"] * 3 if wrong else [shown]
-        for c in codes:
-            try:
-                n.expect(r"Type the code shown on the other device: ", 60)
-            except m.Fail:
-                break  # the ceremony ended before another prompt (a refusal)
-            n.send(c)
-        mt, _ = n.expect(r"exit=(-?\d+)", 120)
+        mt = answer_code_prompts(n, shown, wrong)
         n.expect(r"asom> ", 30)
         code = int(mt.group(1))
         if wrong:
