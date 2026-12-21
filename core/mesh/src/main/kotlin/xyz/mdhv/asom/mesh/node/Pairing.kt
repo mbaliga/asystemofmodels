@@ -194,6 +194,15 @@ internal class PairingCoordinator(private val h: PairingHost) {
         }
     }
 
+    /**
+     * A frame the machine wants to send after its channel has closed (the peer cancelled or dropped while this event sat in the queue) is not sent: the
+     * channel's reader has already queued ConnectionLost behind it, which ends the ceremony. Throwing here would kill the pairing thread's task with the machine
+     * state already advanced and the handle never finished (Windows three-nodes run 156310622314).
+     */
+    private fun PairingChannel?.sendOpen(type: Int, payload: ByteArray) {
+        this?.sendIfOpen(type, payload)
+    }
+
     private fun dStep(e: DEvent) {
         val before = dState
         val step = dFsm.step(dState, e)
@@ -203,11 +212,11 @@ internal class PairingCoordinator(private val h: PairingHost) {
         var wrote = false
         for (fx in step.effects) when (fx) {
             PairEffect.SendChallenge -> {
-                ch?.send(FrameTypes.PAIR_CHALLENGE, PairMessages.encodeChallenge(PairChallenge(lastNonceD, h.name, h.platform, h.keyTier)))
+                ch.sendOpen(FrameTypes.PAIR_CHALLENGE, PairMessages.encodeChallenge(PairChallenge(lastNonceD, h.name, h.platform, h.keyTier)))
                 challenged = true
             }
-            is PairEffect.SendDecision -> ch?.send(FrameTypes.PAIR_DECISION, PairMessages.encodeDecision(PairDecision(fx.approve, fx.reveal)))
-            is PairEffect.SendCommit -> ch?.send(FrameTypes.PAIR_COMMIT, PairMessages.encodeCommit(PairCommit(fx.transcript)))
+            is PairEffect.SendDecision -> ch.sendOpen(FrameTypes.PAIR_DECISION, PairMessages.encodeDecision(PairDecision(fx.approve, fx.reveal)))
+            is PairEffect.SendCommit -> ch.sendOpen(FrameTypes.PAIR_COMMIT, PairMessages.encodeCommit(PairCommit(fx.transcript)))
             PairEffect.PromptTypedCode -> handle?.state = "AWAIT_TYPED_CODE"
             PairEffect.WritePairedRow -> wrote = true
             PairEffect.Done -> { handle?.finish("DONE"); ch?.close() }
@@ -261,13 +270,13 @@ internal class PairingCoordinator(private val h: PairingHost) {
         for (fx in step.effects) when (fx) {
             is PairEffect.ScanRejected -> handle?.finish("ABORTED", "QR_" + fx.code.name)
             is PairEffect.Dial -> dialS(fx.endpoint)
-            is PairEffect.SendHello -> chS?.send(
+            is PairEffect.SendHello -> chS.sendOpen(
                 FrameTypes.PAIR_HELLO,
                 PairMessages.encodeHello(PairHello(fx.nonceS, fx.proof, h.name, h.platform, h.keyTier, h.advertised().take(4).map { PairEndpoint(it.first, it.second, "lan") })),
             )
             is PairEffect.ShowConsent -> handle?.let { it.sas = fx.sas; it.state = "SHOW_SAS" }
-            is PairEffect.SendDecision -> ch?.send(FrameTypes.PAIR_DECISION, PairMessages.encodeDecision(PairDecision(fx.approve, fx.reveal)))
-            is PairEffect.SendAck -> ch?.send(FrameTypes.PAIR_COMMIT_ACK, PairMessages.encodeCommitAck(PairCommitAck(fx.transcript)))
+            is PairEffect.SendDecision -> ch.sendOpen(FrameTypes.PAIR_DECISION, PairMessages.encodeDecision(PairDecision(fx.approve, fx.reveal)))
+            is PairEffect.SendAck -> ch.sendOpen(FrameTypes.PAIR_COMMIT_ACK, PairMessages.encodeCommitAck(PairCommitAck(fx.transcript)))
             PairEffect.WritePairedRow -> wrote = true
             PairEffect.Done -> { handle?.finish("DONE"); ch?.close() }
             is PairEffect.Abort -> { handle?.finish("ABORTED", fx.reason.name); ch?.close() }

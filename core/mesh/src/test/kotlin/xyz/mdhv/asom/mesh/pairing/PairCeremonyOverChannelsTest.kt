@@ -4,6 +4,7 @@ import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -235,6 +236,16 @@ class PairCeremonyOverChannelsTest {
         assertTrue(w.sState is SState.Failed && (w.sState as SState.Failed).reason == AbortReason.DECLINED_REMOTE)
         assertEquals(0, w.rowsS + w.rowsD)
         laws.bump("wrong-codes-end-the-ceremony")
+    }
+
+    @Test
+    fun aFrameForAChannelThatClosedWhileTheEventWasQueuedIsNotSentAndDoesNotThrow() {
+        // The pairing thread handles HELLO after the peer's cancel already closed the channel (Windows three-nodes run 156310622314 crashed "asom-mesh-pairing" here).
+        val w = World()
+        w.chD.close()
+        assertTrue(w.chD.isClosed)
+        assertFalse(w.chD.sendIfOpen(FrameTypes.PAIR_CHALLENGE, ByteArray(8)), "nothing is sent on a closed channel")
+        assertFailsWith<IllegalStateException>("the plain send still refuses, loudly") { w.chD.send(FrameTypes.PAIR_CHALLENGE, ByteArray(8)) }
     }
 
     @Test

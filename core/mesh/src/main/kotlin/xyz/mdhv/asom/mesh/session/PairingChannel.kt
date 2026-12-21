@@ -127,6 +127,11 @@ class PairingChannel(
         wire.write(frame)
     }
 
+    /** [send], or nothing when the channel has closed (checked under the same lock, so a close cannot slip in between): returns whether the frame was sent. */
+    fun sendIfOpen(type: Int, payload: ByteArray): Boolean = synchronized(lock) {
+        if (closed) false else { send(type, payload); !closed }
+    }
+
     fun onBytes(buf: ByteArray, off: Int = 0, len: Int = buf.size - off) = guarded(Unit) {
         if (closed) return@guarded
         for (ev in wire.decoder.feed(buf, off, len)) {

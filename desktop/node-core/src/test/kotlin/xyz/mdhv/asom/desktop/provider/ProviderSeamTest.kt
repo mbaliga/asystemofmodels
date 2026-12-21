@@ -43,7 +43,16 @@ class ProviderSeamTest {
     private fun allFiles(root: Path): List<Path> = Files.walk(root).use { s -> s.filter { Files.isRegularFile(it) }.toList() }
 
     private fun assertNowhere(root: Path, needle: String, what: String) {
-        val hits = allFiles(root).filter { String(Files.readAllBytes(it), Charsets.ISO_8859_1).contains(needle) }
+        val hits = allFiles(root).filter {
+            // The live service holds node.lock under a mandatory byte-range lock on Windows, so reading its bytes throws IOException there (hosted Windows runs 156298291896,
+            // 156298292474). The file only carries the lock and is empty: judge it by its size, which the lock does not block, rather than skip it unchecked.
+            if (it.fileName.toString() == "node.lock") {
+                assertEquals(0L, Files.size(it), "the instance lock file carries no data: $it")
+                false
+            } else {
+                String(Files.readAllBytes(it), Charsets.ISO_8859_1).contains(needle)
+            }
+        }
         assertTrue(hits.isEmpty(), "$what: the key is in $hits")
     }
 

@@ -217,7 +217,10 @@ class MeshService(
 
     private fun lending(): Boolean = runtime.fsm.state.let { it == LenderState.SERVING || it == LenderState.DRAINING }
 
-    private fun pairingActive(): Boolean = nodeRef?.pairingHandle?.let { !it.finished } ?: false
+    /** Joins in flight: counted under this service's lock ([reconcile] runs under it) so a join's new handle can never be cancelled by a disable that decided before the handle existed. */
+    private var joins = 0
+
+    private fun pairingActive(): Boolean = joins > 0 || (nodeRef?.pairingHandle?.let { !it.finished } ?: false)
 
     @Volatile private var gateCache: Pair<Long, MeshListenerCheck>? = null
 
@@ -358,9 +361,16 @@ class MeshService(
         if (!stateFile.read().enabled) throw MeshRefused("MESH_OFF", "the mesh is not enabled")
         if (n.confirmations.all().isEmpty()) throw MeshRefused("NO_CONFIRMED_NETWORK", "no confirmed network: run `asom lan confirm <iface>`")
         requireHostGate()
-        val h = n.join(qr)
-        reconcile()
-        return h
+        // reconcile() may be deciding right now, on the housekeeping tick after the previous ceremony ended, that nothing needs the listener; its disable cancels pairing. Count this join first
+        // (the same lock), so that decision either completes before the join starts or sees it (a second pairing straight after a first lost its S handle as CANCELLED on a slow Windows host)
+        synchronized(this) { joins++ }
+        try {
+            val h = n.join(qr)
+            reconcile()
+            return h
+        } finally {
+            synchronized(this) { joins-- }
+        }
     }
 
     fun approvePairing(typedSas: String?, approve: Boolean) {
