@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SIMULATOR builds only (project.yml: CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]). The generic-device and release builds carry no entitlements file and stay unsigned.
+     The simulator app is ad-hoc signed ("-", no identity, no provisioning profile, not a release signature) purely so this entitlement is embedded in the binary:
+     an unsigned simulator app has no application-identifier, and every SecItemAdd answers errSecMissingEntitlement (-34018).
+     No keychain-access-groups and no team id on purpose: the app's default keychain access group is its application-identifier, which with an empty DEVELOPMENT_TEAM
+     (empty $(AppIdentifierPrefix)) is just the bundle id. The app never names an access group itself. -->
+<plist version="1.0">
+<dict>
+    <key>application-identifier</key>
+    <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+</dict>
+</plist>

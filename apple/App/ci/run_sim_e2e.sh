@@ -33,11 +33,12 @@ if ! kill -0 "$bp" 2>/dev/null; then
 fi
 
 set +e
+# Simulator app is AD-HOC signed (identity "-", no profile, not a release signature) so the keychain entitlement is embedded; an unsigned one fails SecItemAdd with -34018.
 run_xcodebuild() {
   rm -rf "out/$kind.xcresult"
   TEST_RUNNER_ASOM_MESH_BRIDGE="$bridge" xcodebuild test -project apple/App/AsomApp.xcodeproj -scheme AsomMobile -destination "id=$udid" -derivedDataPath build/dd \
     -only-testing:AsomMobileUITests/MeshE2EUITests -test-timeouts-enabled YES -maximum-test-execution-time-allowance 2700 \
-    -resultBundlePath "out/$kind.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "out/$kind.log"
+    -resultBundlePath "out/$kind.xcresult" CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO 2>&1 | tee "out/$kind.log"
   return "${PIPESTATUS[0]}"
 }
 run_xcodebuild

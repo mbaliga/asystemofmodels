@@ -56,6 +56,8 @@ targets:
     sources:
       - path: Shared
       - path: iOS
+        excludes:
+          - "*.entitlements"
       - path: Vendor/Hyle/HyleTokens.swift
       - path: Vendor/Hyle/Fonts
         buildPhase: resources
@@ -107,6 +109,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.asom.mobile
         TARGETED_DEVICE_FAMILY: "1,2"
+        # Simulator only: the entitlement the keychain needs (see the file). Device builds have no entitlements file and stay unsigned.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": iOS/AsomMobile.Simulator.entitlements
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "NO"
 
