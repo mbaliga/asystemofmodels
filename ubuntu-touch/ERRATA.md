@@ -95,6 +95,7 @@ CONSERVATIVE reading was taken and is recorded here. Nothing was silently guesse
 | 2026-12-20 | 292ed397 | 4383df86 | core/mesh: per-peer dial back-off in MeshNode.sessionTo; core/mesh-router: no kick for PEER_UNREACHABLE Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-20 | 4383df86 | 29753363 | core/mesh test only: NodeFacadeTest waits for the pairing close row Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-21 | 29753363 | 1f49eef9 | core/mesh: PairingChannel.sendIfOpen; pairing coordinator never sends on a closed channel Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-22 | 1f49eef9 | aa020f43 | core/mesh: MeshNode.inboundAcceptErrors records inbound accept failure class names (diagnostics only) Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## ERR-UT-CLICK-2 (orchestrator, first hosted Clickable run 2026-09-30)
 

@@ -85,6 +85,7 @@ add their own rows below, with their own ids.
 | 2026-12-20 | 292ed397 | 4383df86 | core/mesh: per-peer dial back-off in MeshNode.sessionTo; core/mesh-router: no kick for PEER_UNREACHABLE Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-20 | 4383df86 | 29753363 | core/mesh test only: NodeFacadeTest waits for the pairing close row Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 | 2026-12-21 | 29753363 | 1f49eef9 | core/mesh: PairingChannel.sendIfOpen; pairing coordinator never sends on a closed channel Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
+| 2026-12-22 | 1f49eef9 | aa020f43 | core/mesh: MeshNode.inboundAcceptErrors records inbound accept failure class names (diagnostics only) Isolation check 4 compares the shipped tree with this pin, so the pin moves to the commit that contains the change, in a later commit than the change. |
 
 ## lab-manifest track: `:bench-core` (L0.3 content), `:manifest` (L0.2 content), families M01der, M02-M06
 
