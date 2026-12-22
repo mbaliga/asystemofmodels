@@ -1,0 +1,2 @@
+{"ts":1765238399000,"callerPkg":"asom","requestedModel":"stories15m","servedProvider":"huggingface.co","servedModel":"stories15M-q4_0.gguf","egress":"DOWNLOAD","latencyMs":17,"status":302}
+{"ts":1765238400000,"callerPkg":"asom","requestedModel":"stories15m","servedProvider":"us.aws.cdn.hf.co","servedModel":"stories15M-q4_0.gguf","egress":"DOWNLOAD","latencyMs":42,"status":200}

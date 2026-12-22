@@ -1,0 +1,13 @@
+# Pinned XcodeGen release, read by apple/App/ci/install_xcodegen.sh. key=value, one per line.
+#
+# Selection rule (brief): newest release at least 14 days old. Checked 2026-12-08 from a host that could download
+# release assets from github.com (the GitHub API and release pages were HTTP 403, so publish dates come from the
+# asset's HTTP Last-Modified header and the zip's internal timestamps, which agree):
+#   2.49.0  asset published 2026-11-25  (13 days old on 2026-12-08: too new, rejected)
+#   2.48.0  asset published 2026-11-19  (19 days old: SELECTED)
+#   2.48.1, 2.48.2, 2.49.1, 2.49.2, 2.50.0: no release asset (404). Homebrew lists 2.49.0 as current stable.
+# sha256 is of the xcodegen.zip downloaded from the url below on 2026-12-08, computed twice (two independent
+# downloads gave the same value). install_xcodegen.sh still verifies it on every CI run and fails closed on mismatch.
+version=2.48.0
+url=https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+sha256=620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892

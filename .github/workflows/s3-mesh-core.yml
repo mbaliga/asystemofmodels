@@ -1,0 +1,187 @@
+name: s3-mesh-core
+
+# S3 wave 1 (s3-mesh-core): the pure-JVM contract additions, :core:manifest and :core:mesh.
+# A NEW workflow; no existing workflow is edited. Third-party actions are pinned by full commit SHA, the tag it was resolved from in the comment.
+# Evidence: E0 (hosted VM, unit and CI). There is no device row here and none is claimed.
+# CI has not run for this workflow yet when this file is committed: say "CI not yet run" until a run is linked.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/s3-mesh-core.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/s3-mesh-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s3-mesh-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: jvm (ubuntu-24.04, JDK ${{ matrix.jdk }}, bare JDK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        jdk: ["17", "21"]
+    env:
+      # the bare-JDK law: no Android SDK is visible to the build (brief section 3)
+      ANDROID_HOME: ""
+      ANDROID_SDK_ROOT: ""
+    steps:
+      - name: Assert the runner architecture
+        run: |
+          test "$(uname -m)" = "x86_64"
+          uname -a
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Bare-JDK jvmTest (ANDROID_HOME unset), then the test count
+        run: |
+          test -z "${ANDROID_HOME}" && test -z "${ANDROID_SDK_ROOT}"
+          ./gradlew jvmTest --stacktrace
+          python3 - <<'PY'
+          import glob, re
+          total = fails = 0
+          for mod in ("core/contract", "core/catalogue", "core/routing", "core/inference-api", "core/manifest", "core/mesh", "server"):
+              t = f = 0
+              for x in glob.glob(mod + "/build/test-results/test/*.xml"):
+                  m = re.search(r'tests="(\d+)" skipped="\d+" failures="(\d+)" errors="(\d+)"', open(x, encoding="utf-8").read(4000))
+                  t += int(m.group(1)); f += int(m.group(2)) + int(m.group(3))
+              print("%-22s tests=%d failures=%d" % (mod, t, f))
+              total += t; fails += f
+          print("jvmTest total: %d tests, %d failures (baseline before S3: 211 in the root modules)" % (total, fails))
+          assert fails == 0 and total >= 211
+          PY
+      - name: Per-family and per-check lines (W04-W07p, L01, L02, M01-M06, M10, W08, W09, W10, L-L13..L-L19, quiescence, leaf, eligibility)
+        run: python3 core/mesh/tools/family_lines.py --require-all
+      - name: EgressMemberSetTest and the RouteRecord goldens (default Json and the desktop-sink Json) are in the lines above; run them by name too
+        run: ./gradlew :core:contract:test --tests '*EgressMemberSetTest*' --tests '*S3ContractTest*' --rerun
+      - name: W08 summary (live handshake suite, both roles)
+        run: ./gradlew :core:mesh:test --tests '*W08HandshakeTest*' --tests '*HostileFramesTest*' --tests '*MeshTlsTransportTest*' --rerun
+      - name: W08 against W08ServerMain (a real node, both roles) and TestLenderMain as processes
+        run: |
+          ./gradlew :core:mesh:test --tests '*W08ServerMainTest*' --tests '*TestLenderMainTest*' --tests '*NodeFacadeTest*' --tests '*QuiescenceTest*' --rerun -i > w08-server.log 2>&1 || { tail -300 w08-server.log; exit 1; }
+          grep "W08-server" w08-server.log
+          grep -q "W08-server: PASS" w08-server.log
+      - name: The shipped jar has no testkit, no FrameTap and no sentinel
+        run: ./gradlew :core:mesh:shippedJarHasNoTestkit
+      - name: Build the testkit artifact
+        run: ./gradlew :core:mesh:testkitDist
+      - name: Evidence line (asom.evidence/1, step S3, E0)
+        run: python3 core/mesh/tools/s3_evidence.py --out evidence.jsonl --platform linux --level E0 --job "jvm-${{ matrix.jdk }}" --artifact "mesh-testkit-UNSIGNED-not-for-release" --runner ubuntu-24.04
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.jdk == '21'
+        with:
+          name: mesh-testkit-UNSIGNED-not-for-release
+          path: |
+            core/mesh/build/testkit-dist/mesh-testkit-UNSIGNED-not-for-release.zip
+            evidence.jsonl
+          retention-days: 7
+          if-no-files-found: error
+
+  os-windows:
+    name: os (windows-2025, JDK 21)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Assert the runner architecture
+        shell: bash
+        run: |
+          echo "PROCESSOR_ARCHITECTURE=$PROCESSOR_ARCHITECTURE"
+          test "$PROCESSOR_ARCHITECTURE" = "AMD64"
+      - name: "Real TLS, W08 and permission tests (ACL path: owner-only is attempted and labelled UNVERIFIED)"
+        shell: bash
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
+      - name: Lines
+        shell: bash
+        run: python core/mesh/tools/family_lines.py --require-all
+      - name: Evidence line
+        shell: bash
+        run: python core/mesh/tools/s3_evidence.py --out evidence.jsonl --platform windows --level E0 --job os-windows --artifact "none" --runner windows-2025 --arch x86_64
+
+  os-macos:
+    # macos-26 is the primary. A capacity cancel is BLOCKED(runner capacity), not a failure: os-macos-fallback then runs on macos-15-intel.
+    name: os (macos-26, JDK 21)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Assert the runner architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = "arm64"
+      - name: Real TLS, W08 and permission tests
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
+      - name: Lines
+        run: python3 core/mesh/tools/family_lines.py --require-all
+      - name: Evidence line
+        run: python3 core/mesh/tools/s3_evidence.py --out evidence.jsonl --platform macos --level E0 --job os-macos --artifact "none" --runner macos-26 --arch aarch64
+
+  os-macos-fallback:
+    name: os (macos-15-intel fallback, JDK 21)
+    needs: os-macos
+    # runs only when the primary did not succeed (for example cancelled for capacity); the primary's own result stays visible
+    if: ${{ always() && needs.os-macos.result != 'success' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Assert the runner architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = "x86_64"
+      - name: Real TLS, W08 and permission tests
+        run: ./gradlew :core:contract:test :core:manifest:test :core:mesh:test --stacktrace
+      - name: Lines
+        run: python3 core/mesh/tools/family_lines.py --require-all
+      - name: Evidence line
+        run: python3 core/mesh/tools/s3_evidence.py --out evidence.jsonl --platform macos --level E0 --job os-macos-fallback --artifact "none" --runner macos-15-intel --arch x86_64

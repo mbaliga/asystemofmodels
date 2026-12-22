@@ -1,0 +1,4 @@
+# Vendored Hyle files are hashed byte-for-byte (HYLE_VENDOR.json); never let autocrlf rewrite them.
+src/main/kotlin/com/asystemofcells/hyle/** -text
+src/main/resources/hyle/** -text
+HYLE_VENDOR.json -text

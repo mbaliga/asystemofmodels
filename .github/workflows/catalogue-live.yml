@@ -1,0 +1,87 @@
+name: catalogue-live
+
+# NOTE: this workflow is CI egress (a GitHub-hosted runner talking to huggingface.co), NOT app egress. The app has no
+# catalogue refresh and no upload path (CATALOGUE_URL is OWNER-FILL, OD-17). It exists to keep the committed pins in
+# fixtures/catalogue.starter.v1.json honest. Evidence level E0 (CI hosted VM, LAB). Artifacts are UNSIGNED, not for release.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1" # weekly, Monday
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type 'yes' to run hash-large: streams the 4 starters larger than 1 GiB through sha256 (about 18 GB of transfer)"
+        required: false
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-live-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: live (HEAD all 13 URLs, full sha256 of the files <= 1 GiB)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - name: Fixture still passes the starter checker
+        run: python3 -I tools/catalogue/check_starter.py fixtures/catalogue.starter.v1.json
+      - name: HEAD every starter URL (x-linked-size, x-linked-etag, redirect host, allow-list)
+        run: python3 -I tools/catalogue/live_check.py head fixtures/catalogue.starter.v1.json
+      - name: "Full download + sha256 of every file up to 1 GiB (1073741824 B), no cache; larger files are listed NOT HASHED"
+        run: python3 -I tools/catalogue/live_check.py hash fixtures/catalogue.starter.v1.json --max-bytes 1073741824
+      - name: Evidence
+        run: |
+          printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"catalogue-live","job":"live","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-catalogue-live-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" > evidence.jsonl
+          cat evidence.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-cross-cutting-catalogue-live-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7
+
+  hash-large:
+    name: "hash-large (dispatch only, streams the 4 starters over 1 GiB through sha256, never stored)"
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Assert architecture
+        run: test "$(uname -m)" = "x86_64"
+      - name: Stream each file larger than 1 GiB through sha256sum and compare to the pin
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          : > evidence.jsonl
+          fail=0
+          python3 -I tools/catalogue/live_check.py list fixtures/catalogue.starter.v1.json --over 1073741824 > large.txt
+          test -s large.txt
+          while read -r id url sha bytes; do
+            got=$(curl -sSL --fail --retry 3 "$url" | sha256sum | cut -d' ' -f1)
+            if [ "$got" = "$sha" ]; then
+              echo "$id: sha256 HASHED BY CI $RUN_URL ($got) MATCH"
+              printf '{"schema":"asom.evidence/1","platform":"cross-cutting","step":"S2","level":"E0","sha":"%s","workflow":"catalogue-live","job":"hash-large-%s","runner":"ubuntu-24.04","arch":"x86_64","artifact":"evidence-cross-cutting-catalogue-hash-large-UNSIGNED-not-for-release"}\n' "$GITHUB_SHA" "$id" >> evidence.jsonl
+            else
+              echo "$id: MISMATCH got $got pinned $sha"
+              fail=1
+            fi
+          done < large.txt
+          cat evidence.jsonl
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-cross-cutting-catalogue-hash-large-UNSIGNED-not-for-release
+          path: evidence.jsonl
+          retention-days: 7

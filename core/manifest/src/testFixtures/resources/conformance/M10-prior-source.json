@@ -1,0 +1,370 @@
+{
+  "family": "M10",
+  "confVersion": "0.2.0",
+  "specRefs": [
+    "docs/design/program/S3_PLAN.md section 5",
+    "manifest.md 4-8, 11"
+  ],
+  "vectors": [
+    {
+      "id": "M10-001",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "S2VerifyBenchSource with no verify run has no methodologyId and says why",
+      "input": {
+        "kind": "benchSource",
+        "run": "absent"
+      },
+      "expect": {
+        "ok": {
+          "methodologyId": null,
+          "reason": "no S2 verify run produced a bench document M04 can derive from"
+        }
+      }
+    },
+    {
+      "id": "M10-002",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "S2VerifyBenchSource with a verify run reports asom-s2-verify/1",
+      "input": {
+        "kind": "benchSource",
+        "run": "present"
+      },
+      "expect": {
+        "ok": {
+          "methodologyId": "asom-s2-verify/1",
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "M10-003",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "the composer refuses to sign when the source is absent (a bench member is required)",
+      "input": {
+        "kind": "compose",
+        "run": "absent"
+      },
+      "expect": {
+        "reject": "MANIFEST_UNAVAILABLE"
+      }
+    },
+    {
+      "id": "M10-004",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "the composer stamps the source methodologyId into the verified producer.harness",
+      "input": {
+        "kind": "compose",
+        "run": "present"
+      },
+      "expect": {
+        "ok": {
+          "methodologyId": "asom-s2-verify/1",
+          "signedByNik": true
+        }
+      }
+    },
+    {
+      "id": "M10-005",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "declared prior for class phone",
+      "input": {
+        "kind": "prior",
+        "class": "phone"
+      },
+      "expect": {
+        "ok": {
+          "milliTps": 4000,
+          "origin": "DECLARED"
+        }
+      }
+    },
+    {
+      "id": "M10-006",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "declared prior for class tablet",
+      "input": {
+        "kind": "prior",
+        "class": "tablet"
+      },
+      "expect": {
+        "ok": {
+          "milliTps": 6000,
+          "origin": "DECLARED"
+        }
+      }
+    },
+    {
+      "id": "M10-007",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "declared prior for class laptop",
+      "input": {
+        "kind": "prior",
+        "class": "laptop"
+      },
+      "expect": {
+        "ok": {
+          "milliTps": 12000,
+          "origin": "DECLARED"
+        }
+      }
+    },
+    {
+      "id": "M10-008",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "declared prior for class desktop",
+      "input": {
+        "kind": "prior",
+        "class": "desktop"
+      },
+      "expect": {
+        "ok": {
+          "milliTps": 15000,
+          "origin": "DECLARED"
+        }
+      }
+    },
+    {
+      "id": "M10-009",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "declared prior for class server",
+      "input": {
+        "kind": "prior",
+        "class": "server"
+      },
+      "expect": {
+        "ok": {
+          "milliTps": 20000,
+          "origin": "DECLARED"
+        }
+      }
+    },
+    {
+      "id": "M10-010",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "an unknown class has no prior (the router treats it as UNVERIFIED)",
+      "input": {
+        "kind": "prior",
+        "class": "toaster"
+      },
+      "expect": {
+        "ok": null
+      }
+    },
+    {
+      "id": "M10-011",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "PriorOrigin members",
+      "input": {
+        "kind": "priorOrigins"
+      },
+      "expect": {
+        "ok": [
+          "DECLARED",
+          "ENGINE_VERIFY",
+          "BENCH"
+        ]
+      }
+    },
+    {
+      "id": "M10-012",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "no approval: never served, even with the scope",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": true,
+            "digest": "d1"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          false
+        ]
+      }
+    },
+    {
+      "id": "M10-013",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "approved digest and scope: served",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d1"
+          },
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": true,
+            "digest": "d1"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          true
+        ]
+      }
+    },
+    {
+      "id": "M10-014",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "approved digest but no manifest scope: not served",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d1"
+          },
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": false,
+            "digest": "d1"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          false
+        ]
+      }
+    },
+    {
+      "id": "M10-015",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "the body changed after approval: not served until re-approved",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d1"
+          },
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": true,
+            "digest": "d2"
+          },
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d2"
+          },
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": true,
+            "digest": "d2"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "M10-016",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "approvals are per peer",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d1"
+          },
+          {
+            "op": "mayServe",
+            "peer": "B",
+            "scope": true,
+            "digest": "d1"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          false
+        ]
+      }
+    },
+    {
+      "id": "M10-017",
+      "origin": "hand",
+      "status": "normative",
+      "oracle": "self",
+      "description": "revoking an approval stops serving",
+      "input": {
+        "kind": "approvals",
+        "ops": [
+          {
+            "op": "approve",
+            "peer": "A",
+            "digest": "d1"
+          },
+          {
+            "op": "revoke",
+            "peer": "A"
+          },
+          {
+            "op": "mayServe",
+            "peer": "A",
+            "scope": true,
+            "digest": "d1"
+          }
+        ]
+      },
+      "expect": {
+        "ok": [
+          false
+        ]
+      }
+    }
+  ]
+}

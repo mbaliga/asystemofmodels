@@ -1,0 +1,8 @@
+# TEST ONLY (labelled): the fleet's mock OpenAI-compatible provider (tools/mesh/fleet/mock_provider.py). VIRTUALIZED - NOT DEVICE EVIDENCE.
+# Built by tools/mesh/fleet_run.py images, in a stage WITH network, from the same digest-pinned ubuntu base as C, D and E. It holds NO asom code and no key; it runs on the internal
+# fleet network only (docker network create --internal), so nothing it does can leave the runner.
+ARG BASE=scratch
+FROM ${BASE}
+RUN set -eu; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq --no-install-recommends python3 >/dev/null; rm -rf /var/lib/apt/lists/*; mkdir -p /var/log/mock
+COPY mock_provider.py /opt/mock/mock_provider.py
+ENTRYPOINT ["python3", "-I", "/opt/mock/mock_provider.py", "--port", "8080", "--log", "/var/log/mock/headers.jsonl"]
