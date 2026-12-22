@@ -1,3 +1,5 @@
-First release. OpenAI-compatible local API, bring-your-own-key cloud routing,
-binder-verified app pairing, and an egress ledger built from the same record the
-API reports, so the dashboard and the response can never disagree.
+First release.
+• Approve the apps on your phone that may use AI
+• Answer with your own OpenRouter, Groq or Anthropic key, or with a model you download
+• A ledger of every request that left the phone
+• Six home-screen widgets

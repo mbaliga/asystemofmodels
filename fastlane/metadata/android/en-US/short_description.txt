@@ -1,1 +1,1 @@
-One app holds your AI keys and makes the routing call. Every request is logged.
+Your AI keys and models in one app. Every request that leaves is logged.
