@@ -9,6 +9,9 @@ name: Signed release (Play upload)
 #   ANDROID_KEY_ALIAS            the key alias inside the keystore
 #   ANDROID_KEY_PASSWORD         the key's own password (often the same as the keystore password)
 #
+# What it builds is what ships: the release build with the llama.cpp engine (-Pasom.engine.native=true, arm64-v8a and
+# armeabi-v7a), because a new owner is offered a model to download. The checks after the build hold the bundle to Play's rules.
+#
 # Without those secrets the release build still runs and its unsigned output is uploaded, clearly
 # labelled UNSIGNED, so this workflow doubles as a check that the release build compiles.
 # Signing happens after Gradle, with jarsigner (AAB) and apksigner (APK), so the Gradle files are
@@ -33,27 +36,76 @@ concurrency:
 jobs:
   signed-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
-      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      NDK_VERSION: "27.3.13750724" # r27d, the version engine/android pins
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12' # fetches the pinned llama.cpp tree
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Install the pinned NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-36"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
 
       - name: Build release outputs
         run: |
-          ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease
+          ./gradlew --no-daemon --stacktrace -Pasom.engine.native=true :app:bundleRelease :app:assembleRelease
+
+      - name: Hold the bundle to Play's rules (target API, engine, 16 KB pages, size)
+        shell: bash
+        run: |
+          set -euo pipefail
+          aab="$(find app/build/outputs/bundle/release -name '*.aab')"
+          apk="$(find app/build/outputs/apk/release -name '*.apk')"
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          readelf="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+
+          badging="$("$bt/aapt2" dump badging "$apk")"
+          grep -E "^package:|^targetSdkVersion|^minSdkVersion|^application-label:" <<< "$badging"
+          target="$(sed -nE "s/^targetSdkVersion:'([0-9]+)'.*/\1/p" <<< "$badging")"
+          [ "$target" -ge 36 ] || { echo "::error::targetSdk is $target; Play needs 36 for a phone app since 31 August 2026"; exit 1; }
+          if grep -q '^application-debuggable' <<< "$badging"; then echo "::error::the release build is debuggable"; exit 1; fi
+
+          rm -rf "$RUNNER_TEMP/aab"; mkdir "$RUNNER_TEMP/aab"; unzip -q "$aab" -d "$RUNNER_TEMP/aab"
+          libs="$RUNNER_TEMP/aab/base/lib"
+          for abi in arm64-v8a armeabi-v7a; do
+            [ -f "$libs/$abi/libasom_engine.so" ] || { echo "::error::the bundle has no engine for $abi, so it could not run a downloaded model"; exit 1; }
+          done
+          ls "$libs"/arm64-v8a/libggml-cpu*.so > /dev/null || { echo "::error::the bundle has no ggml CPU libraries for arm64-v8a"; exit 1; }
+          [ ! -e "$libs/x86_64/libasom_engine.so" ] || { echo "::error::the emulator engine is in the release bundle"; exit 1; }
+          # Play refuses 64-bit libraries that cannot run on 16 KB pages.
+          for so in "$libs"/arm64-v8a/*.so; do
+            while read -r align; do
+              [ $((align)) -ge 16384 ] || { echo "::error::$(basename "$so") is aligned to $align, below 16 KB"; exit 1; }
+            done < <("$readelf" -lW "$so" | awk '$1=="LOAD" {print $NF}')
+          done
+          # The test catalogue names providers that do not exist.
+          if find "$RUNNER_TEMP/aab" -name 'catalogue.v1.json' | grep -q .; then echo "::error::the test catalogue is in the release bundle"; exit 1; fi
+
+          # What one arm64 phone downloads is less than the whole bundle; the whole bundle under the limit is proof enough.
+          size="$(stat -c %s "$aab")"
+          { echo "### Release bundle"; echo "- target API $target"; echo "- bundle $((size / 1048576)) MB (Play's limit per phone: 200 MB)"; echo "- APK for both ABIs $(( $(stat -c %s "$apk") / 1048576 )) MB"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$size" -lt 200000000 ] || { echo "::error::the bundle is over Play's 200 MB limit"; exit 1; }
 
       - name: Sign with the Play upload key
         id: sign
         shell: bash
+        env: # only this step sees the key
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -103,7 +155,7 @@ jobs:
           { echo "### Signed for Play"; for f in dist/*; do echo "- $(basename "$f")"; done; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asom-release-${{ steps.sign.outputs.signed == 'true' && 'signed' || 'UNSIGNED' }}
           path: dist/*
