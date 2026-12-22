@@ -175,6 +175,20 @@ public final class AppleLeaf: @unchecked Sendable {
     private let tier: KeychainTier
     private let lock = NSLock()
     private var cached: (identity: SecIdentity, node: SecCertificate, notAfter: Int64)?
+    /// CI tier only: the labels of the key/certificate pairs this leaf minted, so each mint is found by its own unique label and removed on renewal and on teardown.
+    private var ciMintedLabels: [String] = []
+
+    deinit { teardown() }
+
+    /// Removes every key and certificate this leaf added to the CI file keychain (no-op on the platform tier, whose single `service.leaf` pair is replaced in place).
+    public func teardown() {
+        #if os(macOS)
+        lock.withLock {
+            for l in ciMintedLabels { AppleLeaf.purge(label: l, tier: tier) }
+            ciMintedLabels = []
+        }
+        #endif
+    }
 
     public init(nik: NikSigner, service: String = "xyz.mdhv.asom.mesh", tier: KeychainTier = .fromEnvironment()) {
         self.nik = nik
@@ -194,7 +208,16 @@ public final class AppleLeaf: @unchecked Sendable {
     public func current(nowEpochSec: Int64) throws -> (identity: SecIdentity, node: SecCertificate) {
         try lock.withLock {
             if let c = cached, c.notAfter - nowEpochSec > Issuer.renewBeforeExpirySec { return (c.identity, c.node) }
-            let label = service + ".leaf"
+            var label = service + ".leaf"
+            #if os(macOS)
+            if case .ciFileKeychain = tier {
+                // Every mint in the shared CI keychain gets its OWN label (and so its own application tag): the previous mint's pair is removed, and the identity is resolved from this
+                // mint's exact certificate below, so a second leaf in the same process can never be paired with a stale key or certificate of an earlier one.
+                for l in ciMintedLabels { AppleLeaf.purge(label: l, tier: tier) }
+                label += "." + UUID().uuidString
+                ciMintedLabels = [label]
+            }
+            #endif
             let nodeDer = try Issuer.nodeCertificate(nik: nik, serial: randomSerial(), createdEpochSec: nowEpochSec)
             #if os(macOS)
             // TEST/CI tier: the leaf key is CREATED inside the CI file keychain (see ciPermanentKey), never imported into it as a reference.
@@ -240,6 +263,17 @@ public final class AppleLeaf: @unchecked Sendable {
     }
     #endif
 
+    #if os(macOS)
+    /// Deletes every key and certificate carrying `label` from the CI keychain (all matches: one query per class, repeated until none is left).
+    static func purge(label: String, tier: KeychainTier) {
+        guard let search = try? tier.target(forAdd: false) else { return }
+        for cls in [kSecClassKey, kSecClassCertificate] {
+            var n = 0
+            while n < 8, SecItemDelete([kSecClass: cls, kSecAttrLabel: label].merging(search) { a, _ in a } as CFDictionary) == errSecSuccess { n += 1 }
+        }
+    }
+    #endif
+
     private static func makeIdentity(key: P256.Signing.PrivateKey?, cert: SecCertificate, label: String, tier: KeychainTier) throws -> SecIdentity {
         let search = try tier.target(forAdd: false)
         var secKeyToAdd: SecKey?
@@ -270,6 +304,15 @@ public final class AppleLeaf: @unchecked Sendable {
         let addCert: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert, kSecAttrLabel: label].merging(tierAttrs) { a, _ in a }.merging(addTarget) { a, _ in a }
         st = SecItemAdd(addCert as CFDictionary, nil)
         guard st == errSecSuccess else { throw IdentityError.keychain(st) }
+        #if os(macOS)
+        if key == nil, let kcs = search[kSecMatchSearchList] {
+            // CI tier: pair THIS certificate with the key whose public-key hash matches it, searched in the CI keychain only (no label lookup that could return another mint's identity).
+            var id: SecIdentity?
+            let ist = SecIdentityCreateWithCertificate(kcs as CFTypeRef, cert, &id)
+            guard ist == errSecSuccess, let id else { throw IdentityError.keychain(ist) }
+            return id
+        }
+        #endif
         let query: [CFString: Any] = [kSecClass: kSecClassIdentity, kSecAttrLabel: label, kSecReturnRef: true, kSecMatchLimit: kSecMatchLimitOne].merging(search) { a, _ in a }
         var out: CFTypeRef?
         st = SecItemCopyMatching(query as CFDictionary, &out)

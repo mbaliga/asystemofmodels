@@ -105,9 +105,24 @@ object TestLenderMain {
             if (ok) out.println("CONFIRM ${i.id} ${i.kind} -> ${node.confirmNetwork(i.id)::class.simpleName}")
         }
         out.println("LISTEN " + node.boundAddresses.zip(node.boundPorts).joinToString(",") { "${it.first}:${it.second}" })
+        // Pre-authentication refusals and raw accept failures, as they happen: the only way a hosted run learns WHY a TLS handshake died before any frame (the ledger and tap stay empty).
+        val watcher = Thread {
+            var seenRefusals = 0
+            var seenErrors = 0
+            try {
+                while (true) {
+                    val r = node.inboundRefusals
+                    while (seenRefusals < r.size) { val x = r[seenRefusals++]; out.println("REFUSAL ${x.refusal} ${x.chainReject ?: "-"}") }
+                    val er = node.inboundAcceptErrors
+                    while (seenErrors < er.size) out.println("ACCEPT-ERROR ${er[seenErrors++]}")
+                    Thread.sleep(25)
+                }
+            } catch (_: InterruptedException) { }
+        }.also { it.isDaemon = true; it.name = "lender-refusal-watch"; it.start() }
         return try {
             if (role == "requester") requester(node, o, out, stdin, model) else lender(node, o, out, stdin)
         } finally {
+            watcher.interrupt()
             node.close()
             ledger.close()
         }

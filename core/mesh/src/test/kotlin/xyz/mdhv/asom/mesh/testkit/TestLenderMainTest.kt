@@ -72,6 +72,20 @@ class TestLenderMainTest {
     }
 
     @Test
+    fun `a handshake that dies before any frame is reported on the lender's stdout`() {
+        val port = freePort()
+        val lender = start("--loopback", "--port", "$port", "--dir", Files.createTempDirectory("tl-l3").toString(), "--serve-seconds", "60")
+        try {
+            assertNotNull(lender.until("QR: "))
+            java.net.Socket("127.0.0.1", port).use { it.getOutputStream().apply { write("GET / HTTP/1.0\r\n\r\n".toByteArray()); flush() }; Thread.sleep(500) }
+            lender.until("REFUSAL ", 8_000)  // reads (and records) every line up to it; an accept error line is recorded on the way
+            assertTrue(lender.lines.any { it.startsWith("REFUSAL ") || it.startsWith("ACCEPT-ERROR ") }, "no refusal or accept error was printed: ${lender.lines}")
+        } finally {
+            lender.p.destroyForcibly()
+        }
+    }
+
+    @Test
     fun `a lender given the wrong SAS refuses the ceremony`() {
         val port = freePort()
         val lender = start("--loopback", "--port", "$port", "--sas", "000000", "--dir", Files.createTempDirectory("tl-l2").toString(), "--serve-seconds", "60")

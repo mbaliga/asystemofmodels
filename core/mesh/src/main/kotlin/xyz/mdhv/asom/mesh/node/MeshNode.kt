@@ -156,6 +156,14 @@ class MeshNode(
     /** The last 64 pre-authentication refusals, as typed words (a TLS refusal and the chain reject code). Never peer-authored text. */
     val inboundRefusals: List<InboundRefusal> get() = refusalLog.toList()
 
+    private val acceptErrorLog = CopyOnWriteArrayList<String>()
+
+    /**
+     * The last 64 inbound accept failures that are NOT a typed [MeshTlsException] (a raw TLS alert, an I/O error), as the exception class chain only: never a message, never peer-authored
+     * text. Diagnostics for the hosted two-stack runs; it does not change what is refused.
+     */
+    val inboundAcceptErrors: List<String> get() = acceptErrorLog.toList()
+
     val enabled: Boolean get() = enabledFlag.get()
 
     /** The engine-level node (sessions, counters, ledger discipline); tests and platform shells read counters from it. */
@@ -292,8 +300,10 @@ class MeshNode(
                 while (refusalLog.size > 64) refusalLog.removeAt(0)
                 sessionNode.inboundRefused.refused()
                 return@execute
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 ticket?.release()
+                acceptErrorLog += generateSequence<Throwable>(e) { it.cause }.take(4).joinToString(" <- ") { it.javaClass.simpleName }
+                while (acceptErrorLog.size > 64) acceptErrorLog.removeAt(0)
                 runCatching { ch.close() }
                 sessionNode.inboundRefused.refused()
                 return@execute
