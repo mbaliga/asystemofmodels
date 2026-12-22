@@ -86,6 +86,22 @@ interface LedgerDao {
     @Query("SELECT COALESCE(SUM(costEst), 0.0) FROM route_log WHERE costEst IS NOT NULL")
     fun totalCost(): Flow<Double>
 
+    /** Home-screen widgets: every row since [fromTs] (local midnight), newest first. Read-only. */
+    @Query("SELECT * FROM route_log WHERE ts >= :fromTs ORDER BY ts DESC")
+    fun since(fromTs: Long): List<RouteLogEntity>
+
+    /**
+     * Home-screen widgets: the newest request rows. `cloud`, `local` and `peer`
+     * are the `Egress.wire` values of a routed request; catalogue and download
+     * rows are not routes, nor are the intent, attempt and session rows a request
+     * through a paired device adds beside its one terminal row. Read-only.
+     */
+    @Query(
+        "SELECT * FROM route_log WHERE egress IN ('cloud', 'local', 'peer') AND meshKind IS NULL " +
+            "AND (phase IS NULL OR phase != 'INTENT') AND (terminal IS NULL OR terminal = 1) ORDER BY ts DESC LIMIT :limit",
+    )
+    fun recentRoutes(limit: Int): List<RouteLogEntity>
+
     @Insert
     fun insertVerbose(row: VerboseLogEntity)
 

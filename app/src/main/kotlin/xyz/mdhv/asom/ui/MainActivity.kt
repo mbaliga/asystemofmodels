@@ -1,57 +1,60 @@
 package xyz.mdhv.asom.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import xyz.mdhv.asom.ui.theme.AsomTheme
+import xyz.mdhv.asom.widget.WidgetLinks
+import xyz.mdhv.asom.widget.model.Destination
 
 /**
  * Placeholder-functional dashboard (invariant §1.7): functional Compose/M3
  * against the token seam, zero visual ambition. S1: bottom nav (compact) / rail (expanded)
  * over Status, Hotspot, Models, Keys, Ledger, Devices, Bench, About.
+ *
+ * Nothing is asked for at launch: the notification permission is requested when the owner first
+ * starts asom ([rememberStartAsom]), the camera when they tap Scan.
  */
 class MainActivity : ComponentActivity() {
 
+    /** The screen a home-screen widget tap asked for; null for an ordinary launch. */
+    private var request by mutableStateOf<OpenRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge to edge on every version, as Android 15 and later draw it anyway. The app is dark only, so the bars carry light icons.
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        // A recreated activity keeps the screen the shell saved.
+        if (savedInstanceState == null) request = openRequest(intent)
         setContent {
-            AsomTheme {
-                NotificationPermissionGate()
-                Dashboard()
-            }
+            AsomTheme { Dashboard(request) }
         }
     }
-}
 
-/**
- * The FGS notification is the daemon's only ambient live-state surface (§11
- * P8). On SDK 33+ it is suppressed until the user grants POST_NOTIFICATIONS,
- * so the dashboard asks once on open.
- */
-@Composable
-private fun NotificationPermissionGate() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openRequest(intent)?.let { request = it }
     }
+
+    /** Only a known widget destination opens a screen; anything else is ignored. */
+    private fun openRequest(intent: Intent?): OpenRequest? =
+        Destination.fromWire(intent?.getStringExtra(WidgetLinks.EXTRA_DESTINATION))
+            ?.let { target -> Dest.values().firstOrNull { it.id == target.wire } }
+            ?.let { OpenRequest(it, SystemClock.elapsedRealtimeNanos()) }
 }
 
 @Composable
-private fun Dashboard() {
-    AsomShell { dest ->
+private fun Dashboard(request: OpenRequest?) {
+    AsomShell(request = request) { dest ->
         when (dest) {
             Dest.Status -> StatusScreen()
             Dest.Hotspot -> HotspotScreen()
