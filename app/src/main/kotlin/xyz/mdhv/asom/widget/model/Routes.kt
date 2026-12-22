@@ -68,7 +68,7 @@ class RouteView(val record: RouteRecord) {
         /**
          * Routes are request rows. Catalogue and download rows are not, nor are the
          * intent, attempt and session rows a request through a paired device adds:
-         * that request has one terminal row. Same rule as `LedgerDao.recentRoutes`.
+         * that request has one terminal row. Same rule as `WidgetLedgerDao.recentRoutes`.
          */
         fun isRoute(record: RouteRecord): Boolean =
             (record.egress == Egress.CLOUD || record.egress == Egress.LOCAL || record.egress == Egress.PEER) &&

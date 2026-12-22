@@ -20,6 +20,7 @@ import xyz.mdhv.asom.contract.RouteRecord
 class WidgetQueriesTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LedgerDatabase::class.java).allowMainThreadQueries().build()
     private val dao = db.dao()
+    private val reads = db.widgetDao()
 
     @After fun close() = db.close()
 
@@ -34,7 +35,7 @@ class WidgetQueriesTest {
     @Test
     fun `since returns the rows from a moment on, newest first`() {
         for (ts in listOf(5L, 20L, 10L)) row(ts, Egress.CLOUD)
-        assertEquals(listOf(20L, 10L), dao.since(10L).map { it.ts })
+        assertEquals(listOf(20L, 10L), reads.since(10L).map { it.ts })
     }
 
     @Test
@@ -50,7 +51,7 @@ class WidgetQueriesTest {
         row(8, Egress.PEER) { copy(phase = Phase.OUTCOME, terminal = true, reach = Egress.PEER) }
         row(9, Egress.CLOUD) { copy(phase = Phase.INTENT) }
         row(10, Egress.CLOUD) { copy(phase = Phase.OUTCOME, terminal = false) }
-        assertEquals(listOf(8L, 2L, 1L), dao.recentRoutes(5).map { it.ts })
-        assertEquals(listOf(8L), dao.recentRoutes(1).map { it.ts })
+        assertEquals(listOf(8L, 2L, 1L), reads.recentRoutes(5).map { it.ts })
+        assertEquals(listOf(8L), reads.recentRoutes(1).map { it.ts })
     }
 }

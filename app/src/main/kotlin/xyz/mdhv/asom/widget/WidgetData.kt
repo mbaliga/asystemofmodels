@@ -56,7 +56,7 @@ object WidgetData {
         val dayStart = WidgetFormat.startOfDay(nowMs, zone)
         return when (kind) {
             WidgetKind.EGRESS_TODAY -> {
-                val rows = ServiceLocator.ledgerDb.dao().since(dayStart).map { it.toRecord() }
+                val rows = ServiceLocator.ledgerDb.widgetDao().since(dayStart).map { it.toRecord() }
                 val day = EgressDay.of(rows, dayStart)
                 val degraded = ServiceLocator.ledgerDegraded.value
                 each { EgressTodayWidget.present(day, degraded, it, nowMs, copy) }
@@ -66,11 +66,11 @@ object WidgetData {
                 each { DaemonWidget.present(state, it, nowMs, copy) }
             }
             WidgetKind.LAST_ROUTE -> {
-                val latest = ServiceLocator.ledgerDb.dao().recentRoutes(1).firstOrNull()?.toRecord()
+                val latest = ServiceLocator.ledgerDb.widgetDao().recentRoutes(1).firstOrNull()?.toRecord()
                 each { LastRouteWidget.present(latest, dayStart, it, copy) }
             }
             WidgetKind.RECENT_ROUTES -> {
-                val rows = ServiceLocator.ledgerDb.dao().recentRoutes(RecentRoutesWidget.MAX_ROWS).map { it.toRecord() }
+                val rows = ServiceLocator.ledgerDb.widgetDao().recentRoutes(RecentRoutesWidget.MAX_ROWS).map { it.toRecord() }
                 each { RecentRoutesWidget.present(rows, dayStart, it, nowMs, copy) }
             }
             WidgetKind.HOTSPOT -> {

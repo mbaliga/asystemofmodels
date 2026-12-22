@@ -10,7 +10,7 @@ refresh behaviour is `NEEDS-DEVICE-VALIDATION` (see the owner-verify list at the
 
 Scope: the owner lifted the "`app/` and the other Android modules stay untouched until v1 device
 validation" rule **for widgets only** (2026-11-04). Outside `app/` the only change is two read-only
-queries on `LedgerDao` in `:ledger` (`since`, `recentRoutes`; no schema change, no migration). Nothing
+queries in `:ledger` (`WidgetLedgerDao`: `since`, `recentRoutes`; no schema change, no migration). Nothing
 in `:core:*` or `:server` changed, so the pure-JVM build and `./gradlew jvmTest` are untouched.
 
 Updated 2026-12-22 for what the app has gained since: the engine on the phone, model states `QUEUED`,
@@ -53,9 +53,9 @@ Data sources (all through `ServiceLocator`, read off the main thread in `WidgetD
 
 | Widget | Reads |
 |---|---|
-| Left the device today | `LedgerDao.since(localMidnight)` → `RouteLogEntity.toRecord()` → `EgressDay`; `ServiceLocator.ledgerDegraded` |
+| Left the device today | `WidgetLedgerDao.since(localMidnight)` → `RouteLogEntity.toRecord()` → `EgressDay`; `ServiceLocator.ledgerDegraded` |
 | asom daemon | `AsomService.running`, `.activity`, `.startError`; `ServiceLocator.verboseMode`, `.ledgerDegraded`; `Asom.BIND_HOST` / `DEFAULT_PORT` |
-| Last route / Recent routes | `LedgerDao.recentRoutes(1)` / `recentRoutes(5)` (one row per request: egress `cloud`, `local` or `peer`, without intent, attempt and session rows) → `RouteView` |
+| Last route / Recent routes | `WidgetLedgerDao.recentRoutes(1)` / `recentRoutes(5)` (one row per request: egress `cloud`, `local` or `peer`, without intent, attempt and session rows) → `RouteView` |
 | AI hotspot | `PairingDao.all()` reduced to `PairingRow(status, approvedAt)` → `HotspotCounts` |
 | Model downloads | `ModelDownloadManager.observeAll().first()` (rows without their error text), the catalogue's downloadable models, `totalBytesOnDisk()` → `DownloadsSummary` |
 
@@ -180,7 +180,7 @@ goes; the Start/Stop button has its own description ("Start the asom daemon").
 | `app/src/main/res/layout/widget_{stat,card,list,progress}_{small,medium,large}.xml` | The four templates at three sizes; `widget_tiny.xml` (the shared one-line layout); `widget_loading.xml`; `widget_preview_*.xml` |
 | `app/src/main/res/xml/widget_info_*.xml`, `res/drawable/widget_*` | Provider declarations, backgrounds, picker previews |
 | `app/src/main/res/values*/` | `widget_*` strings and plurals, colours (Hyle tokens), dimens (launcher radius on API 31+), styles |
-| `ledger/.../LedgerDb.kt` | `LedgerDao.since(fromTs)` and `LedgerDao.recentRoutes(limit)`, read-only |
+| `ledger/.../LedgerDb.kt` | `WidgetLedgerDao.since(fromTs)` and `WidgetLedgerDao.recentRoutes(limit)`, read-only |
 
 Tests (`app/src/test/kotlin/xyz/mdhv/asom/widget/`, run by `:app:testDebugUnitTest`): `WidgetModelTest`,
 `WidgetFormatTest`, `EgressTodayTest`, `DaemonWidgetTest`, `RoutesTest`, `HotspotWidgetTest`,
