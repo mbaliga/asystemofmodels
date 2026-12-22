@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- S3: the ONLY permission the mesh adds. Requested at the first tap on Scan (the pairing QR) and nowhere else; the camera is optional, Paste always works.
-         No location, no NEARBY_WIFI_DEVICES, no ACCESS_LOCAL_NETWORK, no battery-optimisation exemption (targetSdk 35). -->
+         No location, no NEARBY_WIFI_DEVICES, no ACCESS_LOCAL_NETWORK, no battery-optimisation exemption (targetSdk 36). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -16,12 +16,15 @@
         android:name=".AsomApplication"
         android:label="asom"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
             android:name=".ui.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -74,9 +77,9 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- FGS type specialUse with the property declaration (brief §3):
-             sideload-first distribution; Play justification is a later owner
-             concern. -->
+        <!-- FGS type specialUse with the property declaration (brief §3). No other type fits a local server that runs until the
+             owner stops it: dataSync is for transfers, ends after 6 hours a day on Android 15+ and may not start at boot.
+             The text for Play's declaration form is in docs/store/play-console.md. -->
         <service
             android:name=".service.AsomService"
             android:exported="false"
@@ -209,7 +212,7 @@
         <service
             android:name=".service.AsomTileService"
             android:exported="true"
-            android:icon="@android:drawable/stat_notify_sync_noanim"
+            android:icon="@drawable/ic_asom_mark"
             android:label="asom"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

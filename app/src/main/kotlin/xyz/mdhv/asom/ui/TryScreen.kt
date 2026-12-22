@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,7 +62,7 @@ fun TryScreen() {
  */
 @Composable
 fun TryPanel(modelId: String, onClose: (() -> Unit)?) {
-    val context = LocalContext.current
+    val startAsom = rememberStartAsom()
     val running by AsomService.running.collectOnMain()
     var prompt by remember { mutableStateOf("Say hello in five words.") }
     var text by remember { mutableStateOf("") }
@@ -77,7 +76,7 @@ fun TryPanel(modelId: String, onClose: (() -> Unit)?) {
         OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth().testTag("try_prompt"))
         Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
             if (!running) {
-                OutlinedButton(onClick = { AsomService.start(context) }, modifier = Modifier.testTag("try_start_daemon")) { Text("Start daemon") }
+                OutlinedButton(onClick = startAsom, modifier = Modifier.testTag("try_start_daemon")) { Text("Start daemon") }
             }
             Button(
                 enabled = running && !busy,

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22T00:00:00Z",
+  "providers": [
+    {
+      "id": "openrouter",
+      "displayName": "OpenRouter",
+      "kind": "openai-compat",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "auth": { "type": "bearer" },
+      "trainsOnData": false,
+      "programmaticAllowed": true,
+      "pricing": {
+        "gpt-oss-120b": { "inPerMTok": 0.03, "outPerMTok": 0.15 },
+        "llama-3.3-70b": { "inPerMTok": 0.10, "outPerMTok": 0.32 },
+        "deepseek-v3.2": { "inPerMTok": 0.259, "outPerMTok": 0.80 }
+      },
+      "models": ["gpt-oss-120b", "llama-3.3-70b", "deepseek-v3.2"]
+    },
+    {
+      "id": "groq",
+      "displayName": "Groq",
+      "kind": "openai-compat",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "auth": { "type": "bearer" },
+      "trainsOnData": false,
+      "programmaticAllowed": true,
+      "pricing": {
+        "gpt-oss-120b": { "inPerMTok": 0.33, "outPerMTok": 0.71 },
+        "gpt-oss-20b": { "inPerMTok": 0.17, "outPerMTok": 0.36 }
+      },
+      "models": ["gpt-oss-120b", "gpt-oss-20b"]
+    },
+    {
+      "id": "anthropic",
+      "displayName": "Anthropic",
+      "kind": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "auth": { "type": "bearer" },
+      "trainsOnData": false,
+      "programmaticAllowed": true,
+      "pricing": {
+        "claude-sonnet-5-6": { "inPerMTok": 2.00, "outPerMTok": 10.00 },
+        "claude-haiku-5-5": { "inPerMTok": 0.10, "outPerMTok": 0.50 }
+      },
+      "models": ["claude-sonnet-5-6", "claude-haiku-5-5"]
+    }
+  ],
+  "models": [
+    { "id": "claude-sonnet-5-6", "family": "claude", "kind": "chat", "ctx": 1000000, "rank": 1 },
+    { "id": "deepseek-v3.2", "family": "deepseek", "kind": "chat", "ctx": 163840, "rank": 2 },
+    { "id": "gpt-oss-120b", "family": "gpt-oss", "kind": "chat", "ctx": 131072, "rank": 3 },
+    { "id": "claude-haiku-5-5", "family": "claude", "kind": "chat", "ctx": 1000000, "rank": 4 },
+    { "id": "llama-3.3-70b", "family": "llama", "kind": "chat", "ctx": 131072, "rank": 5 },
+    { "id": "gpt-oss-20b", "family": "gpt-oss", "kind": "chat", "ctx": 131072, "rank": 6 }
+  ]
+}

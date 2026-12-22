@@ -33,9 +33,15 @@ class DiscoveryProvider : ContentProvider() {
         } catch (e: Exception) {
             0
         }
+        // True only when the engine really loaded (docs/CLIENT_API.md, S2 item 4), as /admin/health says it.
+        val hasLocalEngine = try {
+            ServiceLocator.engineSelection.native
+        } catch (e: Exception) {
+            false
+        }
         val capabilities = json.encodeToString(
             Capabilities.serializer(),
-            Capabilities.v1(catalogueVersion),
+            Capabilities.v1(catalogueVersion, hasLocalEngine = hasLocalEngine),
         )
         return MatrixCursor(arrayOf("port", "version", "capabilities")).apply {
             addRow(arrayOf(Asom.DEFAULT_PORT, Asom.VERSION, capabilities))

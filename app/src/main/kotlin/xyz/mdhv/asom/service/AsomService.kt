@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import xyz.mdhv.asom.R
 import xyz.mdhv.asom.ServiceLocator
 import xyz.mdhv.asom.contract.Asom
 import xyz.mdhv.asom.ledger.VerbosePurgeWorker
@@ -45,7 +46,15 @@ class AsomService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(idleText()), type)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(idleText()), type)
+        } catch (e: IllegalStateException) {
+            // Android 12+ refuses some starts made while asom is not on screen, among them its own restart after the system
+            // killed the process (ForegroundServiceStartNotAllowedException). Escaping onCreate would crash the app, again and again.
+            fail(BACKGROUND_START_REFUSED)
+            return
+        }
+        getSystemService(NotificationManager::class.java).cancel(FAILED_NOTIFICATION_ID)
 
         if (ServiceLocator.verboseMode.value) {
             VerbosePurgeWorker.schedule(this)
@@ -88,18 +97,22 @@ class AsomService : Service() {
             // arrives here as a JobCancellationException — not an IOException.
             // Letting it escape onCreate kills the process, and START_STICKY
             // then rebuilds the service into a crash loop.
-            val message = "port ${Asom.DEFAULT_PORT} is unavailable — asom did not start"
             server = null
-            startFailed = true
-            running.value = false
-            startError.value = message
-            postNotification(message)
+            fail("port ${Asom.DEFAULT_PORT} is in use, so asom did not start")
         }
+    }
+
+    /** Nothing is listening. Says so on Status and in a notification of its own, since the service's one goes away with the service. */
+    private fun fail(message: String) {
+        startFailed = true
+        running.value = false
+        startError.value = message
+        getSystemService(NotificationManager::class.java).notify(FAILED_NOTIFICATION_ID, notification(message, ongoing = false))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (startFailed) {
-            stopSelf(startId)
+            stopSelf()
             return START_NOT_STICKY
         }
         return START_STICKY
@@ -148,7 +161,7 @@ class AsomService : Service() {
         manager.notify(NOTIFICATION_ID, notification(text))
     }
 
-    private fun notification(text: String): Notification {
+    private fun notification(text: String, ongoing: Boolean = true): Notification {
         val tap = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
@@ -157,8 +170,9 @@ class AsomService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("asom")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setOngoing(true)
+            .setSmallIcon(R.drawable.ic_asom_mark)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
             .setContentIntent(tap)
         // §9 persistent verbose-mode notice. §1.6: glyph + label, never hue.
         if (ServiceLocator.verboseMode.value) {
@@ -178,7 +192,9 @@ class AsomService : Service() {
     companion object {
         const val CHANNEL_ID = "asom-daemon"
         const val NOTIFICATION_ID = 1
+        private const val FAILED_NOTIFICATION_ID = 2
         private const val MESH_TICK_MS = 5_000L
+        private const val BACKGROUND_START_REFUSED = "Android did not let asom start in the background. Open asom and press Start."
 
         /** Shown for as long as §9 verbose mode is capturing. */
         const val VERBOSE_NOTICE = "⦿ verbose ledger ON — request bodies stored on this device"
@@ -193,7 +209,12 @@ class AsomService : Service() {
         val startError = MutableStateFlow<String?>(null)
 
         fun start(context: android.content.Context) {
-            context.startForegroundService(Intent(context, AsomService::class.java))
+            try {
+                context.startForegroundService(Intent(context, AsomService::class.java))
+            } catch (e: IllegalStateException) {
+                // Same refusal as in onCreate, met one step earlier (a tile or boot start on a strict phone).
+                startError.value = BACKGROUND_START_REFUSED
+            }
         }
 
         fun stop(context: android.content.Context) {

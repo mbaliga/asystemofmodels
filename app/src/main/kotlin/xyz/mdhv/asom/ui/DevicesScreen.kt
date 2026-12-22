@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import xyz.mdhv.asom.BuildConfig
 import xyz.mdhv.asom.ServiceLocator
 import xyz.mdhv.asom.Settings
 import xyz.mdhv.asom.mesh.MeshController
@@ -227,14 +228,15 @@ fun DevicesScreen() {
         // ---- cloud members
         Text("Cloud members (your own keys)", style = MaterialTheme.typography.titleMedium)
         val keyed = remember(ui) { runCatching { ServiceLocator.vault.providersWithKeys() }.getOrDefault(emptyList()) }
-        if (keyed.isEmpty()) Text("No cloud key is stored. Add one on the Keys tab.", color = AsomTokens.OnSurfaceDim)
+        if (keyed.isEmpty()) Text("No cloud key is stored. Add one under Keys.", color = AsomTokens.OnSurfaceDim)
         keyed.forEach { Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) { ProvenanceBadge(ProvenanceKind.CLOUD); Text(it) } }
 
         // ---- apps
         Text("Apps that may use my devices", style = MaterialTheme.typography.titleMedium)
         AppToggles(settings)
 
-        // ---- advisor and burst
+        // ---- advisor and burst: test tools. The advisor cannot be switched on yet, so a release build shows neither.
+        if (!BuildConfig.DEBUG) return@Column
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S3)) {
             Switch(checked = false, onCheckedChange = null, enabled = mesh.advisorAvailable, modifier = Modifier.testTag("advisor_switch"))
             Text(if (mesh.advisorAvailable) "Local model advises placement" else "Advisor unavailable: a second engine instance does not fit this phone's memory guard. The deterministic router decides alone.", style = MaterialTheme.typography.bodySmall)
@@ -280,7 +282,11 @@ private fun PeerCard(p: PeerInfo, mesh: MeshController) {
         }) { Text("Save address") }
         epMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         // manifest, view first (Amendment 3 (iii))
-        OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { manifestMsg = mesh.manifestDigest()?.let { "Body digest $it" } ?: "This phone has no capability list to share yet (no benchmark has run)." } }) { Text("View what I would share") }
+        // No list exists until a benchmark has run, and the benchmark is not built yet: a release build shows the button once there is something to view.
+        val hasList = remember(p) { runCatching { mesh.manifestDigest() != null }.getOrDefault(false) }
+        if (BuildConfig.DEBUG || hasList) {
+            OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { manifestMsg = mesh.manifestDigest()?.let { "Body digest $it" } ?: "This phone has no capability list to share yet (no benchmark has run)." } }) { Text("View what I would share") }
+        }
         manifestMsg?.let { m ->
             Text(m, Modifier.testTag("manifest_view"), style = MaterialTheme.typography.bodySmall)
             if (m.startsWith("Body digest")) OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { mesh.approveManifestFor(p.pin) } }) { Text("Share exactly this with them") }
@@ -304,7 +310,7 @@ private fun AppToggles(settings: Settings) {
     pkgs.forEach { pkg ->
         key(pkg, tick) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
-                Text(pkg, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(if (pkg == MeshTestBurst.OWNER_CALLER) "asom itself (Try)" else pkg, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 Text("devices")
                 Switch(checked = settings.appUsesMesh(pkg), onCheckedChange = { settings.setAppUsesMesh(pkg, it); tick++; ServiceLocator.mesh.reevaluate() }, modifier = Modifier.testTag("app_mesh_$pkg"))
                 Text("no cloud")

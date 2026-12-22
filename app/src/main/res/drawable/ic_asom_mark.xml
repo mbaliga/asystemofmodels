@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The centre of the launcher artwork in one colour, for the status bar and the quick-settings tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="78"
+    android:viewportHeight="78">
+    <group
+        android:translateX="-57.4"
+        android:translateY="-57.4">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M60.42,69.36 A9.34,9.31 0 1,1 79.1,69.36 A9.34,9.31 0 1,1 60.42,69.36 Z M112.9,69.36 A9.34,9.31 0 1,1 131.58,69.36 A9.34,9.31 0 1,1 112.9,69.36 Z M60.46,121.79 A9.32,9.32 0 1,1 79.1,121.79 A9.32,9.32 0 1,1 60.46,121.79 Z M112.9,121.79 A9.32,9.32 0 1,1 131.54,121.79 A9.32,9.32 0 1,1 112.9,121.79 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M77.82,92.42 C84.42,91.52 91.52,84.42 92.42,77.82 A4.27,4.27 0 0,1 100.42,77.82 C101.32,84.42 108.42,91.52 115.02,92.42 A4.27,4.27 0 0,1 115.02,100.42 C108.42,101.32 101.32,108.42 100.42,115.02 A4.27,4.27 0 0,1 92.42,115.02 C91.52,108.42 84.42,101.32 77.82,100.42 A4.27,4.27 0 0,1 77.82,92.42 Z" />
+    </group>
+</vector>

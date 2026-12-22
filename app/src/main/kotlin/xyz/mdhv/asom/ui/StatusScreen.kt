@@ -14,13 +14,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import xyz.mdhv.asom.BuildConfig
 import xyz.mdhv.asom.ServiceLocator
 import xyz.mdhv.asom.Settings
 import xyz.mdhv.asom.contract.Asom
@@ -38,9 +43,23 @@ fun StatusScreen() {
     val verbose by ServiceLocator.verboseMode.collectOnMain()
     val startError by AsomService.startError.collectOnMain()
     val ledgerDegraded by ServiceLocator.ledgerDegraded.collectOnMain()
-    // Binder call — re-read on daemon state changes and tab re-entry, not on
-    // every recomposition.
-    val notificationsEnabled = remember(running) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    // Binder calls: read again when the daemon changes and when the owner returns from the system settings.
+    val notificationsEnabled by rememberOnResume(running) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val batteryRestricted by rememberOnResume(running) { isBatteryRestricted(context) }
+    val startAsom = rememberStartAsom()
+    val goTo = LocalOpenDest.current
+    val canRunModels = ServiceLocator.engineSelection.native
+    // Null until read: the first-run card must not flash at an owner who is set up.
+    var setUp by remember { mutableStateOf<SetUp?>(null) }
+    LaunchedEffect(Unit) {
+        setUp = withContext(Dispatchers.IO) {
+            SetUp(
+                // A vault that cannot be read is a problem the Keys screen explains, not a first run.
+                cloudKey = runCatching { ServiceLocator.vault.providersWithKeys().isNotEmpty() }.getOrDefault(true),
+                localModel = canRunModels && ServiceLocator.engineSelection.engine.installedModels().isNotEmpty(),
+            )
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth().padding(AsomTokens.Space.S4).verticalScroll(rememberScrollState()),
@@ -66,12 +85,22 @@ fun StatusScreen() {
         }
         // §1.6: every warning carries a glyph and a label, never hue alone.
         startError?.let { Text("${AsomTokens.StateGlyph.FAILED} $it", color = AsomTokens.Violet) }
-        if (!notificationsEnabled) {
-            Text(
-                "${AsomTokens.StateGlyph.WARNING} notifications are off — the daemon runs with no visible indicator",
-                color = AsomTokens.Violet,
-                style = MaterialTheme.typography.bodySmall,
-            )
+        if (setUp?.empty == true) {
+            FirstRunCard(canRunModels, onAddKey = { goTo(Dest.Keys) }, onGetModel = { goTo(Dest.Models) })
+        }
+        if (running && !notificationsEnabled) {
+            SettingsHint(
+                "${AsomTokens.StateGlyph.WARNING} Notifications are off, so nothing outside this app shows that asom is running.",
+                "Notification settings",
+                "status_notifications",
+            ) { openNotificationSettings(context) }
+        }
+        if (running && batteryRestricted) {
+            SettingsHint(
+                "${AsomTokens.StateGlyph.WARNING} Your phone may stop asom to save battery. If that happens, let it run in the background.",
+                "Battery settings",
+                "status_battery",
+            ) { openBatterySettings(context) }
         }
         if (ledgerDegraded) {
             Text(
@@ -82,10 +111,10 @@ fun StatusScreen() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
-            Button(onClick = { AsomService.start(context) }, enabled = !running) {
+            Button(onClick = startAsom, enabled = !running, modifier = Modifier.testTag("status_start")) {
                 Text("Start")
             }
-            OutlinedButton(onClick = { AsomService.stop(context) }, enabled = running) {
+            OutlinedButton(onClick = { AsomService.stop(context) }, enabled = running, modifier = Modifier.testTag("status_stop")) {
                 Text("Stop")
             }
         }
@@ -93,13 +122,14 @@ fun StatusScreen() {
         MeshStatusRows()
         InfoRow("Endpoint", "http://${Asom.BIND_HOST}:${Asom.DEFAULT_PORT}")
         InfoRow("Version", Asom.VERSION)
-        InfoRow("Catalogue version", ServiceLocator.catalogue.version.toString())
+        // No catalogue is ever fetched: the list is part of the app and changes with an update.
+        InfoRow("Model list", "built in, ${ServiceLocator.catalogue.updatedAt.take(10)}")
         LocalEngineRows()
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text("Start on boot")
-                Text("Default OFF — nothing runs unless you start it", color = AsomTokens.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
+                Text("Off unless you turn it on. Nothing runs until you start it.", color = AsomTokens.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
             }
             Switch(
                 checked = bootStart,
@@ -132,10 +162,22 @@ fun StatusScreen() {
             )
         }
 
-        Text("Device-owner bearer token (P6 replaces this with pairing):", color = AsomTokens.OnSurfaceDim)
-        SelectionContainer {
-            Text(ServiceLocator.devToken, style = MaterialTheme.typography.bodySmall)
+        // For testing with curl on a debug build. A release build never shows a token.
+        if (BuildConfig.DEBUG) {
+            Text("Debug build: this app's own bearer token", color = AsomTokens.OnSurfaceDim)
+            SelectionContainer {
+                Text(ServiceLocator.devToken, style = MaterialTheme.typography.bodySmall)
+            }
         }
+    }
+}
+
+/** A warning with the one button that fixes it. */
+@Composable
+private fun SettingsHint(text: String, action: String, tag: String, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(AsomTokens.Space.S1)) {
+        Text(text, color = AsomTokens.Violet, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Text(action) }
     }
 }
 
@@ -153,7 +195,7 @@ private fun LocalEngineRows() {
     val selection = ServiceLocator.engineSelection
     val info = selection.engine.describe()
     if (!selection.native) {
-        InfoRow("Local engine", selection.status + " (local-only returns 501)")
+        InfoRow("Local engine", selection.status)
         return
     }
     InfoRow("Local engine", "${info.name} ${info.engineCommit.take(12)} · backend ${info.backend}")
