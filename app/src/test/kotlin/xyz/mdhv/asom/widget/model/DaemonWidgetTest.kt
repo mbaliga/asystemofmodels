@@ -94,14 +94,14 @@ class DaemonWidgetTest {
     }
 
     @Test
-    fun `large adds verbose and ledger warnings first, then the endpoint, and the v1 note`() {
+    fun `large adds verbose and ledger warnings first, then the endpoint, and the footer`() {
         val face = DaemonWidget.present(state(running = true, verbose = true, degraded = true), SizeClass.LARGE, NOW, copy)
         assertEquals(4, face.lines.size)
         assertEquals(Line("DAEMON_VERBOSE", Glyph.VERBOSE, Tone.VIOLET), face.lines[0])
         assertEquals(Line("LEDGER_DEGRADED", Glyph.WARNING, Tone.VIOLET), face.lines[1])
         assertEquals(Line("DAEMON_ENDPOINT(127.0.0.1|11435)"), face.lines[2])
         assertEquals(Line("DAEMON_IDLE"), face.lines[3])
-        assertEquals("DAEMON_V1", face.footer)
+        assertEquals("DAEMON_FOOTER", face.footer)
         assertEquals("AS_OF(t$NOW)", face.asOf)
     }
 }
