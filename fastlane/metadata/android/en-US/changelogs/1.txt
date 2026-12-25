@@ -1,0 +1,5 @@
+First release.
+• Approve the apps on your phone that may use AI
+• Answer with your own OpenRouter, Groq or Anthropic key, or with a model you download
+• A ledger of every request that left the phone
+• Six home-screen widgets

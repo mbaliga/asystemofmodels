@@ -14,6 +14,7 @@ import xyz.mdhv.asom.catalogue.CatalogueMerge
 import xyz.mdhv.asom.catalogue.CatalogueParser
 import xyz.mdhv.asom.catalogue.DeviceProfile
 import xyz.mdhv.asom.catalogue.StarterCatalogue
+import xyz.mdhv.asom.catalogue.UpstreamIdDriver
 import xyz.mdhv.asom.catalogue.download.ModelLayout
 import xyz.mdhv.asom.device.AndroidDevice
 import xyz.mdhv.asom.engine.EngineConfig
@@ -104,15 +105,19 @@ object ServiceLocator {
         if (enabled) VerbosePurgeWorker.schedule(appContext)
     }
 
-    /** The v1 fixture bundled as an asset until CATALOGUE_URL (OWNER-FILL). */
-    private val fixtureCatalogue: Catalogue by lazy {
+    /**
+     * The cloud providers and models this version of the app knows, bundled as an asset. asom fetches no catalogue: there is
+     * no address to fetch one from yet (CATALOGUE_URL, OD-17), so the list changes with an app update and Status says so.
+     * `fixtures/catalogue.v1.json` is test data (it lists made-up providers) and is not shipped.
+     */
+    private val bundledCatalogue: Catalogue by lazy {
         CatalogueParser.parse(
-            appContext.assets.open("catalogue.v1.json").readBytes().decodeToString(),
+            appContext.assets.open("catalogue.app.json").use { it.readBytes() }.decodeToString(),
         )
     }
 
-    /** S2: the v1 fixture plus the compiled-in starter catalogue (an id clash is an error, never an override). */
-    val catalogue: Catalogue by lazy { CatalogueMerge.withStarter(fixtureCatalogue, StarterCatalogue.load()) }
+    /** S2: the bundled cloud list plus the compiled-in starter catalogue (an id clash is an error, never an override). */
+    val catalogue: Catalogue by lazy { CatalogueMerge.withStarter(bundledCatalogue, StarterCatalogue.load()) }
 
     /** This device as the catalogue sees it (class, os, arch, RAM, free storage, per-app RAM). Read fresh: storage and RAM move. */
     fun deviceProfile(): DeviceProfile = AndroidDevice.profile(appContext)
@@ -213,9 +218,9 @@ object ServiceLocator {
     }
 
     /**
-     * P5 stopgap: one device-owner token, generated once, surfaced in the
-     * Status tab for manual testing. P6 replaces this seam with the AIDL
-     * pairing store (§5.7).
+     * The app's own caller token, generated once: the Try screen reaches the
+     * daemon with it like any paired app does with its own. A debug build also
+     * shows it on Status for manual testing; a release build never shows it.
      */
     val devToken: String by lazy {
         val prefs = appContext.getSharedPreferences("asom", Context.MODE_PRIVATE)
@@ -247,8 +252,8 @@ object ServiceLocator {
         }
     }
 
-    private val openAiCompatDriver by lazy { OpenAICompatDriver() }
-    private val anthropicDriver by lazy { AnthropicDriver() }
+    private val openAiCompatDriver by lazy { UpstreamIdDriver(OpenAICompatDriver()) }
+    private val anthropicDriver by lazy { UpstreamIdDriver(AnthropicDriver()) }
 
     /**
      * §9 verbose rows. Local storage only: `verbose_log` is not part of the

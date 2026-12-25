@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,7 @@ private fun ScanBody(onResult: (String) -> Unit, onCancel: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok; denied = !ok }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
 
-    Column(Modifier.fillMaxSize().padding(AsomTokens.Space.S4).testTag("scan_screen")) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(AsomTokens.Space.S4).testTag("scan_screen")) {
         Text("Point the camera at the code on the other device. Nothing is stored or sent.")
         if (granted) {
             CameraPreview(onResult, Modifier.weight(1f).fillMaxWidth())

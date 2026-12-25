@@ -2,14 +2,21 @@ package xyz.mdhv.asom.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -51,5 +58,39 @@ fun AboutScreen() {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        Licences()
+    }
+}
+
+/** The licence texts asom has to carry, from `assets/licences/`. */
+internal enum class LicenceText(val file: String, val title: String) {
+    Notices("notices.txt", "What asom is built with"),
+    Font("hyle-grotesk-classic-OFL.txt", "Font licence (SIL OFL 1.1)"),
+    Llama("llama.cpp-MIT.txt", "llama.cpp licence (MIT)"),
+    Apache("Apache-2.0.txt", "Apache License 2.0"),
+}
+
+@Composable
+private fun Licences() {
+    val assets = LocalContext.current.assets
+    var shown by remember { mutableStateOf<LicenceText?>(null) }
+    Text("Open-source licences", style = MaterialTheme.typography.titleMedium)
+    LicenceText.values().forEach { l ->
+        OutlinedButton(onClick = { shown = l }, modifier = Modifier.fillMaxWidth().testTag("licence_${l.name.lowercase()}")) { Text(l.title) }
+    }
+    shown?.let { l ->
+        val text = remember(l) {
+            runCatching { assets.open("licences/${l.file}").bufferedReader().use { it.readText() } }.getOrElse { "${l.file} is missing from this build." }
+        }
+        AlertDialog(
+            onDismissRequest = { shown = null },
+            title = { Text(l.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(text, Modifier.testTag("licence_text"), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { shown = null }) { Text("Close") } },
+        )
     }
 }

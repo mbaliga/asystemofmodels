@@ -1,0 +1,18 @@
+asom is built with these open-source projects.
+
+Apache License 2.0:
+  AndroidX, Jetpack Compose, Room, WorkManager and CameraX (The Android Open Source Project)
+  Kotlin, kotlinx.coroutines, kotlinx.serialization and Ktor (JetBrains s.r.o. and contributors)
+  OkHttp and Okio (Square, Inc.)
+  ZXing core (ZXing authors)
+  Typesafe Config (Lightbend, Inc.) and Jansi (Fusesource)
+  LLVM libc++, with the LLVM exception (LLVM Project), from the Android NDK
+
+MIT licence:
+  llama.cpp and ggml (The ggml authors)
+  SLF4J API (Copyright (c) 2004-2022 QOS.ch Sarl)
+
+SIL Open Font License 1.1:
+  Hyle Grotesk Classic, built on Space Grotesk and Archivo
+
+A model you download has its own licence. The Models screen shows it before the download starts.

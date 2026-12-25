@@ -2,13 +2,34 @@ package xyz.mdhv.asom.service
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Quick-settings tile (brief P8): start/stop the daemon from the shade. */
 class AsomTileService : TileService() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watch: Job? = null
+
     override fun onStartListening() {
         super.onStartListening()
-        updateTile()
+        // Follows the daemon for as long as the shade is open, so the tile turns once the start or stop has really happened.
+        watch = scope.launch { AsomService.running.collect { updateTile() } }
+    }
+
+    override fun onStopListening() {
+        watch?.cancel()
+        watch = null
+        super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -18,8 +39,6 @@ class AsomTileService : TileService() {
         } else {
             AsomService.start(this)
         }
-        // Give the service a moment to flip state, then refresh.
-        qsTile?.let { updateTile() }
     }
 
     private fun updateTile() {

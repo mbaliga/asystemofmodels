@@ -33,7 +33,7 @@ fun HotspotScreen() {
 
     if (pairings.isEmpty()) {
         Text(
-            "No paired apps yet. Apps join via the AI-hotspot pairing flow.",
+            "No paired apps yet. Open an app that can use asom and choose asom there. Its request appears here for you to approve.",
             Modifier.padding(AsomTokens.Space.S4),
             color = AsomTokens.OnSurfaceDim,
         )

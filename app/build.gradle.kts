@@ -11,12 +11,12 @@ val llamaLock: Map<String, String> = Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(ro
 
 android {
     namespace = "xyz.mdhv.asom"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "xyz.mdhv.asom"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         // Build identity shown on the About screen; local builds say "dev".
@@ -115,15 +115,4 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-}
-
-// The committed fixture is the single source of truth (§6); mirror it into
-// assets at build time instead of committing a copy that can drift.
-val syncFixtureAsset = tasks.register<Copy>("syncFixtureAsset") {
-    from(rootProject.file("fixtures/catalogue.v1.json"))
-    into(layout.projectDirectory.dir("src/main/assets"))
-}
-
-tasks.named("preBuild") {
-    dependsOn(syncFixtureAsset)
 }

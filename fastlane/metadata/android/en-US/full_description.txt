@@ -1,0 +1,41 @@
+One app on your phone owns your AI access: your keys, the models you download, and a
+ledger of every request that left the phone. Other apps ask it instead of each holding a
+copy of your keys.
+
+Think of it as an AI hotspot. You set it up once, and the apps you use connect to it.
+
+WHY THIS EXISTS
+Every app that wants a model asks you for an API key. Your keys end up spread across a
+dozen apps, each with its own idea of what to send and when, and no single place shows
+what actually went out. asom turns that around: one app holds the keys, one app picks
+the model, and one ledger records everything that leaves.
+
+WHAT IT DOES
+• Answers other apps on this phone through an OpenAI-compatible API on the phone's own
+  loopback address.
+• Bring your own key for OpenRouter, Groq or Anthropic.
+• Or download an open model and answer on the phone itself, with no connection. You see
+  its size, licence and source before anything is fetched. Small models suit a phone;
+  speed depends on yours.
+• An app can ask for the cheapest, the fastest or the best model, or for local only.
+  A local-only request is never sent to a cloud instead.
+• A ledger of every connection asom made, built from the same record the API reports,
+  so the two cannot disagree.
+• You approve each app by name, after Android has confirmed which app is asking, and
+  can revoke it at any time.
+• Six home-screen widgets and a quick-settings tile.
+• Optional, and off until you turn it on: use your other paired devices to answer.
+
+WHAT IT REFUSES TO DO
+• No analytics, no crash reporting, no telemetry SDKs, no account.
+• The API listens on the phone's loopback address only, never on your network.
+• Your keys are encrypted with the Android Keystore. They appear in no API response, no
+  log and no ledger row.
+• Exporting the ledger is a share sheet you open yourself, after seeing exactly what is
+  in it.
+
+GOOD TO KNOW
+asom is for apps that can use an OpenAI-compatible address or that support asom directly.
+It is not a chat app. A cloud key is billed by its provider.
+
+Colour never carries meaning on its own here. Every state has a shape and a label too.

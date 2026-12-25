@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,6 +57,13 @@ fun KeysScreen() {
     ) {
         if (unreadable) {
             item { VaultUnreadableCard(onReset = { vaultIo({ refresh++ }) { ServiceLocator.vault.reset() } }) }
+        }
+        item {
+            Text(
+                "Your key from the provider's own website. It is encrypted, stays on this phone and is never shown again.",
+                color = AsomTokens.OnSurfaceDim,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         items(ServiceLocator.catalogue.providers, key = { it.id }) { provider ->
             ProviderKeyCard(
@@ -111,13 +120,15 @@ private fun ProviderKeyCard(provider: ProviderEntry, hasKey: Boolean, onChanged:
                 onValueChange = { draft = it },
                 label = { Text(if (hasKey) "Replace key" else "Enter key") },
                 visualTransformation = PasswordVisualTransformation(),
+                // Tells the keyboard not to learn or suggest from it.
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(AsomTokens.Space.S2)) {
                 Button(
                     onClick = {
-                        val value = draft
+                        val value = draft.trim() // a pasted key often brings a space
                         draft = ""
                         vaultIo(onChanged) { ServiceLocator.vault.storeKey(provider.id, value) }
                     },
