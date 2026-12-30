@@ -62,6 +62,7 @@ class ResourceCopy(private val context: Context) : WidgetCopy {
         Txt.EGRESS_PART_DOWNLOAD -> R.string.widget_egress_part_download
         Txt.EGRESS_PART_PEER -> R.string.widget_egress_part_peer
         Txt.EGRESS_TRAFFIC -> R.string.widget_egress_traffic
+        Txt.EGRESS_SENT -> R.string.widget_egress_sent
         Txt.EGRESS_FOOTER -> R.string.widget_egress_footer
         Txt.DAEMON_TITLE -> R.string.widget_daemon_title
         Txt.DAEMON_RUNNING -> R.string.widget_daemon_running

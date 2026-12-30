@@ -42,12 +42,15 @@ data class EgressDay(
     val pricedRows: Int,
     val costUsd: Double?,
     val bytesOut: Long,
-    val tokensIn: Long,
-    val tokensOut: Long,
+    /** Tokens over the cloud rows that report them; null, never zero, when none does. */
+    val tokensIn: Long?,
+    val tokensOut: Long?,
 ) {
     val leftRows: Int get() = cloudRows + catalogueRows + downloadRows + peerRows
 
     companion object {
+        private fun List<Long>.sumOrNull(): Long? = if (isEmpty()) null else sum()
+
         private val PEER_CONTENT = setOf(MeshKind.INFER_SENT, MeshKind.INFER_SERVED)
 
         fun of(rows: List<RouteRecord>, dayStartMs: Long): EgressDay {
@@ -65,8 +68,8 @@ data class EgressDay(
                 costUsd = if (priced.isEmpty()) null else priced.sumOf { it.costEst ?: 0.0 },
                 bytesOut = today.filter { it.egress != Egress.LOCAL && it.egress != Egress.PEER }.sumOf { it.bytesOut } +
                     peer.sumOf { it.bytesOut },
-                tokensIn = today.filter { it.egress == Egress.CLOUD }.sumOf { it.tokensIn ?: 0L },
-                tokensOut = today.filter { it.egress == Egress.CLOUD }.sumOf { it.tokensOut ?: 0L },
+                tokensIn = today.filter { it.egress == Egress.CLOUD }.mapNotNull { it.tokensIn }.sumOrNull(),
+                tokensOut = today.filter { it.egress == Egress.CLOUD }.mapNotNull { it.tokensOut }.sumOrNull(),
             )
         }
     }
@@ -115,14 +118,16 @@ object EgressTodayWidget {
             if (day.localRows > 0) {
                 add(Line(copy.count(Cnt.LOCAL_ROWS, day.localRows), Glyph.LOCAL, Tone.CYAN))
             }
-            if (day.cloudRows > 0) {
+            if (day.cloudRows > 0 && day.tokensIn == null && day.tokensOut == null) {
+                add(Line(copy.text(Txt.EGRESS_SENT, WidgetFormat.bytes(day.bytesOut))))
+            } else if (day.cloudRows > 0) {
                 add(
                     Line(
                         copy.text(
                             Txt.EGRESS_TRAFFIC,
                             WidgetFormat.bytes(day.bytesOut),
-                            copy.number(day.tokensIn),
-                            copy.number(day.tokensOut),
+                            day.tokensIn?.let { copy.number(it) } ?: "?",
+                            day.tokensOut?.let { copy.number(it) } ?: "?",
                         ),
                     ),
                 )

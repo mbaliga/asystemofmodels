@@ -1,11 +1,13 @@
 # Home-screen widgets
 
 asom ships six standard Android App Widgets (`AppWidgetProvider` + `RemoteViews`), so any launcher can
-host them: Pixel Launcher, One UI, Nova, Orrery Home. Each one is resizable and has four layouts (a
-one-line tiny layout, small, medium, large) drawn from asom's real data: the egress ledger, the daemon's live state, the pairing
+host them: Pixel Launcher, One UI, Nova, Orrery Home. Each one is resizable and has five layouts (a
+one-line tiny layout, a stacked one for two columns, small, medium, large) drawn from asom's real data: the egress ledger, the daemon's live state, the pairing
 store and the model-download store.
 
-**Status: built and JVM-tested; nothing here has run on a device.** Every rendering, resize, tap and
+**Status: built, JVM-tested and photographed on an Android 15 emulator** (`widget-bench` in
+Shared-Libraries-asoc: six sizes, light, dark and 150% text, empty and with made-up content); **nothing here has
+run on a phone.** Every rendering, resize, tap and
 refresh behaviour is `NEEDS-DEVICE-VALIDATION` (see the owner-verify list at the end; brief §12).
 
 Scope: the owner lifted the "`app/` and the other Android modules stay untouched until v1 device
@@ -37,12 +39,12 @@ Secondary text uses Hyle `material.stone` (#9B958C) because Hyle's `text.seconda
 
 Sizes: **T** is one short row (a 1-row landscape cell), **S** about 2x1 to 4x1 in portrait, **M** a 2- or
 3-row landscape cell or the Orrery hub's short preset, **L** about 3x2 and up in portrait (exact
-breakpoints below). **T** is one line for every widget: S's value (or headline, or newest row) and its
-stamp, with the title in whatever width is left.
+breakpoints below). **T** is one line for every widget: S's value (or headline, or newest row), the
+title after it, smaller, and its stamp. **N** (two columns) is the same three stacked, each at the full width.
 
 | Widget | Template | S | M adds | L adds | Tap |
 |---|---|---|---|---|---|
-| **Left the device today** | stat | `▲ 12 rows` and today's date (the date is the stamp at every size); `⚠ 12 rows (incomplete)` when a ledger write failed | estimated cost: `≈ 0.0042 USD estimated` when every cloud row is priced, `≈ 0.0004 USD estimated (1 of 10 cloud rows priced)` when only some are, "No cost basis — not estimated" when none are; breakdown `▲ cloud 10 · ■ download 2`; the incomplete-ledger warning leads when it applies | as room allows: local rows ("■ 1 local row — nothing left"); bytes sent and tokens; footer "Counted from asom's ledger; resets at midnight" | Ledger tab |
+| **Left the device today** | stat | `▲ 12 rows` and today's date (the date is the stamp at every size); `⚠ 12 rows (incomplete)` when a ledger write failed | estimated cost: `≈ 0.0042 USD estimated` when every cloud row is priced, `≈ 0.0004 USD estimated (1 of 10 cloud rows priced)` when only some are, "No cost basis — not estimated" when none are; breakdown `▲ cloud 10 · ■ download 2`; the incomplete-ledger warning leads when it applies | as room allows: local rows ("■ 1 local row — nothing left"); bytes sent and the tokens the providers reported (bytes alone when none did); footer "Counted from asom's ledger; resets at midnight" | Ledger tab |
 | **asom daemon** | stat + one pad | `● running` / `○ stopped` / `✕ didn't start` and the time it was drawn | "as of" time; the verbose-ledger notice and the ledger-incomplete warning first when they apply, then `serving on 127.0.0.1:11435` (or "not listening · port 11435") and the activity (idle / serving a request… / streaming via *provider*…); **Start** or **Stop** button | the rest of those lines; footer "Only apps on this phone can reach it" | Status tab; the button starts or stops the daemon |
 | **Last route** | card | `▲ openrouter/llama-3.3-70b` (or `▲ groq/… · HTTP 429`, `■ local:qwen3-1.7b`, `◆ peer:tablet/…`, `■ local · not served · HTTP 501`) and its time | `▲ cloud`, `◆ peer — …` or `■ local — …` headline; served by / sent to / not served; `HTTP 200 · 14:05` | cost from the echo header with its basis; tokens, latency, bytes sent; for local rows, what was asked for; footer "Metadata only — no prompts, replies or keys" | Ledger tab |
 | **Recent routes** | list | the newest route and its time | three routes, each with its time; as-of time | five routes; same footer | Ledger tab |
@@ -82,11 +84,12 @@ portrait and 51dp in landscape, a 2-row cell about 220dp and 117dp.
 | Class | Breakpoint (w x h) | Typical cells |
 |---|---|---|
 | TINY | 110 x 40 dp | 1-row landscape (~51dp); anything narrower than 110dp |
-| SMALL | 110 x 72 dp | 2x1 to 4x1 portrait (~102dp); 2x2 portrait (narrow); 2-row landscape (~117dp) |
+| NARROW | 110 x 78 dp | 2x1 and 2x2 portrait (~130dp wide) |
+| SMALL | 180 x 84 dp | 3x1 and 4x1 portrait (~102dp); 2-row landscape (~117dp) |
 | MEDIUM | 180 x 120 dp | 3-row landscape (~184dp); Orrery hub "Small" (120dp) |
 | LARGE | 180 x 200 dp | 3x2, 4x2 and up portrait (~220dp); Orrery hub "Medium" and "Large" |
 
-- API 31+: `RemoteViews(Map<SizeF, RemoteViews>)` with those four keys; the launcher picks the layout
+- API 31+: `RemoteViews(Map<SizeF, RemoteViews>)` with those five keys; the launcher picks the layout
   on every resize without waking asom.
 - API 29-30: the provider reads the four size options and sends a portrait layout (narrowest width,
   tallest height) and a landscape one (widest width, shortest height) as one
@@ -96,10 +99,13 @@ portrait and 51dp in landscape, a 2-row cell about 220dp and 117dp.
 - Each provider's legacy `minWidth`/`minHeight` (70n − 30 dp) and its `targetCellWidth`/`Height` name the
   same default cells (2x1 for the hotspot, 4x2 for recent routes, 3x2 for the rest); a test keeps them in
   step.
-- Compact sizes (TINY, SMALL) have no room for a 48dp control, so the daemon widget has no button there;
-  the whole widget is one tap. Every text slot is one line (two in large layouts) and ellipsizes. Above
-  1.3x, the lowest lines of a layout are cut first, which is why each widget orders its lines by
-  importance (warnings before routine lines).
+- Compact sizes (TINY, NARROW, SMALL) have no room for a 48dp control, so the daemon widget has no button there;
+  the whole widget is one tap. Every text shrinks to the room it gets
+  (`autoSizeText`, in `styles.xml`) before it ellipsizes: one line, two in medium and large lines, up to
+  three for the value at two columns. At two columns a route breaks after
+  its provider and before its status. The one-line layout leaves the title out beside a long id.
+- Above 1.3x, MEDIUM and LARGE start higher in step with the text (`SizeClass.minHeightAt`), so at 1.5x a 4x2 shows
+  MEDIUM whole rather than LARGE with its last lines cut. A change of text size shows at the next redraw.
 
 Provider XML: `updatePeriodMillis="0"`, `resizeMode="horizontal|vertical"`, `widgetCategory="home_screen"`,
 `minResizeWidth/Height` 110 x 40 dp (the TINY layout), `targetCellWidth/Height`, `previewLayout` (API 31+,
@@ -177,7 +183,7 @@ goes; the Start/Stop button has its own description ("Start the asom daemon").
 |---|---|
 | `app/src/main/kotlin/xyz/mdhv/asom/widget/model/` | Pure Kotlin, no `android.*`: size classes, faces (`StatFace`, `CardFace`, `ListFace`, `ProgressFace`), the copy seam (`WidgetCopy`, `Txt`, `Cnt`), formatting, and one presenter per widget |
 | `app/src/main/kotlin/xyz/mdhv/asom/widget/` | Android: providers, `WidgetRenderer` (RemoteViews), `WidgetData` (reads), `WidgetRefresh` (observers, alarm), `WidgetLinks` (taps), `ResourceCopy`, `WidgetActionActivity` |
-| `app/src/main/res/layout/widget_{stat,card,list,progress}_{small,medium,large}.xml` | The four templates at three sizes; `widget_tiny.xml` (the shared one-line layout); `widget_loading.xml`; `widget_preview_*.xml` |
+| `app/src/main/res/layout/widget_{stat,card,list,progress}_{small,medium,large}.xml` | The four templates at three sizes; `widget_tiny.xml` and `widget_narrow.xml` (the shared one-line and two-column layouts); `widget_loading.xml`; `widget_preview_*.xml` |
 | `app/src/main/res/xml/widget_info_*.xml`, `res/drawable/widget_*` | Provider declarations, backgrounds, picker previews |
 | `app/src/main/res/values*/` | `widget_*` strings and plurals, colours (Hyle tokens), dimens (launcher radius on API 31+), styles |
 | `ledger/.../LedgerDb.kt` | `WidgetLedgerDao.since(fromTs)` and `WidgetLedgerDao.recentRoutes(limit)`, read-only |
@@ -194,7 +200,7 @@ text sizes, provider XML with legacy and target cells in step, manifest export f
 ## Owner-verify list (all `NEEDS-DEVICE-VALIDATION`)
 
 - [ ] All six widgets appear in the picker on the owner's phone (RedMagic) with their previews, and in Orrery Home / BOS_launcher
-- [ ] Each widget resizes through tiny (1-row landscape), small, medium and large on the stock launcher and on Orrery Home (equator tiles and hub presets); the layout switches at the expected sizes and nothing is cut off at 1.3x; at 2x the lowest lines go first and the value stays readable
+- [ ] Each widget resizes through tiny (1-row landscape), narrow (two columns), small, medium and large on the stock launcher and on Orrery Home (equator tiles and hub presets); the layout switches at the expected sizes and nothing is cut off at 1.3x or 2x
 - [ ] Left the device today: send a routed request → the count and cost change within a few seconds; matches the Ledger tab's rows for today; at midnight it resets (and the date in the corner changes)
 - [ ] Daemon: Start and Stop from the widget work on Android 12+ (the translucent activity does not flash visibly or end up in Recents); the widget, the QS tile and the Status tab agree; streaming shows "streaming via *provider*…" and returns to idle
 - [ ] Last route / Recent routes: served-by, egress and cost match the response's `X-Asom-*` headers for the same request; a `local-only` request shows "■ local — nothing served, nothing left the device"

@@ -167,4 +167,16 @@ class EgressTodayTest {
             assertTrue(face.description.endsWith("OPENS_LEDGER"))
         }
     }
+
+    @Test
+    fun `tokens no row reported are left out, never shown as zero`() {
+        val none = EgressDay.of(listOf(route(provider = "groq", status = 429, bytesOut = 2048)), DAY_START)
+        assertEquals(null, none.tokensIn)
+        val lines = EgressTodayWidget.present(none, false, SizeClass.LARGE, NOW, copy).lines.map { it.text }
+        assertTrue(lines.any { it.startsWith("EGRESS_SENT(") }, "$lines")
+        assertTrue(lines.none { it.startsWith("EGRESS_TRAFFIC") }, "$lines")
+        val half = EgressDay.of(listOf(route(bytesOut = 2048, tokensIn = 7)), DAY_START)
+        val text = EgressTodayWidget.present(half, false, SizeClass.LARGE, NOW, copy).lines.map { it.text }
+        assertTrue(text.any { it.startsWith("EGRESS_TRAFFIC(") && it.contains("7") && it.contains("?") }, "$text")
+    }
 }

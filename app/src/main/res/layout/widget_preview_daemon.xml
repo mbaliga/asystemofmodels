@@ -64,13 +64,6 @@
                     android:layout_height="wrap_content"
                     android:text="@string/widget_preview_daemon_value"
                     android:textColor="@color/widget_cyan" />
-
-                <TextView
-                    android:id="@+id/w_unit"
-                    style="@style/AsomWidget.Unit"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp" />
             </LinearLayout>
 
             <TextView

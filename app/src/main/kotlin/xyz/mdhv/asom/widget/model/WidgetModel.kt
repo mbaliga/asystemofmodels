@@ -8,7 +8,7 @@ package xyz.mdhv.asom.widget.model
  */
 
 /**
- * The four layouts every widget has. The same dp breakpoints key the API 31+
+ * The five layouts every widget has. The same dp breakpoints key the API 31+
  * `RemoteViews(Map<SizeF, RemoteViews>)` and the pre-31 choice made from
  * `AppWidgetManager.getAppWidgetOptions`, so both paths pick the same layout.
  *
@@ -17,15 +17,22 @@ package xyz.mdhv.asom.widget.model
  * layouts' slot heights against these numbers). On Android's own cell table a
  * 1-row cell is about 102dp tall in portrait and 51dp in landscape, a 2-row
  * cell about 220dp and 117dp, so in portrait a 1-row widget is SMALL and a
- * 2-row one LARGE. A 2-row landscape cell (117dp) stays SMALL; MEDIUM is what
+ * 2-row one LARGE; a 2-column widget (about 130dp) is NARROW at any height. A 2-row landscape cell (117dp) stays SMALL; MEDIUM is what
  * a 3-row landscape cell and the Orrery hub's 120dp preset get.
+ *
+ * Above a 1.3x font scale MEDIUM and LARGE start higher ([minHeightAt]), so a
+ * widget too short for LARGE at that text size shows MEDIUM instead of a LARGE
+ * with its last lines cut. The compact layouts shrink their text instead.
  */
 enum class SizeClass(val minWidthDp: Float, val minHeightDp: Float) {
     /** Below the small layout's height (a 1-row landscape cell): one line, the value and its stamp. */
     TINY(110f, 40f),
 
-    /** About 2x1 to 4x1 in portrait: one value with its label. */
-    SMALL(110f, 72f),
+    /** Two columns at any height (2x1, 2x2): title, value and stamp stacked, one shared layout. */
+    NARROW(110f, 78f),
+
+    /** About 3x1 and 4x1 in portrait: one value with its label. */
+    SMALL(180f, 84f),
 
     /** A 3-row landscape cell or the hub's short preset: the value plus two lines, and the daemon's button. */
     MEDIUM(180f, 120f),
@@ -34,20 +41,28 @@ enum class SizeClass(val minWidthDp: Float, val minHeightDp: Float) {
     LARGE(180f, 200f),
     ;
 
-    /** TINY and SMALL: no lines, no button, no footer; only what a one-row widget can hold. */
-    val compact: Boolean get() = this == TINY || this == SMALL
+    /** TINY, NARROW and SMALL: no lines, no button, no footer; only what a one-row widget can hold. */
+    val compact: Boolean get() = this == TINY || this == NARROW || this == SMALL
+
+    /** Where this layout starts on a phone whose text is [fontScale] times its usual size. */
+    fun minHeightAt(fontScale: Float): Float =
+        if (compact) minHeightDp else minHeightDp * maxOf(1f, fontScale / FITS_TO_SCALE)
 
     companion object {
+        /** Every layout fits its own breakpoint up to this font scale (`WidgetResourcesTest`). */
+        private const val FITS_TO_SCALE = 1.3f
+
         /**
          * Picks the layout for a widget of [widthDp] x [heightDp]. A host that has
          * not reported a size yet (zero or negative) gets [fallback], the
          * widget's default size, rather than the smallest layout.
          */
-        fun of(widthDp: Float, heightDp: Float, fallback: SizeClass = MEDIUM): SizeClass = when {
+        fun of(widthDp: Float, heightDp: Float, fallback: SizeClass = MEDIUM, fontScale: Float = 1f): SizeClass = when {
             widthDp <= 0f || heightDp <= 0f -> fallback
-            widthDp >= LARGE.minWidthDp && heightDp >= LARGE.minHeightDp -> LARGE
-            widthDp >= MEDIUM.minWidthDp && heightDp >= MEDIUM.minHeightDp -> MEDIUM
+            widthDp >= LARGE.minWidthDp && heightDp >= LARGE.minHeightAt(fontScale) -> LARGE
+            widthDp >= MEDIUM.minWidthDp && heightDp >= MEDIUM.minHeightAt(fontScale) -> MEDIUM
             widthDp >= SMALL.minWidthDp && heightDp >= SMALL.minHeightDp -> SMALL
+            widthDp >= NARROW.minWidthDp && heightDp >= NARROW.minHeightDp -> NARROW
             else -> TINY
         }
     }
@@ -137,7 +152,7 @@ enum class WidgetKind(val defaultSize: SizeClass) {
     DAEMON(SizeClass.LARGE),
     LAST_ROUTE(SizeClass.LARGE),
     RECENT_ROUTES(SizeClass.LARGE),
-    HOTSPOT(SizeClass.SMALL),
+    HOTSPOT(SizeClass.NARROW),
     DOWNLOADS(SizeClass.LARGE),
 }
 
@@ -190,6 +205,24 @@ data class Line(
     val tone: Tone = Tone.NEUTRAL,
 ) {
     val display: String get() = if (glyph == null) text else "$glyph $text"
+
+    /**
+     * [display] as it is drawn: a glyph stays with the word after it, a "·" and a
+     * short number that ends its part ("HTTP 429", "cloud 16") with the word before, so a wrapped line never starts or ends with one alone.
+     */
+    val held: String get() {
+        var out = display
+        for (g in Glyph.ALL) out = out.replace("$g ", g + NBSP)
+        return out.replace(" · ", "$NBSP· ").replace(NUMBER_AFTER, NBSP)
+    }
+
+    /** Whether a list row may take a second line: only where it can break between words or after a provider. */
+    val wraps: Boolean get() = ' ' in text || '/' in text
+
+    private companion object {
+        const val NBSP = "\u00A0"
+        val NUMBER_AFTER = Regex(" (?=\\d{1,3}(?:$|$NBSP))")
+    }
 }
 
 /** One list row: the line and a short trailing value (a time). */
@@ -259,10 +292,45 @@ data class ProgressFace(
 ) : Face
 
 /**
- * The one line a TINY widget shows: the face's value (with its unit) or
- * headline, glyph and tone included, and the stamp that keeps it honest.
+ * What a TINY or NARROW widget shows beside its title: the face's value (with
+ * its unit) or headline, glyph and tone included, and the stamp that keeps it
+ * honest.
  */
-data class Summary(val line: Line, val stamp: String?)
+data class Summary(val line: Line, val stamp: String?) {
+    /**
+     * The value for two columns, on the lines it reads best on: a route breaks
+     * after its provider and before its status, a download after its percent.
+     * The glyph is held to the first word, so it is never left alone on a line,
+     * and a long id may break after any of its hyphens.
+     */
+    val stacked: String get() = (if (line.glyph == null) "" else line.glyph + "\u00A0") +
+        line.text.replace(" · ", "\n").replace("/", "/\n").replace("% ", "%\n")
+            .split('\n').joinToString("\n") { if (it.length > LONG_ID) it.replace("-", "-\u200B") else it }
+
+    /**
+     * The lines [stacked] may take: one for each of its own, and one more for a
+     * long id that can break at a hyphen; a plain sentence as many as its words.
+     * Never more than three, and never a spare one, because a text with a line
+     * to spare breaks inside a word instead of shrinking.
+     */
+    val stackedLines: Int get() {
+        val parts = stacked.split('\n')
+        val lines = if (parts.size == 1 && ' ' in line.text) {
+            line.text.trim().split(' ').size
+        } else {
+            parts.size + parts.count { it.length > LONG_ID && '-' in it }
+        }
+        return minOf(3, lines)
+    }
+
+    /** Whether the one-line layout has room for the title after the value. A long id or route says what it is without one. */
+    val titleFits: Boolean get() = line.display.length <= SHORT_VALUE
+
+    private companion object {
+        const val LONG_ID = 14
+        const val SHORT_VALUE = 24
+    }
+}
 
 fun Face.summary(): Summary = when (this) {
     is StatFace -> Summary(withUnit(value, unit), asOf)
@@ -279,7 +347,7 @@ private fun withUnit(value: Line, unit: String?): Line =
 /** How many lines (or rows) each template shows at each size. */
 object Slots {
     fun statLines(size: SizeClass): Int = when (size) {
-        SizeClass.TINY, SizeClass.SMALL -> 0
+        SizeClass.TINY, SizeClass.NARROW, SizeClass.SMALL -> 0
         SizeClass.MEDIUM -> 2
         SizeClass.LARGE -> 4
     }
@@ -287,13 +355,13 @@ object Slots {
     fun cardLines(size: SizeClass): Int = statLines(size)
 
     fun listRows(size: SizeClass): Int = when (size) {
-        SizeClass.TINY, SizeClass.SMALL -> 1
+        SizeClass.TINY, SizeClass.NARROW, SizeClass.SMALL -> 1
         SizeClass.MEDIUM -> 3
         SizeClass.LARGE -> 5
     }
 
     fun progressLines(size: SizeClass): Int = when (size) {
-        SizeClass.TINY, SizeClass.SMALL -> 0
+        SizeClass.TINY, SizeClass.NARROW, SizeClass.SMALL -> 0
         SizeClass.MEDIUM -> 1
         SizeClass.LARGE -> 4
     }

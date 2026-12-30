@@ -48,7 +48,7 @@
 
         <TextView
             android:id="@+id/w_row1_lead"
-            style="@style/AsomWidget.Line"
+            style="@style/AsomWidget.Line.Row"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -74,7 +74,7 @@
 
         <TextView
             android:id="@+id/w_row2_lead"
-            style="@style/AsomWidget.Line"
+            style="@style/AsomWidget.Line.Row"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -100,7 +100,7 @@
 
         <TextView
             android:id="@+id/w_row3_lead"
-            style="@style/AsomWidget.Line"
+            style="@style/AsomWidget.Line.Row"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"

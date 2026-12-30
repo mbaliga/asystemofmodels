@@ -2,7 +2,13 @@ package xyz.mdhv.asom.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Build
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -12,6 +18,7 @@ import xyz.mdhv.asom.widget.model.CardFace
 import xyz.mdhv.asom.widget.model.Face
 import xyz.mdhv.asom.widget.model.Line
 import xyz.mdhv.asom.widget.model.ListFace
+import xyz.mdhv.asom.widget.model.Progress
 import xyz.mdhv.asom.widget.model.ProgressFace
 import xyz.mdhv.asom.widget.model.SizeClass
 import xyz.mdhv.asom.widget.model.Slots
@@ -25,6 +32,9 @@ import xyz.mdhv.asom.widget.model.summary
  * stays far below AppWidgetManager's size cap.
  */
 object WidgetRenderer {
+
+    /** The title's size beside the value in the one-line layout: 12sp beside 18sp. */
+    private const val TITLE_IN_LINE = 12f / 18f
 
     private val LINE_IDS = intArrayOf(R.id.w_line1, R.id.w_line2, R.id.w_line3, R.id.w_line4)
     private val ROW_IDS = intArrayOf(R.id.w_row1, R.id.w_row2, R.id.w_row3, R.id.w_row4, R.id.w_row5)
@@ -52,11 +62,12 @@ object WidgetRenderer {
         kind: WidgetKind,
         widgetId: Int,
         faces: Map<SizeClass, Face>,
-    ): RemoteViews =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    ): RemoteViews {
+        val fontScale = context.resources.configuration.fontScale
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RemoteViews(
                 SizeClass.entries.associate { size ->
-                    SizeF(size.minWidthDp, size.minHeightDp) to build(context, widgetId, faces.getValue(size), size)
+                    SizeF(size.minWidthDp, size.minHeightAt(fontScale)) to build(context, widgetId, faces.getValue(size), size)
                 },
             )
         } else {
@@ -66,11 +77,13 @@ object WidgetRenderer {
                 dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
                 dp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
                 kind.defaultSize,
+                fontScale,
             )
             val landscape = SizeClass.of(
                 dp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
                 dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
                 kind.defaultSize,
+                fontScale,
             )
             val portraitViews = build(context, widgetId, faces.getValue(portrait), portrait)
             if (landscape == portrait) {
@@ -79,16 +92,20 @@ object WidgetRenderer {
                 RemoteViews(build(context, widgetId, faces.getValue(landscape), landscape), portraitViews)
             }
         }
+    }
 
     private fun build(context: Context, widgetId: Int, face: Face, size: SizeClass): RemoteViews {
         val rv = RemoteViews(context.packageName, layoutFor(face, size))
-        rv.setTextViewText(R.id.w_title, face.title)
         if (size == SizeClass.TINY) {
-            // One line: the value (or headline, or newest row) and its stamp.
+            // One line: the value (or headline, or newest row), the title and the stamp.
             val summary = face.summary()
-            bindLine(context, rv, R.id.w_value, summary.line)
+            rv.setTextViewText(R.id.w_value, oneLine(context, summary.line, face.title.takeIf { summary.titleFits }))
             setOptional(rv, R.id.w_asof, summary.stamp)
+        } else if (size == SizeClass.NARROW) {
+            rv.setTextViewText(R.id.w_title, face.title)
+            bindNarrow(context, rv, face)
         } else {
+            rv.setTextViewText(R.id.w_title, face.title)
             setOptional(rv, R.id.w_asof, face.asOf)
             when (face) {
                 is StatFace -> bindStat(context, rv, widgetId, face, size)
@@ -114,9 +131,32 @@ object WidgetRenderer {
 
     private fun pick(size: SizeClass, small: Int, medium: Int, large: Int): Int = when (size) {
         SizeClass.TINY -> R.layout.widget_tiny
+        SizeClass.NARROW -> R.layout.widget_narrow
         SizeClass.SMALL -> small
         SizeClass.MEDIUM -> medium
         SizeClass.LARGE -> large
+    }
+
+    /** The value in bold and its own colour, then the title if there is one, smaller and dim, as one text. */
+    private fun oneLine(context: Context, value: Line, title: String?): CharSequence {
+        val text = SpannableStringBuilder(value.display)
+        val end = text.length
+        if (title != null) text.append("  ").append(title)
+        fun span(what: Any, from: Int, to: Int) = text.setSpan(what, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        span(StyleSpan(Typeface.BOLD), 0, end)
+        span(ForegroundColorSpan(context.getColor(toneColor(value.tone))), 0, end)
+        span(RelativeSizeSpan(TITLE_IN_LINE), end, text.length)
+        span(ForegroundColorSpan(context.getColor(R.color.widget_ink_dim)), end, text.length)
+        return text
+    }
+
+    private fun bindNarrow(context: Context, rv: RemoteViews, face: Face) {
+        val summary = face.summary()
+        rv.setTextViewText(R.id.w_value, summary.stacked)
+        rv.setTextColor(R.id.w_value, context.getColor(toneColor(summary.line.tone)))
+        rv.setInt(R.id.w_value, "setMaxLines", summary.stackedLines)
+        bindBar(rv, (face as? ProgressFace)?.progress)
+        setOptional(rv, R.id.w_asof, summary.stamp)
     }
 
     private fun bindStat(context: Context, rv: RemoteViews, widgetId: Int, face: StatFace, size: SizeClass) {
@@ -141,6 +181,7 @@ object WidgetRenderer {
             } else {
                 rv.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                 bindLine(context, rv, ROW_LEAD_IDS[i], row.lead)
+                rv.setInt(ROW_LEAD_IDS[i], "setMaxLines", if (row.lead.wraps) 2 else 1)
                 setOptional(rv, ROW_TRAILING_IDS[i], row.trailing)
             }
         }
@@ -150,15 +191,18 @@ object WidgetRenderer {
     private fun bindProgress(context: Context, rv: RemoteViews, face: ProgressFace, size: SizeClass) {
         bindLine(context, rv, R.id.w_value, face.value)
         setOptional(rv, R.id.w_unit, face.unit)
-        val progress = face.progress
+        bindBar(rv, face.progress)
+        bindLines(context, rv, face.lines, Slots.progressLines(size))
+        if (Slots.hasFooter(size)) setOptional(rv, R.id.w_footer, face.footer)
+    }
+
+    private fun bindBar(rv: RemoteViews, progress: Progress?) {
         if (progress == null) {
             rv.setViewVisibility(R.id.w_bar, View.GONE)
         } else {
             rv.setViewVisibility(R.id.w_bar, View.VISIBLE)
             rv.setProgressBar(R.id.w_bar, 100, progress.percent ?: 0, progress.percent == null)
         }
-        bindLines(context, rv, face.lines, Slots.progressLines(size))
-        if (Slots.hasFooter(size)) setOptional(rv, R.id.w_footer, face.footer)
     }
 
     private fun bindAction(context: Context, rv: RemoteViews, widgetId: Int, action: Action?) {
@@ -186,7 +230,7 @@ object WidgetRenderer {
 
     /** Glyph, words and colour together (§1.6): the colour is never alone. */
     private fun bindLine(context: Context, rv: RemoteViews, id: Int, line: Line) {
-        rv.setTextViewText(id, line.display)
+        rv.setTextViewText(id, line.held)
         rv.setTextColor(id, context.getColor(toneColor(line.tone)))
     }
 

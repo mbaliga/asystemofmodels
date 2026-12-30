@@ -71,7 +71,7 @@
 
             <TextView
                 android:id="@+id/w_line1"
-                style="@style/AsomWidget.Line"
+                style="@style/AsomWidget.Line.Wrap"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -89,7 +89,7 @@
 
     <TextView
         android:id="@+id/w_line2"
-        style="@style/AsomWidget.Line"
+        style="@style/AsomWidget.Line.Wrap"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"

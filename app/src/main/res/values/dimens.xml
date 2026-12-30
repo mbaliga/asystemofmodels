@@ -6,4 +6,7 @@
     <dimen name="widget_padding_v">8dp</dimen>
     <!-- The one-line TINY layout: a 1-row landscape cell is about 51dp tall. -->
     <dimen name="widget_padding_v_tiny">4dp</dimen>
+    <!-- The smallest a shrinking widget text is drawn: under every style's size even at a 0.8x font scale. -->
+    <dimen name="widget_text_floor">11dp</dimen>
+    <dimen name="widget_text_floor_small">9dp</dimen>
 </resources>
