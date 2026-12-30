@@ -181,6 +181,7 @@ object WidgetRenderer {
             } else {
                 rv.setViewVisibility(ROW_IDS[i], View.VISIBLE)
                 bindLine(context, rv, ROW_LEAD_IDS[i], row.lead)
+                rv.setInt(ROW_LEAD_IDS[i], "setMaxLines", if (row.lead.wraps) 2 else 1)
                 setOptional(rv, ROW_TRAILING_IDS[i], row.trailing)
             }
         }
@@ -229,7 +230,7 @@ object WidgetRenderer {
 
     /** Glyph, words and colour together (§1.6): the colour is never alone. */
     private fun bindLine(context: Context, rv: RemoteViews, id: Int, line: Line) {
-        rv.setTextViewText(id, line.display)
+        rv.setTextViewText(id, line.held)
         rv.setTextColor(id, context.getColor(toneColor(line.tone)))
     }
 

@@ -63,6 +63,7 @@
     <string name="widget_egress_part_download">download %1$s</string>
     <string name="widget_egress_part_peer">my devices %1$s</string>
     <string name="widget_egress_traffic">%1$s sent · tokens %2$s in, %3$s out</string>
+    <string name="widget_egress_sent">%1$s sent</string>
     <string name="widget_egress_footer">Counted from asom\'s ledger; resets at midnight</string>
     <string name="widget_daemon_title">asom daemon</string>
     <string name="widget_daemon_running">running</string>

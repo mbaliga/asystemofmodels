@@ -205,6 +205,24 @@ data class Line(
     val tone: Tone = Tone.NEUTRAL,
 ) {
     val display: String get() = if (glyph == null) text else "$glyph $text"
+
+    /**
+     * [display] as it is drawn: a glyph stays with the word after it, a number and
+     * a "·" with the word before, so a wrapped line never starts or ends with one alone.
+     */
+    val held: String get() {
+        var out = display
+        for (g in Glyph.ALL) out = out.replace("$g ", g + NBSP)
+        return out.replace(" · ", "$NBSP· ").replace(NUMBER_AFTER, NBSP)
+    }
+
+    /** Whether a list row may take a second line: only where it can break between words or after a provider. */
+    val wraps: Boolean get() = ' ' in text || '/' in text
+
+    private companion object {
+        const val NBSP = "\u00A0"
+        val NUMBER_AFTER = Regex(" (?=\\d)")
+    }
 }
 
 /** One list row: the line and a short trailing value (a time). */
@@ -282,10 +300,12 @@ data class Summary(val line: Line, val stamp: String?) {
     /**
      * The value for two columns, on the lines it reads best on: a route breaks
      * after its provider and before its status, a download after its percent.
-     * The glyph is held to the first word, so it is never left alone on a line.
+     * The glyph is held to the first word, so it is never left alone on a line,
+     * and a long id may break after any of its hyphens.
      */
     val stacked: String get() = (if (line.glyph == null) "" else line.glyph + "\u00A0") +
         line.text.replace(" · ", "\n").replace("/", "/\n").replace("% ", "%\n")
+            .split('\n').joinToString("\n") { if (it.length > LONG_ID) it.replace("-", "-\u200B") else it }
 
     /**
      * The lines [stacked] may take: one for each of its own, and one more for a

@@ -53,6 +53,14 @@
     <style name="AsomWidget.Value.Tiny">
         <item name="android:textStyle">normal</item>
         <item name="android:textSize">18sp</item>
+        <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor_small</item>
+        <item name="android:autoSizeMaxTextSize">18sp</item>
+    </style>
+
+    <!-- The two-column layout's value: up to three lines in what a one-row widget leaves. -->
+    <style name="AsomWidget.Value.Narrow">
+        <item name="android:textSize">18sp</item>
+        <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor_small</item>
         <item name="android:autoSizeMaxTextSize">18sp</item>
     </style>
 

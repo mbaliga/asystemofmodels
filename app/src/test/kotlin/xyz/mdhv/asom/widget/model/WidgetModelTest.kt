@@ -59,9 +59,19 @@ class WidgetModelTest {
         assertEquals("✕\u00A0didn't start" to 2, lines("didn't start", Glyph.FAILED))
         assertEquals("▲\u00A0openrouter/\nllama-3.3-70b" to 2, lines("openrouter/llama-3.3-70b"))
         assertEquals("▲\u00A0groq/\nllama-3.3-70b\nHTTP 429" to 3, lines("groq/llama-3.3-70b · HTTP 429"))
-        assertEquals("◆\u00A0peer:harbour-tablet/\nqwen3-8b" to 3, lines("peer:harbour-tablet/qwen3-8b", Glyph.PEER))
-        assertEquals("◐\u00A041%\nqwen2.5-0.5b-instruct-q4km" to 3, lines("41% qwen2.5-0.5b-instruct-q4km", Glyph.PENDING))
+        assertEquals("◆\u00A0peer:harbour-\u200Btablet/\nqwen3-8b" to 3, lines("peer:harbour-tablet/qwen3-8b", Glyph.PEER))
+        assertEquals("◐\u00A041%\nqwen2.5-\u200B0.5b-\u200Binstruct-\u200Bq4km" to 3, lines("41% qwen2.5-0.5b-instruct-q4km", Glyph.PENDING))
         assertEquals("No routes yet" to 3, lines("No routes yet", null))
+    }
+
+    @Test
+    fun `a wrapped line keeps glyphs, dots and numbers with their words`() {
+        fun held(text: String, glyph: String? = null) = Line(text, glyph).held.replace('\u00A0', '_')
+        assertEquals("▲_groq/llama-3.3-70b_· HTTP_429", held("groq/llama-3.3-70b · HTTP 429", Glyph.CLOUD))
+        assertEquals("▲_cloud_16_· ■_download_1_· ◆_my devices_1", held("▲ cloud 16 · ■ download 1 · ◆ my devices 1"))
+        assertEquals("Start the daemon and send a request.", held("Start the daemon and send a request."))
+        assertFalse(Line("local:qwen3-1.7b", Glyph.LOCAL).wraps)
+        assertTrue(Line("openrouter/llama-3.3-70b", Glyph.CLOUD).wraps)
     }
 
     @Test
