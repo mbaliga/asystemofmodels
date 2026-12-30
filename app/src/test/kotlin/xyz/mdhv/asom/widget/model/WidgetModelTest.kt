@@ -69,6 +69,8 @@ class WidgetModelTest {
         fun held(text: String, glyph: String? = null) = Line(text, glyph).held.replace('\u00A0', '_')
         assertEquals("▲_groq/llama-3.3-70b_· HTTP_429", held("groq/llama-3.3-70b · HTTP 429", Glyph.CLOUD))
         assertEquals("▲_cloud_16_· ■_download_1_· ◆_my devices_1", held("▲ cloud 16 · ■ download 1 · ◆ my devices 1"))
+        assertEquals("serving on 127.0.0.1:11435", held("serving on 127.0.0.1:11435"))
+        assertEquals("tokens 4,120 in_· 612 out", held("tokens 4,120 in · 612 out"))
         assertEquals("Start the daemon and send a request.", held("Start the daemon and send a request."))
         assertFalse(Line("local:qwen3-1.7b", Glyph.LOCAL).wraps)
         assertTrue(Line("openrouter/llama-3.3-70b", Glyph.CLOUD).wraps)

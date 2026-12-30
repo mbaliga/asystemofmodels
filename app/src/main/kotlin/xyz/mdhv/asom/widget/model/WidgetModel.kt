@@ -207,8 +207,8 @@ data class Line(
     val display: String get() = if (glyph == null) text else "$glyph $text"
 
     /**
-     * [display] as it is drawn: a glyph stays with the word after it, a number and
-     * a "·" with the word before, so a wrapped line never starts or ends with one alone.
+     * [display] as it is drawn: a glyph stays with the word after it, a "·" and a
+     * short number that ends its part ("HTTP 429", "cloud 16") with the word before, so a wrapped line never starts or ends with one alone.
      */
     val held: String get() {
         var out = display
@@ -221,7 +221,7 @@ data class Line(
 
     private companion object {
         const val NBSP = "\u00A0"
-        val NUMBER_AFTER = Regex(" (?=\\d)")
+        val NUMBER_AFTER = Regex(" (?=\\d{1,3}(?:$|$NBSP))")
     }
 }
 
