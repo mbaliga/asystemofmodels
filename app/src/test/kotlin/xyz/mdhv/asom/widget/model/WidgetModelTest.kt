@@ -18,16 +18,17 @@ class WidgetModelTest {
         assertEquals(SizeClass.TINY, SizeClass.of(269f, 51f)) // 2x1 landscape: one short row
         assertEquals(SizeClass.TINY, SizeClass.of(554f, 51f)) // 4x1 landscape
         assertEquals(SizeClass.TINY, SizeClass.of(100f, 220f)) // narrower than any layout
-        assertEquals(SizeClass.SMALL, SizeClass.of(130f, 102f)) // 2x1 portrait
+        assertEquals(SizeClass.NARROW, SizeClass.of(130f, 102f)) // 2x1 portrait
         assertEquals(SizeClass.SMALL, SizeClass.of(276f, 102f)) // 4x1 portrait: one row stays small
-        assertEquals(SizeClass.SMALL, SizeClass.of(130f, 220f)) // 2x2 portrait: too narrow for more
+        assertEquals(SizeClass.NARROW, SizeClass.of(130f, 220f)) // 2x2 portrait: too narrow for more
         assertEquals(SizeClass.SMALL, SizeClass.of(412f, 117f)) // 3x2 landscape: medium needs 120dp
-        assertEquals(SizeClass.SMALL, SizeClass.of(110f, 72f)) // the small breakpoint itself
-        assertEquals(SizeClass.TINY, SizeClass.of(110f, 71f))
+        assertEquals(SizeClass.NARROW, SizeClass.of(110f, 78f)) // the narrow breakpoint itself
+        assertEquals(SizeClass.TINY, SizeClass.of(110f, 77f))
+        assertEquals(SizeClass.SMALL, SizeClass.of(180f, 84f)) // the small breakpoint itself
         assertEquals(SizeClass.MEDIUM, SizeClass.of(180f, 120f)) // the medium breakpoint itself
         assertEquals(SizeClass.MEDIUM, SizeClass.of(360f, 120f)) // Orrery hub, short preset
         assertEquals(SizeClass.MEDIUM, SizeClass.of(554f, 184f)) // 4x3 landscape
-        assertEquals(SizeClass.SMALL, SizeClass.of(179f, 120f))
+        assertEquals(SizeClass.NARROW, SizeClass.of(179f, 120f))
         assertEquals(SizeClass.SMALL, SizeClass.of(180f, 119f))
         assertEquals(SizeClass.LARGE, SizeClass.of(203f, 220f)) // 3x2 portrait, the default placement
         assertEquals(SizeClass.LARGE, SizeClass.of(180f, 200f)) // the large breakpoint itself
@@ -36,7 +37,27 @@ class WidgetModelTest {
 
     @Test
     fun `compact means the sizes with no lines, buttons or footer`() {
-        assertEquals(listOf(true, true, false, false), SizeClass.entries.map { it.compact })
+        assertEquals(listOf(true, true, true, false, false), SizeClass.entries.map { it.compact })
+    }
+
+    @Test
+    fun `at a large font scale a widget too short for LARGE is MEDIUM, and compact layouts stay`() {
+        assertEquals(SizeClass.LARGE, SizeClass.of(276f, 220f, fontScale = 1.3f)) // 4x2 portrait
+        assertEquals(SizeClass.MEDIUM, SizeClass.of(276f, 220f, fontScale = 1.5f))
+        assertEquals(SizeClass.LARGE, SizeClass.of(276f, 337f, fontScale = 1.5f)) // 4x3 portrait
+        assertEquals(SizeClass.SMALL, SizeClass.of(276f, 102f, fontScale = 2f))
+        assertEquals(SizeClass.NARROW, SizeClass.of(130f, 102f, fontScale = 2f))
+        for (s in SizeClass.entries) assertEquals(s.minHeightDp, s.minHeightAt(0.85f))
+    }
+
+    @Test
+    fun `a value at two columns wraps between words and never leaves its glyph alone`() {
+        val stored = Summary(Line("2 models stored", Glyph.ACTIVE, Tone.CYAN), null)
+        assertEquals("●\u00A02 models stored", stored.held)
+        assertEquals(3, stored.narrowLines)
+        assertEquals(1, Summary(Line("running", Glyph.ACTIVE), null).narrowLines)
+        assertEquals(2, Summary(Line("didn't start", Glyph.FAILED), null).narrowLines)
+        assertEquals(3, Summary(Line("openrouter/llama-3.3-70b", Glyph.CLOUD), null).narrowLines)
     }
 
     @Test
