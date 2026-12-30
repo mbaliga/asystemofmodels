@@ -17,6 +17,7 @@
     <style name="AsomWidget.Title">
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/widget_ink_dim</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor_small</item>
         <item name="android:autoSizeMaxTextSize">12sp</item>
@@ -25,6 +26,7 @@
     <style name="AsomWidget.Meta">
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/widget_ink_dim</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor_small</item>
         <item name="android:autoSizeMaxTextSize">12sp</item>
@@ -33,6 +35,7 @@
     <style name="AsomWidget.Value">
         <item name="android:textSize">22sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor</item>
         <item name="android:autoSizeMaxTextSize">22sp</item>
@@ -40,6 +43,7 @@
 
     <style name="AsomWidget.Value.Small">
         <item name="android:textSize">18sp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor</item>
         <item name="android:autoSizeMaxTextSize">18sp</item>
@@ -54,6 +58,7 @@
 
     <style name="AsomWidget.Unit">
         <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor</item>
         <item name="android:autoSizeMaxTextSize">14sp</item>
@@ -62,6 +67,7 @@
     <style name="AsomWidget.Headline">
         <item name="android:textSize">16sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor</item>
         <item name="android:autoSizeMaxTextSize">16sp</item>
@@ -69,6 +75,7 @@
 
     <style name="AsomWidget.Line">
         <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor</item>
         <item name="android:autoSizeMaxTextSize">14sp</item>
@@ -78,9 +85,9 @@
         <item name="android:maxLines">2</item>
     </style>
 
-    <!-- A route in a list. If it still does not fit, the middle goes: the provider and the status are at the ends. -->
+    <!-- A route in a list: two lines where it needs them (large text), so the rows stay close to one size. -->
     <style name="AsomWidget.Line.Row">
-        <item name="android:ellipsize">middle</item>
+        <item name="android:maxLines">2</item>
     </style>
 
     <style name="AsomWidget.Headline.Wrap">
@@ -91,6 +98,7 @@
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/widget_ink_dim</item>
         <item name="android:maxLines">2</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">@dimen/widget_text_floor_small</item>
         <item name="android:autoSizeMaxTextSize">12sp</item>

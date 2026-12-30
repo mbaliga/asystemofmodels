@@ -279,15 +279,37 @@ data class ProgressFace(
  * honest.
  */
 data class Summary(val line: Line, val stamp: String?) {
-    /** The value's text with its glyph held to the first word, so a wrapped line never leaves the glyph alone. */
-    val held: String get() = if (line.glyph == null) line.text else line.glyph + "\u00A0" + line.text
+    /**
+     * The value for two columns, on the lines it reads best on: a route breaks
+     * after its provider and before its status, a download after its percent.
+     * The glyph is held to the first word, so it is never left alone on a line.
+     */
+    val stacked: String get() = (if (line.glyph == null) "" else line.glyph + "\u00A0") +
+        line.text.replace(" · ", "\n").replace("/", "/\n").replace("% ", "%\n")
 
     /**
-     * The lines the value may take at two columns: as many as it has places to
-     * break (spaces, and the slashes and hyphens of a route), up to three, so a
-     * single word shrinks to the width instead of breaking inside.
+     * The lines [stacked] may take: one for each of its own, and one more for a
+     * long id that can break at a hyphen; a plain sentence as many as its words.
+     * Never more than three, and never a spare one, because a text with a line
+     * to spare breaks inside a word instead of shrinking.
      */
-    val narrowLines: Int get() = minOf(3, 1 + line.text.trim().count { it == ' ' || it == '/' || it == '-' })
+    val stackedLines: Int get() {
+        val parts = stacked.split('\n')
+        val lines = if (parts.size == 1 && ' ' in line.text) {
+            line.text.trim().split(' ').size
+        } else {
+            parts.size + parts.count { it.length > LONG_ID && '-' in it }
+        }
+        return minOf(3, lines)
+    }
+
+    /** Whether the one-line layout has room for the title after the value. A long id or route says what it is without one. */
+    val titleFits: Boolean get() = line.display.length <= SHORT_VALUE
+
+    private companion object {
+        const val LONG_ID = 14
+        const val SHORT_VALUE = 24
+    }
 }
 
 fun Face.summary(): Summary = when (this) {

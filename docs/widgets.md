@@ -102,8 +102,8 @@ portrait and 51dp in landscape, a 2-row cell about 220dp and 117dp.
 - Compact sizes (TINY, NARROW, SMALL) have no room for a 48dp control, so the daemon widget has no button there;
   the whole widget is one tap. Every text shrinks to the room it gets
   (`autoSizeText`, in `styles.xml`) before it ellipsizes: one line, two in medium and large lines, up to
-  three for the value at two columns. A route in a list that still does not fit loses its middle, so the
-  provider and the status stay.
+  three for the value at two columns. At two columns a route breaks after
+  its provider and before its status. The one-line layout leaves the title out beside a long id.
 - Above 1.3x, MEDIUM and LARGE start higher in step with the text (`SizeClass.minHeightAt`), so at 1.5x a 4x2 shows
   MEDIUM whole rather than LARGE with its last lines cut. A change of text size shows at the next redraw.
 

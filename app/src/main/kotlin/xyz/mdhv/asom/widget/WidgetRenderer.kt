@@ -99,7 +99,7 @@ object WidgetRenderer {
         if (size == SizeClass.TINY) {
             // One line: the value (or headline, or newest row), the title and the stamp.
             val summary = face.summary()
-            rv.setTextViewText(R.id.w_value, oneLine(context, summary.line, face.title))
+            rv.setTextViewText(R.id.w_value, oneLine(context, summary.line, face.title.takeIf { summary.titleFits }))
             setOptional(rv, R.id.w_asof, summary.stamp)
         } else if (size == SizeClass.NARROW) {
             rv.setTextViewText(R.id.w_title, face.title)
@@ -137,11 +137,11 @@ object WidgetRenderer {
         SizeClass.LARGE -> large
     }
 
-    /** The value in bold and its own colour, then the title, smaller and dim, as one text. */
-    private fun oneLine(context: Context, value: Line, title: String): CharSequence {
+    /** The value in bold and its own colour, then the title if there is one, smaller and dim, as one text. */
+    private fun oneLine(context: Context, value: Line, title: String?): CharSequence {
         val text = SpannableStringBuilder(value.display)
         val end = text.length
-        text.append("  ").append(title)
+        if (title != null) text.append("  ").append(title)
         fun span(what: Any, from: Int, to: Int) = text.setSpan(what, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         span(StyleSpan(Typeface.BOLD), 0, end)
         span(ForegroundColorSpan(context.getColor(toneColor(value.tone))), 0, end)
@@ -152,9 +152,9 @@ object WidgetRenderer {
 
     private fun bindNarrow(context: Context, rv: RemoteViews, face: Face) {
         val summary = face.summary()
-        rv.setTextViewText(R.id.w_value, summary.held)
+        rv.setTextViewText(R.id.w_value, summary.stacked)
         rv.setTextColor(R.id.w_value, context.getColor(toneColor(summary.line.tone)))
-        rv.setInt(R.id.w_value, "setMaxLines", summary.narrowLines)
+        rv.setInt(R.id.w_value, "setMaxLines", summary.stackedLines)
         bindBar(rv, (face as? ProgressFace)?.progress)
         setOptional(rv, R.id.w_asof, summary.stamp)
     }

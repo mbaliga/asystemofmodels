@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import xyz.mdhv.asom.ui.Dest
@@ -51,13 +52,23 @@ class WidgetModelTest {
     }
 
     @Test
-    fun `a value at two columns wraps between words and never leaves its glyph alone`() {
-        val stored = Summary(Line("2 models stored", Glyph.ACTIVE, Tone.CYAN), null)
-        assertEquals("●\u00A02 models stored", stored.held)
-        assertEquals(3, stored.narrowLines)
-        assertEquals(1, Summary(Line("running", Glyph.ACTIVE), null).narrowLines)
-        assertEquals(2, Summary(Line("didn't start", Glyph.FAILED), null).narrowLines)
-        assertEquals(3, Summary(Line("openrouter/llama-3.3-70b", Glyph.CLOUD), null).narrowLines)
+    fun `a value at two columns breaks where it reads best and never leaves its glyph alone`() {
+        fun lines(text: String, glyph: String? = Glyph.CLOUD) = Summary(Line(text, glyph), null).let { it.stacked to it.stackedLines }
+        assertEquals("●\u00A02 models stored" to 3, lines("2 models stored", Glyph.ACTIVE))
+        assertEquals("●\u00A0running" to 1, lines("running", Glyph.ACTIVE))
+        assertEquals("✕\u00A0didn't start" to 2, lines("didn't start", Glyph.FAILED))
+        assertEquals("▲\u00A0openrouter/\nllama-3.3-70b" to 2, lines("openrouter/llama-3.3-70b"))
+        assertEquals("▲\u00A0groq/\nllama-3.3-70b\nHTTP 429" to 3, lines("groq/llama-3.3-70b · HTTP 429"))
+        assertEquals("◆\u00A0peer:harbour-tablet/\nqwen3-8b" to 3, lines("peer:harbour-tablet/qwen3-8b", Glyph.PEER))
+        assertEquals("◐\u00A041%\nqwen2.5-0.5b-instruct-q4km" to 3, lines("41% qwen2.5-0.5b-instruct-q4km", Glyph.PENDING))
+        assertEquals("No routes yet" to 3, lines("No routes yet", null))
+    }
+
+    @Test
+    fun `the one-line layout drops the title only beside a long id`() {
+        assertTrue(Summary(Line("0 models stored", Glyph.INACTIVE), null).titleFits)
+        assertTrue(Summary(Line("18 rows (incomplete)", Glyph.WARNING), null).titleFits)
+        assertFalse(Summary(Line("groq/llama-3.3-70b · HTTP 429", Glyph.CLOUD), null).titleFits)
     }
 
     @Test
@@ -124,10 +135,10 @@ class WidgetModelTest {
 
     @Test
     fun `slots grow with size`() {
-        assertEquals(listOf(0, 0, 2, 4), SizeClass.entries.map { Slots.statLines(it) })
-        assertEquals(listOf(1, 1, 3, 5), SizeClass.entries.map { Slots.listRows(it) })
-        assertEquals(listOf(0, 0, 1, 4), SizeClass.entries.map { Slots.progressLines(it) })
-        assertEquals(listOf(false, false, false, true), SizeClass.entries.map { Slots.hasFooter(it) })
+        assertEquals(listOf(0, 0, 0, 2, 4), SizeClass.entries.map { Slots.statLines(it) })
+        assertEquals(listOf(1, 1, 1, 3, 5), SizeClass.entries.map { Slots.listRows(it) })
+        assertEquals(listOf(0, 0, 0, 1, 4), SizeClass.entries.map { Slots.progressLines(it) })
+        assertEquals(listOf(false, false, false, false, true), SizeClass.entries.map { Slots.hasFooter(it) })
     }
 
     @Test
